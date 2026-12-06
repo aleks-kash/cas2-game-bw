@@ -1,6 +1,7 @@
 export type EditorToolMode =
   | 'move'
   | 'delete'
+  | 'ruler'
   | 'tree'
   | 'rock'
   | 'tower'
@@ -13,6 +14,7 @@ export type EditorToolMode =
 
 export interface IEditorOverlayCallbacks {
   fn_onModeChange: (sid_mode: EditorToolMode) => void;
+  fn_onToggleLaneLengths: (is_enabled: boolean) => void;
   fn_onTeamChange: (sid_team: string) => void;
   fn_onBrushRadiusChange: (f_radius: number) => void;
   fn_onBrushDensityChange: (i_density: number) => void;
@@ -50,6 +52,7 @@ export class MapEditorOverlay {
     const a_toolModes: { sid_mode: EditorToolMode; text_label: string }[] = [
       { sid_mode: 'move', text_label: 'Переместить' },
       { sid_mode: 'delete', text_label: 'Удалить' },
+      { sid_mode: 'ruler', text_label: 'Линейка' },
     ];
     for (const o_item of a_toolModes) {
       const o_btn = document.createElement('button');
@@ -65,6 +68,23 @@ export class MapEditorOverlay {
       o_toolsRow.appendChild(o_btn);
     }
     this.o_panelEl.appendChild(o_toolsRow);
+
+    const o_toggleRow = document.createElement('div');
+    o_toggleRow.className = 'editor-row';
+    const o_laneLenBtn = document.createElement('button');
+    o_laneLenBtn.type = 'button';
+    o_laneLenBtn.className = 'editor-btn';
+    o_laneLenBtn.style.flex = '1';
+    let is_laneLenOn = false;
+    o_laneLenBtn.textContent = 'Длина дорог: ВЫКЛ';
+    o_laneLenBtn.addEventListener('click', () => {
+      is_laneLenOn = !is_laneLenOn;
+      o_laneLenBtn.textContent = is_laneLenOn ? 'Длина дорог: ВКЛ' : 'Длина дорог: ВЫКЛ';
+      o_laneLenBtn.classList.toggle('is-active', is_laneLenOn);
+      o_callbacks.fn_onToggleLaneLengths(is_laneLenOn);
+    });
+    o_toggleRow.appendChild(o_laneLenBtn);
+    this.o_panelEl.appendChild(o_toggleRow);
 
     const o_modesGrid = document.createElement('div');
     o_modesGrid.className = 'editor-grid editor-block-sep';
