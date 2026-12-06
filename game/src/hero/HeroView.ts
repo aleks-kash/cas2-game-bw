@@ -1,0 +1,117 @@
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { MeshColorHelper } from '../map/MeshColorHelper';
+
+/**
+ * Low-poly wizard hero stub mesh scaled larger than regular lane mobs.
+ */
+export class HeroView {
+  private readonly o_mesh: Mesh;
+  private f_lastX: number;
+  private f_lastZ: number;
+  private f_lastFacing: number;
+
+  public constructor(o_scene: Scene, f_startX: number, f_startZ: number, f_startFacing: number) {
+    const o_robe = MeshBuilder.CreateCylinder(
+      'hero_robe',
+      { diameterTop: 0.72, diameterBottom: 1.38, height: 1.9, tessellation: 8 },
+      o_scene
+    );
+    o_robe.position.y = 0.95;
+    o_robe.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_robe, 0.20, 0.38, 0.80);
+
+    const o_head = MeshBuilder.CreateSphere(
+      'hero_head',
+      { diameter: 0.74, segments: 6 },
+      o_scene
+    );
+    o_head.position.y = 2.15;
+    o_head.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_head, 0.92, 0.76, 0.62);
+
+    const o_hatBrim = MeshBuilder.CreateCylinder(
+      'hero_hat_brim',
+      { diameter: 1.45, height: 0.14, tessellation: 8 },
+      o_scene
+    );
+    o_hatBrim.position.y = 2.46;
+    o_hatBrim.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_hatBrim, 0.11, 0.20, 0.48);
+
+    const o_hatCone = MeshBuilder.CreateCylinder(
+      'hero_hat_cone',
+      { diameterTop: 0.08, diameterBottom: 0.95, height: 1.0, tessellation: 8 },
+      o_scene
+    );
+    o_hatCone.position.y = 2.98;
+    o_hatCone.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_hatCone, 0.11, 0.20, 0.48);
+
+    const o_staff = MeshBuilder.CreateCylinder(
+      'hero_staff',
+      { diameter: 0.12, height: 2.5, tessellation: 6 },
+      o_scene
+    );
+    o_staff.position.set(0.72, 1.25, 0.28);
+    o_staff.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_staff, 0.48, 0.29, 0.15);
+
+    const o_orb = MeshBuilder.CreateIcoSphere(
+      'hero_staff_orb',
+      { radius: 0.22, subdivisions: 1, flat: true },
+      o_scene
+    );
+    o_orb.position.set(0.72, 2.58, 0.28);
+    o_orb.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_orb, 0.22, 0.86, 0.92);
+
+    const o_merged = Mesh.MergeMeshes(
+      [o_robe, o_head, o_hatBrim, o_hatCone, o_staff, o_orb],
+      true,
+      true,
+      undefined,
+      false,
+      false
+    );
+
+    if (!o_merged) {
+      throw new Error('Не удалось собрать меш героя');
+    }
+
+    const o_mat = new StandardMaterial('hero_mat', o_scene);
+    o_mat.diffuseColor = Color3.White();
+    o_mat.specularColor = new Color3(0.15, 0.15, 0.15);
+    o_mat.freeze();
+
+    o_merged.name = 'player_hero';
+    o_merged.material = o_mat;
+    o_merged.isPickable = false;
+    o_merged.position.set(f_startX, 0, f_startZ);
+    o_merged.rotation.y = f_startFacing;
+
+    this.o_mesh = o_merged;
+    this.f_lastX = f_startX;
+    this.f_lastZ = f_startZ;
+    this.f_lastFacing = f_startFacing;
+  }
+
+  public syncTransform(f_x: number, f_z: number, f_facing: number): void {
+    if (f_x !== this.f_lastX) {
+      this.o_mesh.position.x = f_x;
+      this.f_lastX = f_x;
+    }
+    if (f_z !== this.f_lastZ) {
+      this.o_mesh.position.z = f_z;
+      this.f_lastZ = f_z;
+    }
+    if (f_facing !== this.f_lastFacing) {
+      this.o_mesh.rotation.y = f_facing;
+      this.f_lastFacing = f_facing;
+    }
+  }
+}
+
