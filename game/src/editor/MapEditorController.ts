@@ -12,7 +12,7 @@ import { MapLayerKind, MapWorld } from '../map/MapWorld';
 import { EditorToolMode, MapEditorOverlay } from './MapEditorOverlay';
 
 interface IEditableTarget {
-  readonly sid_kind: 'lane_node' | 'river_node' | 'tower' | 'camp' | 'tree' | 'rock';
+  readonly sid_kind: 'lane_node' | 'river_node' | 'tower' | 'camp' | 'tree' | 'rock' | 'center_plaza';
   readonly i_index: number;
   readonly i_subIndex: number;
   readonly o_point: IMapPoint;
@@ -301,6 +301,7 @@ export class MapEditorController {
       }
     };
 
+    consider('center_plaza', 0, 0, this.o_layout.o_data.o_centerPosition);
     this.o_layout.o_data.a_riverPoints.forEach((o_pt, i_idx) => {
       consider('river_node', i_idx, 0, o_pt);
     });
@@ -414,7 +415,7 @@ export class MapEditorController {
   }
 
   private getLayerForTarget(sid_kind: IEditableTarget['sid_kind']): MapLayerKind {
-    if (sid_kind === 'lane_node') return 'lanes';
+    if (sid_kind === 'lane_node' || sid_kind === 'center_plaza') return 'lanes';
     if (sid_kind === 'river_node') return 'river';
     if (sid_kind === 'tower') return 'towers';
     if (sid_kind === 'camp') return 'camps';

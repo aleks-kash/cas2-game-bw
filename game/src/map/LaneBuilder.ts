@@ -49,7 +49,11 @@ export class LaneBuilder {
       o_scene
     );
     o_centerDisc.rotation.x = Math.PI * 0.5;
-    o_centerDisc.position.y = 0.025;
+    o_centerDisc.position.set(
+      o_layout.o_centerPosition.f_x,
+      0.025,
+      o_layout.o_centerPosition.f_z
+    );
     a_parts.push(o_centerDisc);
 
     const o_mergedLanes = Mesh.MergeMeshes(a_parts, true, true, undefined, false, false);
@@ -76,7 +80,11 @@ export class LaneBuilder {
       },
       o_scene
     );
-    o_centerMarker.position.y = 0.2;
+    o_centerMarker.position.set(
+      o_layout.o_centerPosition.f_x,
+      0.2,
+      o_layout.o_centerPosition.f_z
+    );
     const o_markerMat = getOrCreateMaterial(o_scene, 'center_marker_mat', (o_mat) => {
       o_mat.diffuseColor = new Color3(0.72, 0.72, 0.76);
       o_mat.specularColor = new Color3(0.1, 0.1, 0.1);

@@ -56,6 +56,7 @@ export interface IRockPlacement {
 }
 
 export interface IMapSaveData {
+  o_centerPosition?: IMapPoint;
   a_lanes: ILaneDefinition[];
   a_riverPoints: IMapPoint[];
   a_towers: { sid_team: string; o_position: IMapPoint }[];
@@ -70,6 +71,7 @@ export interface IMapLayoutData {
   readonly f_baseRadius: number;
   readonly f_baseStubRadius: number;
   readonly f_centerRadius: number;
+  o_centerPosition: IMapPoint;
   readonly f_riverWidth: number;
   readonly a_bases: readonly IBaseDefinition[];
   a_lanes: ILaneDefinition[];
@@ -292,6 +294,9 @@ export class MapLayout {
       f_baseRadius: f_baseStubRadius,
       f_baseStubRadius,
       f_centerRadius,
+      o_centerPosition: o_rawSaved.o_centerPosition
+        ? { f_x: o_rawSaved.o_centerPosition.f_x, f_z: o_rawSaved.o_centerPosition.f_z }
+        : { f_x: 0, f_z: 0 },
       f_riverWidth,
       a_bases,
       a_lanes: has_savedData ? this.cloneLanes(o_rawSaved.a_lanes!) : a_defaultLanes,
@@ -390,6 +395,10 @@ export class MapLayout {
 
   public toSaveData(): IMapSaveData {
     return {
+      o_centerPosition: {
+        f_x: Number(this.o_data.o_centerPosition.f_x.toFixed(2)),
+        f_z: Number(this.o_data.o_centerPosition.f_z.toFixed(2)),
+      },
       a_lanes: this.cloneLanes(this.o_data.a_lanes),
       a_riverPoints: this.o_data.a_riverPoints.map((o_pt) => ({
         f_x: Number(o_pt.f_x.toFixed(2)),
