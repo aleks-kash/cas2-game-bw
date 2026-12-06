@@ -6,6 +6,7 @@ export type EditorToolMode =
   | 'tower'
   | 'camp'
   | 'add_node'
+  | 'add_lane'
   | 'add_river'
   | 'grass_brush'
   | 'grass_erase';
@@ -73,6 +74,7 @@ export class MapEditorOverlay {
       { sid_mode: 'rock', text_label: '+ Камень' },
       { sid_mode: 'camp', text_label: '+ Лагерь' },
       { sid_mode: 'add_node', text_label: '+ Узел' },
+      { sid_mode: 'add_lane', text_label: '+ Дорога' },
       { sid_mode: 'add_river', text_label: '+ Река' },
     ];
 

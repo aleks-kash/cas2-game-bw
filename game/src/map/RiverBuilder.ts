@@ -30,12 +30,19 @@ export class RiverBuilder {
       return a_created;
     }
 
+    const a_bedWidths = o_layout.a_riverSideWidths
+      ? o_layout.a_riverSideWidths.map((o_sw) => ({
+          f_left: o_sw.f_left + 1.2,
+          f_right: o_sw.f_right + 1.2,
+        }))
+      : undefined;
     const o_riverBed = StripMeshHelper.createStrip(
       'river_bed',
       o_layout.a_riverPoints,
       o_layout.f_riverWidth + 2.4,
       0.012,
-      o_scene
+      o_scene,
+      a_bedWidths
     );
     const o_bedMat = getOrCreateMaterial(o_scene, 'river_bed_mat', (o_mat) => {
       o_mat.diffuseColor = new Color3(0.32, 0.36, 0.28);
@@ -52,7 +59,8 @@ export class RiverBuilder {
       o_layout.a_riverPoints,
       o_layout.f_riverWidth,
       0.04,
-      o_scene
+      o_scene,
+      o_layout.a_riverSideWidths
     );
     const o_waterMat = getOrCreateMaterial(o_scene, 'river_water_mat', (o_mat) => {
       o_mat.diffuseColor = new Color3(0.24, 0.62, 0.82);

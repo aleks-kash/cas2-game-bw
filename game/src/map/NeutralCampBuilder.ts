@@ -3,8 +3,9 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
-import { IMapLayoutData } from './MapLayout';
+import { ICampDefinition, IMapLayoutData } from './MapLayout';
 
 function getOrCreateMaterial(
   o_scene: Scene,
@@ -35,18 +36,7 @@ export class NeutralCampBuilder {
     const a_markers: Mesh[] = [];
 
     for (const o_camp of o_layout.a_camps) {
-      const o_pad = MeshBuilder.CreateDisc(
-        `${o_camp.sid_camp}_pad`,
-        { radius: o_camp.f_radius, tessellation: 16 },
-        o_scene
-      );
-      o_pad.rotation.x = Math.PI * 0.5;
-      o_pad.position.set(o_camp.o_position.f_x, 0.018, o_camp.o_position.f_z);
-      o_pad.bakeTransformIntoVertices(
-        Matrix.Compose(Vector3.One(), o_pad.rotation.toQuaternion(), o_pad.position)
-      );
-      o_pad.position.set(0, 0, 0);
-      o_pad.rotation.set(0, 0, 0);
+      const o_pad = NeutralCampBuilder.createCampPadMesh(o_camp, o_scene);
       a_pads.push(o_pad);
 
       for (let i_marker = 0; i_marker < 3; i_marker++) {
@@ -99,5 +89,56 @@ export class NeutralCampBuilder {
     }
 
     return a_created;
+  }
+
+  private static createCampPadMesh(o_camp: ICampDefinition, o_scene: Scene): Mesh {
+    const i_segments = 36;
+    const f_cx = o_camp.o_position.f_x;
+    const f_cz = o_camp.o_position.f_z;
+    const f_y = 0.018;
+    const a_positions: number[] = [f_cx, f_y, f_cz];
+    const a_indices: number[] = [];
+
+    const a_sectors = o_camp.a_edgeSectors ?? [];
+    const normalizeAngle = (f_a: number): number => {
+      let f_res = f_a % (Math.PI * 2);
+      if (f_res < 0) f_res += Math.PI * 2;
+      return f_res;
+    };
+
+    for (let i_idx = 0; i_idx < i_segments; i_idx++) {
+      const f_theta = (i_idx / i_segments) * Math.PI * 2;
+      let f_r = o_camp.f_radius;
+
+      for (const o_sec of a_sectors) {
+        const f_start = normalizeAngle(o_sec.f_angleA);
+        const f_end = normalizeAngle(o_sec.f_angleB);
+        const f_span = normalizeAngle(f_end - f_start);
+        const f_rel = normalizeAngle(f_theta - f_start);
+        if (f_span > 0.001 && f_rel <= f_span) {
+          const f_t = f_rel / f_span;
+          const f_bulge = Math.sin(f_t * Math.PI);
+          f_r += (o_sec.f_radius - o_camp.f_radius) * f_bulge;
+        }
+      }
+
+      a_positions.push(f_cx + Math.cos(f_theta) * f_r, f_y, f_cz + Math.sin(f_theta) * f_r);
+    }
+
+    for (let i_idx = 1; i_idx <= i_segments; i_idx++) {
+      const i_next = i_idx === i_segments ? 1 : i_idx + 1;
+      a_indices.push(0, i_idx, i_next);
+    }
+
+    const a_normals: number[] = [];
+    VertexData.ComputeNormals(a_positions, a_indices, a_normals);
+    const o_vd = new VertexData();
+    o_vd.positions = a_positions;
+    o_vd.indices = a_indices;
+    o_vd.normals = a_normals;
+
+    const o_mesh = new Mesh(`${o_camp.sid_camp}_pad`, o_scene);
+    o_vd.applyToMesh(o_mesh);
+    return o_mesh;
   }
 }

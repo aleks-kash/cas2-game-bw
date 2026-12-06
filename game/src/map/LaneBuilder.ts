@@ -35,7 +35,8 @@ export class LaneBuilder {
         o_lane.a_points,
         o_lane.f_width,
         0.02,
-        o_scene
+        o_scene,
+        o_lane.a_sideWidths
       );
       a_parts.push(o_strip);
     }

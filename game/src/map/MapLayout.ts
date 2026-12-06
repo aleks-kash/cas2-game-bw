@@ -21,10 +21,16 @@ export interface IBaseDefinition {
   a_anchorAngles: number[];
 }
 
+export interface ISideWidths {
+  f_left: number;
+  f_right: number;
+}
+
 export interface ILaneDefinition {
   readonly sid_lane: string;
   a_points: IMapPoint[];
   readonly f_width: number;
+  a_sideWidths?: ISideWidths[];
 }
 
 export interface ITowerDefinition {
@@ -33,10 +39,17 @@ export interface ITowerDefinition {
   o_color: IRgbColor;
 }
 
+export interface ICampEdgeSector {
+  f_angleA: number;
+  f_angleB: number;
+  f_radius: number;
+}
+
 export interface ICampDefinition {
   readonly sid_camp: string;
   o_position: IMapPoint;
-  readonly f_radius: number;
+  f_radius: number;
+  a_edgeSectors?: ICampEdgeSector[];
 }
 
 export interface ITreePlacement {
@@ -69,6 +82,7 @@ export interface IMapSaveData {
   a_bases?: { sid_team: string; o_position: IMapPoint; a_anchorAngles?: number[] }[];
   a_lanes: ILaneDefinition[];
   a_riverPoints: IMapPoint[];
+  a_riverSideWidths?: ISideWidths[];
   a_towers: { sid_team: string; o_position: IMapPoint }[];
   a_camps: ICampDefinition[];
   a_trees: ITreePlacement[];
@@ -88,6 +102,7 @@ export interface IMapLayoutData {
   a_lanes: ILaneDefinition[];
   a_towers: ITowerDefinition[];
   a_riverPoints: IMapPoint[];
+  a_riverSideWidths?: ISideWidths[];
   a_camps: ICampDefinition[];
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
@@ -339,6 +354,9 @@ export class MapLayout {
       a_riverPoints: has_savedData
         ? o_rawSaved.a_riverPoints!.map((o_pt) => ({ f_x: o_pt.f_x, f_z: o_pt.f_z }))
         : a_defaultRiver,
+      a_riverSideWidths: Array.isArray(o_rawSaved.a_riverSideWidths)
+        ? o_rawSaved.a_riverSideWidths.map((o_sw) => ({ ...o_sw }))
+        : undefined,
       a_camps: has_savedData
         ? o_rawSaved.a_camps!.map((o_camp) => ({
             sid_camp: o_camp.sid_camp,
@@ -366,6 +384,7 @@ export class MapLayout {
       sid_lane: o_lane.sid_lane,
       f_width: o_lane.f_width,
       a_points: o_lane.a_points.map((o_pt) => ({ f_x: o_pt.f_x, f_z: o_pt.f_z })),
+      a_sideWidths: o_lane.a_sideWidths ? o_lane.a_sideWidths.map((o_sw) => ({ ...o_sw })) : undefined,
     }));
   }
 
@@ -494,6 +513,12 @@ export class MapLayout {
         f_x: Number(o_pt.f_x.toFixed(2)),
         f_z: Number(o_pt.f_z.toFixed(2)),
       })),
+      a_riverSideWidths: this.o_data.a_riverSideWidths
+        ? this.o_data.a_riverSideWidths.map((o_sw) => ({
+            f_left: Number(o_sw.f_left.toFixed(2)),
+            f_right: Number(o_sw.f_right.toFixed(2)),
+          }))
+        : undefined,
       a_towers: this.o_data.a_towers.map((o_tower) => ({
         sid_team: o_tower.sid_team,
         o_position: {

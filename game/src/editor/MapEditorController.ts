@@ -18,6 +18,8 @@ interface IEditableTarget {
     | 'base_anchor'
     | 'lane_node'
     | 'river_node'
+    | 'camp_edge_node'
+    | 'width_handle'
     | 'tower'
     | 'camp'
     | 'tree'
@@ -26,6 +28,8 @@ interface IEditableTarget {
   readonly i_index: number;
   readonly i_subIndex: number;
   readonly o_point: IMapPoint;
+  readonly sid_widthOwner?: 'lane' | 'river' | 'camp' | 'camp_radius';
+  readonly sid_widthSide?: 'left' | 'right';
 }
 
 /**
@@ -40,14 +44,17 @@ export class MapEditorController {
   private readonly fn_panCamera: (f_deltaX: number, f_deltaY: number) => void;
   private readonly o_overlay: MapEditorOverlay;
   private readonly o_nodeMarkerMesh: Mesh;
+  private readonly o_campCenterNodeMesh: Mesh;
   private readonly o_anchorNodeMesh: Mesh;
   private readonly o_anchorBubbleMesh: Mesh;
+  private readonly o_widthNodeMesh: Mesh;
   private readonly o_selectedNodeMesh: Mesh;
   private readonly o_dragPreviewMesh: Mesh;
   private readonly o_brushRingMesh: Mesh;
   private readonly o_outlineMat: StandardMaterial;
   private o_grabbedOutlineMesh: Mesh | null;
   private o_selectedTarget: IEditableTarget | null;
+  private readonly o_widthOnlyPoints: Set<IMapPoint>;
   private readonly a_nodeMatrices: Float32Array;
   private readonly i_maxNodes: number;
   private readonly o_scratchPoint: Vector3;
@@ -98,6 +105,7 @@ export class MapEditorController {
     this.sid_team = 'sid_blue';
     this.o_dragTarget = null;
     this.o_selectedTarget = null;
+    this.o_widthOnlyPoints = new Set<IMapPoint>();
     this.i_nextCampNumber = o_layout.o_data.a_camps.length + 1;
 
     const o_markerMat = new StandardMaterial('editor_node_mat', o_scene);
@@ -179,6 +187,66 @@ export class MapEditorController {
     const a_bubbleInit = new Float32Array(16 * 10);
     this.o_anchorBubbleMesh.thinInstanceSetBuffer('matrix', a_bubbleInit, 16, false);
     this.o_anchorBubbleMesh.thinInstanceCount = 0;
+
+    const o_campCenterMat = new StandardMaterial('editor_camp_center_mat', o_scene);
+    o_campCenterMat.emissiveColor = new Color3(1.0, 0.85, 0.15);
+    o_campCenterMat.diffuseColor = new Color3(1.0, 0.85, 0.15);
+    o_campCenterMat.disableLighting = true;
+    o_campCenterMat.freeze();
+
+    this.o_campCenterNodeMesh = MeshBuilder.CreateSphere(
+      'editor_camp_center_node',
+      { diameter: 1.7, segments: 8 },
+      o_scene
+    );
+    this.o_campCenterNodeMesh.material = o_campCenterMat;
+    this.o_campCenterNodeMesh.isPickable = false;
+    this.o_campCenterNodeMesh.alwaysSelectAsActiveMesh = true;
+    this.o_campCenterNodeMesh.renderingGroupId = 1;
+    const a_campCenterInit = new Float32Array(16 * 32);
+    this.o_campCenterNodeMesh.thinInstanceSetBuffer('matrix', a_campCenterInit, 16, false);
+    this.o_campCenterNodeMesh.thinInstanceCount = 0;
+
+    const o_widthMat = new StandardMaterial('editor_width_node_mat', o_scene);
+    o_widthMat.emissiveColor = new Color3(0.78, 0.25, 0.95);
+    o_widthMat.diffuseColor = new Color3(0.78, 0.25, 0.95);
+    o_widthMat.disableLighting = true;
+    o_widthMat.freeze();
+
+    const o_shaft = MeshBuilder.CreateCylinder(
+      'editor_width_arrow_shaft',
+      { height: 1.0, diameter: 0.32, tessellation: 8 },
+      o_scene
+    );
+    o_shaft.rotation.z = -Math.PI / 2;
+    o_shaft.position.x = 0.5;
+    o_shaft.bakeCurrentTransformIntoVertices();
+
+    const o_head = MeshBuilder.CreateCylinder(
+      'editor_width_arrow_head',
+      { height: 0.85, diameterTop: 0, diameterBottom: 0.9, tessellation: 10 },
+      o_scene
+    );
+    o_head.rotation.z = -Math.PI / 2;
+    o_head.position.x = 1.35;
+    o_head.bakeCurrentTransformIntoVertices();
+
+    this.o_widthNodeMesh = Mesh.MergeMeshes(
+      [o_shaft, o_head],
+      true,
+      true,
+      undefined,
+      false,
+      false
+    )!;
+    this.o_widthNodeMesh.name = 'editor_width_node_marker';
+    this.o_widthNodeMesh.material = o_widthMat;
+    this.o_widthNodeMesh.isPickable = false;
+    this.o_widthNodeMesh.alwaysSelectAsActiveMesh = true;
+    this.o_widthNodeMesh.renderingGroupId = 1;
+    const a_widthInit = new Float32Array(16 * this.i_maxNodes);
+    this.o_widthNodeMesh.thinInstanceSetBuffer('matrix', a_widthInit, 16, false);
+    this.o_widthNodeMesh.thinInstanceCount = 0;
 
     const o_previewMat = new StandardMaterial('editor_drag_preview_mat', o_scene);
     o_previewMat.emissiveColor = new Color3(0.4, 1.0, 0.55);
@@ -368,6 +436,31 @@ export class MapEditorController {
             }
           }
 
+          if (o_finishedTarget.sid_kind === 'width_handle') {
+            this.applyWidthHandleMove(o_finishedTarget, f_nextX, f_nextZ);
+            this.hideGrabbedOutline();
+            return;
+          }
+
+          if (o_finishedTarget.sid_kind === 'camp_edge_node') {
+            const o_camp = this.o_layout.o_data.a_camps[o_finishedTarget.i_index];
+            const i_secIdx = Math.floor(o_finishedTarget.i_subIndex / 2);
+            const i_endIdx = o_finishedTarget.i_subIndex % 2;
+            const o_sec = o_camp?.a_edgeSectors?.[i_secIdx];
+            if (o_sec) {
+              const f_ang = Math.atan2(f_nextZ - o_camp.o_position.f_z, f_nextX - o_camp.o_position.f_x);
+              if (i_endIdx === 0) {
+                o_sec.f_angleA = f_ang;
+              } else {
+                o_sec.f_angleB = f_ang;
+              }
+              this.refreshNodeMarkers();
+              this.o_overlay.setStatus('Узел лагеря перемещён по радиусу');
+            }
+            this.hideGrabbedOutline();
+            return;
+          }
+
           if (o_finishedTarget.sid_kind === 'base_anchor') {
             const o_base = this.o_layout.o_data.a_bases[o_finishedTarget.i_index];
             const f_wallRadius = 12.6;
@@ -424,7 +517,7 @@ export class MapEditorController {
           }
 
           this.o_mapWorld.rebuildLayer(sid_layer);
-          if (this.isNodeTarget(o_finishedTarget.sid_kind)) {
+          if (this.isNodeTarget(o_finishedTarget.sid_kind) || o_finishedTarget.sid_kind === 'camp') {
             this.refreshNodeMarkers();
             this.refreshAnchorMarkers();
             this.o_selectedNodeMesh.position.x = f_nextX;
@@ -512,6 +605,7 @@ export class MapEditorController {
     }
     this.refreshNodeMarkers();
     this.refreshAnchorMarkers();
+    this.refreshWidthMarkers();
   }
 
   private getBaseAnchorPoints(): IMapPoint[] {
@@ -548,9 +642,224 @@ export class MapEditorController {
     this.o_anchorBubbleMesh.thinInstanceCount = a_anchors.length;
   }
 
+  private getSegmentNormal(a_points: readonly IMapPoint[], i_idx: number): { f_nx: number; f_nz: number } {
+    const o_prev = a_points[Math.max(0, i_idx - 1)];
+    const o_next = a_points[Math.min(a_points.length - 1, i_idx + 1)];
+    const f_tx = o_next.f_x - o_prev.f_x;
+    const f_tz = o_next.f_z - o_prev.f_z;
+    const f_len = Math.hypot(f_tx, f_tz) || 1;
+    return { f_nx: -f_tz / f_len, f_nz: f_tx / f_len };
+  }
+
+  private getWidthHandles(): IEditableTarget[] {
+    const a_handles: IEditableTarget[] = [];
+    const o_data = this.o_layout.o_data;
+
+    o_data.a_camps.forEach((o_camp, i_idx) => {
+      a_handles.push({
+        sid_kind: 'width_handle',
+        sid_widthOwner: 'camp_radius',
+        i_index: i_idx,
+        i_subIndex: 0,
+        o_point: {
+          f_x: o_camp.o_position.f_x + 2.4,
+          f_z: o_camp.o_position.f_z,
+        },
+      });
+      const a_sectors = o_camp.a_edgeSectors ?? [];
+      a_sectors.forEach((o_sec, i_secIdx) => {
+        let f_delta = o_sec.f_angleB - o_sec.f_angleA;
+        while (f_delta > Math.PI) f_delta -= Math.PI * 2;
+        while (f_delta < -Math.PI) f_delta += Math.PI * 2;
+        const f_midAngle = o_sec.f_angleA + f_delta * 0.5;
+        const f_rad = o_sec.f_radius;
+        a_handles.push({
+          sid_kind: 'width_handle',
+          sid_widthOwner: 'camp',
+          i_index: i_idx,
+          i_subIndex: i_secIdx,
+          o_point: {
+            f_x: o_camp.o_position.f_x + Math.cos(f_midAngle) * f_rad,
+            f_z: o_camp.o_position.f_z + Math.sin(f_midAngle) * f_rad,
+          },
+        });
+      });
+    });
+
+    o_data.a_riverPoints.forEach((o_pt, i_idx) => {
+      const o_sw = o_data.a_riverSideWidths?.[i_idx];
+      const f_left = o_sw ? o_sw.f_left : o_data.f_riverWidth * 0.5;
+      const f_right = o_sw ? o_sw.f_right : o_data.f_riverWidth * 0.5;
+      const o_n = this.getSegmentNormal(o_data.a_riverPoints, i_idx);
+      a_handles.push({
+        sid_kind: 'width_handle',
+        sid_widthOwner: 'river',
+        sid_widthSide: 'left',
+        i_index: 0,
+        i_subIndex: i_idx,
+        o_point: { f_x: o_pt.f_x + o_n.f_nx * f_left, f_z: o_pt.f_z + o_n.f_nz * f_left },
+      });
+      a_handles.push({
+        sid_kind: 'width_handle',
+        sid_widthOwner: 'river',
+        sid_widthSide: 'right',
+        i_index: 0,
+        i_subIndex: i_idx,
+        o_point: { f_x: o_pt.f_x - o_n.f_nx * f_right, f_z: o_pt.f_z - o_n.f_nz * f_right },
+      });
+    });
+
+    o_data.a_lanes.forEach((o_lane, i_laneIdx) => {
+      o_lane.a_points.forEach((o_pt, i_ptIdx) => {
+        const o_sw = o_lane.a_sideWidths?.[i_ptIdx];
+        const f_left = o_sw ? o_sw.f_left : o_lane.f_width * 0.5;
+        const f_right = o_sw ? o_sw.f_right : o_lane.f_width * 0.5;
+        const o_n = this.getSegmentNormal(o_lane.a_points, i_ptIdx);
+        a_handles.push({
+          sid_kind: 'width_handle',
+          sid_widthOwner: 'lane',
+          sid_widthSide: 'left',
+          i_index: i_laneIdx,
+          i_subIndex: i_ptIdx,
+          o_point: { f_x: o_pt.f_x + o_n.f_nx * f_left, f_z: o_pt.f_z + o_n.f_nz * f_left },
+        });
+        a_handles.push({
+          sid_kind: 'width_handle',
+          sid_widthOwner: 'lane',
+          sid_widthSide: 'right',
+          i_index: i_laneIdx,
+          i_subIndex: i_ptIdx,
+          o_point: { f_x: o_pt.f_x - o_n.f_nx * f_right, f_z: o_pt.f_z - o_n.f_nz * f_right },
+        });
+      });
+    });
+
+    return a_handles;
+  }
+
+  private refreshWidthMarkers(): void {
+    if (!this.is_open) {
+      this.o_widthNodeMesh.thinInstanceCount = 0;
+      return;
+    }
+
+    const a_handles = this.getWidthHandles();
+    const i_count = Math.min(this.i_maxNodes, a_handles.length);
+    const a_matrices = new Float32Array(i_count * 16);
+    for (let i_idx = 0; i_idx < i_count; i_idx++) {
+      const o_handle = a_handles[i_idx];
+      const o_pt = o_handle.o_point;
+      let f_nx = 1;
+      let f_nz = 0;
+      if (o_handle.sid_widthOwner === 'river') {
+        const o_n = this.getSegmentNormal(this.o_layout.o_data.a_riverPoints, o_handle.i_subIndex ?? 0);
+        const f_sign = o_handle.sid_widthSide === 'left' ? 1 : -1;
+        f_nx = o_n.f_nx * f_sign;
+        f_nz = o_n.f_nz * f_sign;
+      } else if (o_handle.sid_widthOwner === 'lane') {
+        const o_lane = this.o_layout.o_data.a_lanes[o_handle.i_index];
+        if (o_lane) {
+          const o_n = this.getSegmentNormal(o_lane.a_points, o_handle.i_subIndex ?? 0);
+          const f_sign = o_handle.sid_widthSide === 'left' ? 1 : -1;
+          f_nx = o_n.f_nx * f_sign;
+          f_nz = o_n.f_nz * f_sign;
+        }
+      } else if (o_handle.sid_widthOwner === 'camp') {
+        const o_camp = this.o_layout.o_data.a_camps[o_handle.i_index];
+        const o_sec = o_camp?.a_edgeSectors?.[o_handle.i_subIndex ?? 0];
+        if (o_sec) {
+          let f_delta = o_sec.f_angleB - o_sec.f_angleA;
+          while (f_delta > Math.PI) f_delta -= Math.PI * 2;
+          while (f_delta < -Math.PI) f_delta += Math.PI * 2;
+          const f_midAngle = o_sec.f_angleA + f_delta * 0.5;
+          f_nx = Math.cos(f_midAngle);
+          f_nz = Math.sin(f_midAngle);
+        }
+      }
+      const f_angle = Math.atan2(-f_nz, f_nx);
+      Matrix.RotationYToRef(f_angle, this.o_scratchMatrix);
+      this.o_scratchMatrix.setTranslationFromFloats(o_pt.f_x, 0.85, o_pt.f_z);
+      this.o_scratchMatrix.copyToArray(a_matrices, i_idx * 16);
+    }
+    this.o_widthNodeMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+    this.o_widthNodeMesh.thinInstanceCount = i_count;
+  }
+
+  private applyWidthHandleMove(o_target: IEditableTarget, f_x: number, f_z: number): void {
+    const o_data = this.o_layout.o_data;
+    if (o_target.sid_widthOwner === 'camp_radius') {
+      const o_camp = o_data.a_camps[o_target.i_index];
+      const f_newRadius = Math.max(3, Math.min(18, Math.hypot(f_x - o_camp.o_position.f_x, f_z - o_camp.o_position.f_z)));
+      o_camp.f_radius = f_newRadius;
+      this.o_mapWorld.rebuildLayer('camps');
+      this.refreshNodeMarkers();
+      this.o_overlay.setStatus(`Радиус лагеря: ${f_newRadius.toFixed(1)}`);
+      return;
+    }
+
+    if (o_target.sid_widthOwner === 'camp') {
+      const o_camp = o_data.a_camps[o_target.i_index];
+      const f_newRadius = Math.max(2, Math.min(22, Math.hypot(f_x - o_camp.o_position.f_x, f_z - o_camp.o_position.f_z)));
+      const o_sec = o_camp.a_edgeSectors?.[o_target.i_subIndex];
+      if (o_sec) {
+        o_sec.f_radius = f_newRadius;
+      }
+      this.o_mapWorld.rebuildLayer('camps');
+      this.refreshNodeMarkers();
+      this.o_overlay.setStatus(`Выгиб сектора лагеря: ${f_newRadius.toFixed(1)}`);
+      return;
+    }
+
+    if (o_target.sid_widthOwner === 'river') {
+      const o_pt = o_data.a_riverPoints[o_target.i_subIndex];
+      const o_n = this.getSegmentNormal(o_data.a_riverPoints, o_target.i_subIndex);
+      const f_sign = o_target.sid_widthSide === 'left' ? 1 : -1;
+      const f_proj = (f_x - o_pt.f_x) * o_n.f_nx * f_sign + (f_z - o_pt.f_z) * o_n.f_nz * f_sign;
+      const f_halfDist = Math.max(1, Math.min(16, f_proj));
+      if (!o_data.a_riverSideWidths) {
+        const f_def = o_data.f_riverWidth * 0.5;
+        o_data.a_riverSideWidths = o_data.a_riverPoints.map(() => ({ f_left: f_def, f_right: f_def }));
+      }
+      const o_sw = o_data.a_riverSideWidths[o_target.i_subIndex];
+      if (o_target.sid_widthSide === 'left') {
+        o_sw.f_left = f_halfDist;
+      } else {
+        o_sw.f_right = f_halfDist;
+      }
+      this.o_mapWorld.rebuildLayer('river');
+      this.refreshWidthMarkers();
+      this.o_overlay.setStatus(`Отступ реки: ${f_halfDist.toFixed(1)}`);
+      return;
+    }
+
+    if (o_target.sid_widthOwner === 'lane') {
+      const o_lane = o_data.a_lanes[o_target.i_index];
+      const o_pt = o_lane.a_points[o_target.i_subIndex];
+      const o_n = this.getSegmentNormal(o_lane.a_points, o_target.i_subIndex);
+      const f_sign = o_target.sid_widthSide === 'left' ? 1 : -1;
+      const f_proj = (f_x - o_pt.f_x) * o_n.f_nx * f_sign + (f_z - o_pt.f_z) * o_n.f_nz * f_sign;
+      const f_halfDist = Math.max(1, Math.min(16, f_proj));
+      if (!o_lane.a_sideWidths) {
+        const f_def = o_lane.f_width * 0.5;
+        o_lane.a_sideWidths = o_lane.a_points.map(() => ({ f_left: f_def, f_right: f_def }));
+      }
+      const o_sw = o_lane.a_sideWidths[o_target.i_subIndex];
+      if (o_target.sid_widthSide === 'left') {
+        o_sw.f_left = f_halfDist;
+      } else {
+        o_sw.f_right = f_halfDist;
+      }
+      this.o_mapWorld.rebuildLayer('lanes');
+      this.refreshWidthMarkers();
+      this.o_overlay.setStatus(`Отступ дороги: ${f_halfDist.toFixed(1)}`);
+    }
+  }
+
   private refreshNodeMarkers(): void {
     if (!this.is_open) {
       this.o_nodeMarkerMesh.thinInstanceCount = 0;
+      this.o_campCenterNodeMesh.thinInstanceCount = 0;
+      this.refreshWidthMarkers();
       return;
     }
 
@@ -565,11 +874,35 @@ export class MapEditorController {
     };
 
     for (const o_pt of this.o_layout.o_data.a_riverPoints) {
-      pushMarker(o_pt.f_x, o_pt.f_z);
+      if (!this.o_widthOnlyPoints.has(o_pt)) {
+        pushMarker(o_pt.f_x, o_pt.f_z);
+      }
     }
     for (const o_lane of this.o_layout.o_data.a_lanes) {
       for (const o_pt of o_lane.a_points) {
-        pushMarker(o_pt.f_x, o_pt.f_z);
+        if (!this.o_widthOnlyPoints.has(o_pt)) {
+          pushMarker(o_pt.f_x, o_pt.f_z);
+        }
+      }
+    }
+    const a_campCenterMatrices = new Float32Array(Math.min(32, this.o_layout.o_data.a_camps.length) * 16);
+    let i_campCenterCount = 0;
+    for (const o_camp of this.o_layout.o_data.a_camps) {
+      if (i_campCenterCount < 32) {
+        Matrix.TranslationToRef(o_camp.o_position.f_x, 0.85, o_camp.o_position.f_z, this.o_scratchMatrix);
+        this.o_scratchMatrix.copyToArray(a_campCenterMatrices, i_campCenterCount * 16);
+        i_campCenterCount++;
+      }
+      const f_rad = o_camp.f_radius;
+      for (const o_sec of o_camp.a_edgeSectors ?? []) {
+        pushMarker(
+          o_camp.o_position.f_x + Math.cos(o_sec.f_angleA) * f_rad,
+          o_camp.o_position.f_z + Math.sin(o_sec.f_angleA) * f_rad
+        );
+        pushMarker(
+          o_camp.o_position.f_x + Math.cos(o_sec.f_angleB) * f_rad,
+          o_camp.o_position.f_z + Math.sin(o_sec.f_angleB) * f_rad
+        );
       }
     }
 
@@ -577,6 +910,12 @@ export class MapEditorController {
     if (i_count > 0) {
       this.o_nodeMarkerMesh.thinInstanceBufferUpdated('matrix');
     }
+    this.o_campCenterNodeMesh.thinInstanceCount = i_campCenterCount;
+    if (i_campCenterCount > 0) {
+      this.o_campCenterNodeMesh.thinInstanceSetBuffer('matrix', a_campCenterMatrices, 16, false);
+      this.o_campCenterNodeMesh.thinInstanceBufferUpdated('matrix');
+    }
+    this.refreshWidthMarkers();
   }
 
   private insertPointOnClosestSegment(
@@ -630,7 +969,44 @@ export class MapEditorController {
       }
     };
 
+    for (let i_campIdx = 0; i_campIdx < this.o_layout.o_data.a_camps.length; i_campIdx++) {
+      const o_camp = this.o_layout.o_data.a_camps[i_campIdx];
+      const f_dx = f_x - o_camp.o_position.f_x;
+      const f_dz = f_z - o_camp.o_position.f_z;
+      if (f_dx * f_dx + f_dz * f_dz <= 1.5 * 1.5) {
+        return { sid_kind: 'camp', i_index: i_campIdx, i_subIndex: 0, o_point: o_camp.o_position };
+      }
+    }
+
+    const f_widthMaxSq = 2.5 * 2.5;
+    let f_bestWidthSq = f_widthMaxSq;
+    for (const o_handle of this.getWidthHandles()) {
+      const f_dx = f_x - o_handle.o_point.f_x;
+      const f_dz = f_z - o_handle.o_point.f_z;
+      const f_distSq = f_dx * f_dx + f_dz * f_dz;
+      if (f_distSq < f_bestWidthSq) {
+        f_bestWidthSq = f_distSq;
+        o_best = o_handle;
+      }
+    }
+    if (o_best) {
+      return o_best;
+    }
+
     consider('center_plaza', 0, 0, this.o_layout.o_data.o_centerPosition);
+    this.o_layout.o_data.a_camps.forEach((o_camp, i_campIdx) => {
+      const f_rad = o_camp.f_radius;
+      (o_camp.a_edgeSectors ?? []).forEach((o_sec, i_secIdx) => {
+        consider('camp_edge_node', i_campIdx, i_secIdx * 2, {
+          f_x: o_camp.o_position.f_x + Math.cos(o_sec.f_angleA) * f_rad,
+          f_z: o_camp.o_position.f_z + Math.sin(o_sec.f_angleA) * f_rad,
+        });
+        consider('camp_edge_node', i_campIdx, i_secIdx * 2 + 1, {
+          f_x: o_camp.o_position.f_x + Math.cos(o_sec.f_angleB) * f_rad,
+          f_z: o_camp.o_position.f_z + Math.sin(o_sec.f_angleB) * f_rad,
+        });
+      });
+    });
     this.o_layout.o_data.a_riverPoints.forEach((o_pt, i_idx) => {
       consider('river_node', i_idx, 0, o_pt);
     });
@@ -663,7 +1039,44 @@ export class MapEditorController {
       }
     };
 
+    for (let i_campIdx = 0; i_campIdx < this.o_layout.o_data.a_camps.length; i_campIdx++) {
+      const o_camp = this.o_layout.o_data.a_camps[i_campIdx];
+      const f_dx = f_x - o_camp.o_position.f_x;
+      const f_dz = f_z - o_camp.o_position.f_z;
+      if (f_dx * f_dx + f_dz * f_dz <= 1.5 * 1.5) {
+        return { sid_kind: 'camp', i_index: i_campIdx, i_subIndex: 0, o_point: o_camp.o_position };
+      }
+    }
+
+    const f_widthMaxSq = 2.5 * 2.5;
+    let f_bestWidthSq = f_widthMaxSq;
+    for (const o_handle of this.getWidthHandles()) {
+      const f_dx = f_x - o_handle.o_point.f_x;
+      const f_dz = f_z - o_handle.o_point.f_z;
+      const f_distSq = f_dx * f_dx + f_dz * f_dz;
+      if (f_distSq < f_bestWidthSq) {
+        f_bestWidthSq = f_distSq;
+        o_best = o_handle;
+      }
+    }
+    if (o_best) {
+      return o_best;
+    }
+
     consider('center_plaza', 0, 0, this.o_layout.o_data.o_centerPosition);
+    this.o_layout.o_data.a_camps.forEach((o_camp, i_campIdx) => {
+      const f_rad = o_camp.f_radius;
+      (o_camp.a_edgeSectors ?? []).forEach((o_sec, i_secIdx) => {
+        consider('camp_edge_node', i_campIdx, i_secIdx * 2, {
+          f_x: o_camp.o_position.f_x + Math.cos(o_sec.f_angleA) * f_rad,
+          f_z: o_camp.o_position.f_z + Math.sin(o_sec.f_angleA) * f_rad,
+        });
+        consider('camp_edge_node', i_campIdx, i_secIdx * 2 + 1, {
+          f_x: o_camp.o_position.f_x + Math.cos(o_sec.f_angleB) * f_rad,
+          f_z: o_camp.o_position.f_z + Math.sin(o_sec.f_angleB) * f_rad,
+        });
+      });
+    });
     const f_wallRadius = 12.6;
     this.o_layout.o_data.a_bases.forEach((o_base, i_baseIdx) => {
       o_base.a_anchorAngles.forEach((f_offset, i_ancIdx) => {
@@ -1203,6 +1616,16 @@ export class MapEditorController {
       });
       this.i_nextCampNumber++;
       sid_addedLayer = 'camps';
+    } else if (this.sid_mode === 'add_lane') {
+      o_data.a_lanes.push({
+        sid_lane: `lane_${o_data.a_lanes.length + 1}`,
+        f_width: 4.5,
+        a_points: [
+          { f_x, f_z },
+          { f_x: f_x + 4, f_z },
+        ],
+      });
+      sid_addedLayer = 'lanes';
     } else if (this.sid_mode === 'add_river') {
       o_data.a_riverPoints.push({ f_x, f_z });
       sid_addedLayer = 'river';
@@ -1239,7 +1662,52 @@ export class MapEditorController {
           }
         }
         if (!is_insertedOnLane) {
-          this.o_overlay.setStatus('Нажмите на дорогу или реку, чтобы добавить узел');
+          for (const o_camp of o_data.a_camps) {
+            const f_dist = Math.hypot(f_x - o_camp.o_position.f_x, f_z - o_camp.o_position.f_z);
+            if (f_dist <= o_camp.f_radius + 2.0) {
+              const f_ang = Math.atan2(f_z - o_camp.o_position.f_z, f_x - o_camp.o_position.f_x);
+              if (!o_camp.a_edgeSectors || o_camp.a_edgeSectors.length === 0) {
+                o_camp.a_edgeSectors = [
+                  {
+                    f_angleA: f_ang - 0.35,
+                    f_angleB: f_ang + 0.35,
+                    f_radius: o_camp.f_radius,
+                  },
+                ];
+              } else {
+                let f_nearestAng = o_camp.a_edgeSectors[0].f_angleA;
+                let f_bestDiff = Number.POSITIVE_INFINITY;
+                for (const o_sec of o_camp.a_edgeSectors) {
+                  for (const f_cand of [o_sec.f_angleA, o_sec.f_angleB]) {
+                    let f_diff = Math.abs(f_ang - f_cand) % (Math.PI * 2);
+                    if (f_diff > Math.PI) f_diff = Math.PI * 2 - f_diff;
+                    if (f_diff < f_bestDiff) {
+                      f_bestDiff = f_diff;
+                      f_nearestAng = f_cand;
+                    }
+                  }
+                }
+                if (f_bestDiff < 0.15) {
+                  this.o_overlay.setStatus('В этом месте уже есть узел');
+                  return;
+                }
+                let f_delta = f_ang - f_nearestAng;
+                while (f_delta > Math.PI) f_delta -= Math.PI * 2;
+                while (f_delta < -Math.PI) f_delta += Math.PI * 2;
+                const f_angleA = f_delta >= 0 ? f_nearestAng : f_ang;
+                const f_angleB = f_delta >= 0 ? f_ang : f_nearestAng;
+                o_camp.a_edgeSectors.push({
+                  f_angleA,
+                  f_angleB,
+                  f_radius: o_camp.f_radius,
+                });
+              }
+              this.refreshNodeMarkers();
+              this.o_overlay.setStatus('Добавлены узлы края лагеря');
+              return;
+            }
+          }
+          this.o_overlay.setStatus('Нажмите на дорогу, реку или лагерь, чтобы добавить узел');
           return;
         }
       }
@@ -1290,6 +1758,7 @@ export class MapEditorController {
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
     this.o_anchorBubbleMesh.dispose();
+    this.o_widthNodeMesh.dispose();
     this.o_selectedNodeMesh.dispose();
     this.o_brushRingMesh.dispose();
     this.o_dragPreviewMesh.dispose();
