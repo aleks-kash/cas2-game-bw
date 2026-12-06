@@ -4,6 +4,35 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { IMapPoint } from './MapLayout';
 
+function smoothPolyline(a_points: readonly IMapPoint[], i_iterations: number): IMapPoint[] {
+  let a_curr: IMapPoint[] = a_points.map((o_pt) => ({ f_x: o_pt.f_x, f_z: o_pt.f_z }));
+  for (let i_pass = 0; i_pass < i_iterations; i_pass++) {
+    if (a_curr.length < 3) {
+      break;
+    }
+    const a_next: IMapPoint[] = [a_curr[0]];
+    for (let i_idx = 0; i_idx < a_curr.length - 1; i_idx++) {
+      const o_pA = a_curr[i_idx];
+      const o_pB = a_curr[i_idx + 1];
+      if (i_idx > 0) {
+        a_next.push({
+          f_x: o_pA.f_x * 0.75 + o_pB.f_x * 0.25,
+          f_z: o_pA.f_z * 0.75 + o_pB.f_z * 0.25,
+        });
+      }
+      if (i_idx < a_curr.length - 2) {
+        a_next.push({
+          f_x: o_pA.f_x * 0.25 + o_pB.f_x * 0.75,
+          f_z: o_pA.f_z * 0.25 + o_pB.f_z * 0.75,
+        });
+      }
+    }
+    a_next.push(a_curr[a_curr.length - 1]);
+    a_curr = a_next;
+  }
+  return a_curr;
+}
+
 /**
  * Shared helper for building flat ground-hugging ribbon strips from 2D polylines without corner twisting.
  */
@@ -19,12 +48,13 @@ export class StripMeshHelper {
       return new Mesh(s_name, o_scene);
     }
 
+    const a_smoothed = smoothPolyline(a_points, 2);
     const f_halfWidth = f_width * 0.5;
     const a_parts: Mesh[] = [];
 
-    for (let i_idx = 0; i_idx < a_points.length - 1; i_idx++) {
-      const o_curr = a_points[i_idx];
-      const o_next = a_points[i_idx + 1];
+    for (let i_idx = 0; i_idx < a_smoothed.length - 1; i_idx++) {
+      const o_curr = a_smoothed[i_idx];
+      const o_next = a_smoothed[i_idx + 1];
       const f_tx = o_next.f_x - o_curr.f_x;
       const f_tz = o_next.f_z - o_curr.f_z;
       const f_len = Math.hypot(f_tx, f_tz);
