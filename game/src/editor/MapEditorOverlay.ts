@@ -50,7 +50,6 @@ export class MapEditorOverlay {
       { sid_mode: 'delete', text_label: 'Удалить' },
       { sid_mode: 'tree', text_label: '+ Дерево' },
       { sid_mode: 'rock', text_label: '+ Камень' },
-      { sid_mode: 'tower', text_label: '+ Башня' },
       { sid_mode: 'camp', text_label: '+ Лагерь' },
       { sid_mode: 'river_node', text_label: '+ Узел реки' },
     ];
@@ -69,10 +68,40 @@ export class MapEditorOverlay {
     }
     this.o_panelEl.appendChild(o_modesGrid);
 
+    const o_towerAccordion = document.createElement('div');
+    o_towerAccordion.className = 'editor-accordion';
+
+    const o_towerHeader = document.createElement('button');
+    o_towerHeader.type = 'button';
+    o_towerHeader.className = 'editor-btn editor-acc-header';
+    o_towerHeader.textContent = 'Башни ▸';
+
+    const o_towerBody = document.createElement('div');
+    o_towerBody.className = 'editor-acc-body';
+    o_towerBody.style.display = 'none';
+
+    let is_towerOpen = false;
+    o_towerHeader.addEventListener('click', () => {
+      is_towerOpen = !is_towerOpen;
+      o_towerBody.style.display = is_towerOpen ? 'flex' : 'none';
+      o_towerHeader.textContent = is_towerOpen ? 'Башни ▾' : 'Башни ▸';
+    });
+
+    const o_addTowerBtn = document.createElement('button');
+    o_addTowerBtn.type = 'button';
+    o_addTowerBtn.className = 'editor-btn';
+    o_addTowerBtn.textContent = '+ Башня';
+    o_addTowerBtn.addEventListener('click', () => {
+      this.setActiveMode('tower');
+      o_callbacks.fn_onModeChange('tower');
+    });
+    this.a_modeButtons.set('tower', o_addTowerBtn);
+    o_towerBody.appendChild(o_addTowerBtn);
+
     const o_teamLabel = document.createElement('div');
     o_teamLabel.className = 'editor-subtitle';
     o_teamLabel.textContent = 'Команда башни:';
-    this.o_panelEl.appendChild(o_teamLabel);
+    o_towerBody.appendChild(o_teamLabel);
 
     const o_teamRow = document.createElement('div');
     o_teamRow.className = 'editor-row';
@@ -94,7 +123,11 @@ export class MapEditorOverlay {
       this.a_teamButtons.set(o_team.sid_team, o_btn);
       o_teamRow.appendChild(o_btn);
     }
-    this.o_panelEl.appendChild(o_teamRow);
+    o_towerBody.appendChild(o_teamRow);
+
+    o_towerAccordion.appendChild(o_towerHeader);
+    o_towerAccordion.appendChild(o_towerBody);
+    this.o_panelEl.appendChild(o_towerAccordion);
 
     const o_accordion = document.createElement('div');
     o_accordion.className = 'editor-accordion';
