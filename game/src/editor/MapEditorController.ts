@@ -1,4 +1,5 @@
 import '@babylonjs/core/Meshes/thinInstanceMesh';
+import '@babylonjs/core/Rendering/outlineRenderer';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -22,6 +23,7 @@ interface IEditableTarget {
  */
 export class MapEditorController {
   private readonly o_canvas: HTMLCanvasElement;
+  private readonly o_scene: Scene;
   private readonly o_layout: MapLayout;
   private readonly o_mapWorld: MapWorld;
   private readonly o_groundPicker: GroundPicker;
@@ -29,6 +31,8 @@ export class MapEditorController {
   private readonly o_overlay: MapEditorOverlay;
   private readonly o_nodeMarkerMesh: Mesh;
   private readonly o_dragPreviewMesh: Mesh;
+  private readonly o_outlineMat: StandardMaterial;
+  private o_grabbedOutlineMesh: Mesh | null;
   private readonly a_nodeMatrices: Float32Array;
   private readonly i_maxNodes: number;
   private readonly o_scratchPoint: Vector3;
@@ -56,6 +60,7 @@ export class MapEditorController {
     fn_panCamera: (f_deltaX: number, f_deltaY: number) => void
   ) {
     this.o_canvas = o_canvas;
+    this.o_scene = o_scene;
     this.o_layout = o_layout;
     this.o_mapWorld = o_mapWorld;
     this.o_groundPicker = o_groundPicker;
@@ -109,6 +114,15 @@ export class MapEditorController {
     this.o_dragPreviewMesh.material = o_previewMat;
     this.o_dragPreviewMesh.isPickable = false;
     this.o_dragPreviewMesh.setEnabled(false);
+
+    this.o_outlineMat = new StandardMaterial('editor_grabbed_outline_mat', o_scene);
+    this.o_outlineMat.emissiveColor = new Color3(1.0, 0.85, 0.2);
+    this.o_outlineMat.diffuseColor = new Color3(1.0, 0.85, 0.2);
+    this.o_outlineMat.disableLighting = true;
+    this.o_outlineMat.alpha = 0.22;
+    this.o_outlineMat.freeze();
+
+    this.o_grabbedOutlineMesh = null;
 
     this.o_overlay = new MapEditorOverlay(o_hudRoot, {
       fn_onModeChange: (sid_mode: EditorToolMode): void => {
@@ -194,6 +208,7 @@ export class MapEditorController {
         this.o_dragTarget.o_point.f_z = this.o_dragPreviewMesh.position.z;
         const sid_layer = this.getLayerForTarget(this.o_dragTarget.sid_kind);
         this.o_dragPreviewMesh.setEnabled(false);
+        this.hideGrabbedOutline();
         this.o_dragTarget = null;
         this.o_mapWorld.rebuildLayer(sid_layer);
         if (sid_layer === 'lanes' || sid_layer === 'river') {
@@ -225,6 +240,7 @@ export class MapEditorController {
     this.o_canvas.style.cursor = '';
     this.o_dragTarget = null;
     this.o_dragPreviewMesh.setEnabled(false);
+    this.hideGrabbedOutline();
     this.o_overlay.setVisible(is_open);
     if (is_open) {
       sessionStorage.setItem('cast_run_editor_open', '1');
@@ -309,6 +325,94 @@ export class MapEditorController {
     return o_best;
   }
 
+  private hideGrabbedOutline(): void {
+    if (this.o_grabbedOutlineMesh) {
+      this.o_grabbedOutlineMesh.dispose();
+      this.o_grabbedOutlineMesh = null;
+    }
+  }
+
+  private showGrabbedOutline(o_hit: IEditableTarget): void {
+    this.hideGrabbedOutline();
+
+    let o_proxy: Mesh | null = null;
+    if (o_hit.sid_kind === 'tree') {
+      const o_trunk = MeshBuilder.CreateCylinder(
+        'outline_tree_trunk',
+        { diameterTop: 0.4, diameterBottom: 0.65, height: 1.8, tessellation: 5 },
+        this.o_scene
+      );
+      o_trunk.position.y = 0.9;
+      o_trunk.bakeCurrentTransformIntoVertices();
+      const o_crownLower = MeshBuilder.CreateCylinder(
+        'outline_tree_lower',
+        { diameterTop: 0.5, diameterBottom: 2.6, height: 2.3, tessellation: 6 },
+        this.o_scene
+      );
+      o_crownLower.position.y = 2.55;
+      o_crownLower.bakeCurrentTransformIntoVertices();
+      const o_crownUpper = MeshBuilder.CreateCylinder(
+        'outline_tree_upper',
+        { diameterTop: 0.1, diameterBottom: 1.9, height: 1.9, tessellation: 6 },
+        this.o_scene
+      );
+      o_crownUpper.position.y = 3.9;
+      o_crownUpper.bakeCurrentTransformIntoVertices();
+      o_proxy = Mesh.MergeMeshes([o_trunk, o_crownLower, o_crownUpper], true, true);
+      if (o_proxy) {
+        const o_tree = this.o_layout.o_data.a_trees[o_hit.i_index];
+        o_proxy.scaling.set(o_tree.f_scale, o_tree.f_scaleY, o_tree.f_scale);
+        o_proxy.rotation.y = o_tree.f_rotY;
+      }
+    } else if (o_hit.sid_kind === 'rock') {
+      o_proxy = MeshBuilder.CreateIcoSphere(
+        'outline_rock',
+        { radius: 0.75, subdivisions: 1, flat: true },
+        this.o_scene
+      );
+      const o_rock = this.o_layout.o_data.a_rocks[o_hit.i_index];
+      o_proxy.scaling.set(o_rock.f_scaleX, o_rock.f_scaleY, o_rock.f_scaleZ);
+      o_proxy.rotation.y = o_rock.f_rotY;
+      o_proxy.position.y = o_rock.f_scaleY * 0.28;
+    } else if (o_hit.sid_kind === 'tower') {
+      const o_body = MeshBuilder.CreateCylinder(
+        'outline_tower_body',
+        { diameterTop: 1.5, diameterBottom: 2.0, height: 3.4, tessellation: 8 },
+        this.o_scene
+      );
+      o_body.position.y = 1.7;
+      o_body.bakeCurrentTransformIntoVertices();
+      const o_crown = MeshBuilder.CreateCylinder(
+        'outline_tower_crown',
+        { diameterTop: 0.25, diameterBottom: 2.1, height: 1.5, tessellation: 8 },
+        this.o_scene
+      );
+      o_crown.position.y = 4.15;
+      o_crown.bakeCurrentTransformIntoVertices();
+      o_proxy = Mesh.MergeMeshes([o_body, o_crown], true, true);
+    } else {
+      o_proxy = MeshBuilder.CreateSphere(
+        'outline_node',
+        { diameter: 1.7, segments: 6 },
+        this.o_scene
+      );
+      o_proxy.position.y = 0.85;
+    }
+
+    if (!o_proxy) {
+      return;
+    }
+
+    o_proxy.position.x = o_hit.o_point.f_x;
+    o_proxy.position.z = o_hit.o_point.f_z;
+    o_proxy.material = this.o_outlineMat;
+    o_proxy.isPickable = false;
+    o_proxy.renderOutline = true;
+    o_proxy.outlineColor = new Color3(0.05, 0.48, 1.0);
+    o_proxy.outlineWidth = 0.32;
+    this.o_grabbedOutlineMesh = o_proxy;
+  }
+
   private getLayerForTarget(sid_kind: IEditableTarget['sid_kind']): MapLayerKind {
     if (sid_kind === 'lane_node') return 'lanes';
     if (sid_kind === 'river_node') return 'river';
@@ -325,6 +429,7 @@ export class MapEditorController {
       const o_hit = this.findNearestEditable(f_x, f_z);
       if (o_hit) {
         this.o_dragTarget = o_hit;
+        this.showGrabbedOutline(o_hit);
         this.o_dragPreviewMesh.position.x = o_hit.o_point.f_x;
         this.o_dragPreviewMesh.position.z = o_hit.o_point.f_z;
         this.o_dragPreviewMesh.setEnabled(true);
@@ -444,6 +549,7 @@ export class MapEditorController {
     window.removeEventListener('pointermove', this.fn_onPointerMove);
     window.removeEventListener('pointerup', this.fn_onPointerUp);
     this.o_overlay.dispose();
+    this.hideGrabbedOutline();
     this.o_dragPreviewMesh.dispose();
     this.o_nodeMarkerMesh.dispose();
   }
