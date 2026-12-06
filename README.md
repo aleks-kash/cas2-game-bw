@@ -11,7 +11,12 @@ A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon
 
 ## 📋 Changelog
 
-### [v0.0.2] — Hero Movement, Selection & Camera Controls (Current)
+### [v0.0.3] — Built-in Dev Map Editor (Current)
+* Added the in-browser dev map editor (`F2` or `?editor=1`) with live save to `map.json` and JSON download.
+* Added placement, moving, and deletion for trees, rocks, towers, camps, lanes, river, and grass brush.
+* Added automatic 3D width arrow handles on lane/river nodes, camp edge sector deformation, and a ruler tool with `Shift` waypoints and lane length labels.
+
+### [v0.0.2] — Hero Movement, Selection & Camera Controls
 * Added the wizard hero stub outside the Blue base gate.
 * Added RMB click-to-move and `Shift + RMB` command queue with a black-outlined dotted path and glowing 3D waypoint markers (pulsing ring + floating crystal).
 * Added LMB click and drag-box selection with an info panel (without interrupting hero movement).
@@ -26,5 +31,5 @@ A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon
 ### Roadmap
 * [x] Hero Movement & Camera Controls.
 * [ ] Collisions and obstacle-avoidance pathfinding.
-* [ ] Built-in dev map editor (place/move/save map objects to JSON).
+* [x] Built-in dev map editor (place/move/save map objects to JSON).
 * [ ] Auto-casting spellbook combat system and creeps/mobs.
