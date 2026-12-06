@@ -25,6 +25,7 @@ export class MapEditorController {
   private readonly o_layout: MapLayout;
   private readonly o_mapWorld: MapWorld;
   private readonly o_groundPicker: GroundPicker;
+  private readonly fn_panCamera: (f_deltaX: number, f_deltaY: number) => void;
   private readonly o_overlay: MapEditorOverlay;
   private readonly o_nodeMarkerMesh: Mesh;
   private readonly o_dragPreviewMesh: Mesh;
@@ -33,6 +34,9 @@ export class MapEditorController {
   private readonly o_scratchPoint: Vector3;
   private readonly o_scratchMatrix: Matrix;
   private is_open: boolean;
+  private is_panning: boolean;
+  private f_panLastX: number;
+  private f_panLastY: number;
   private sid_mode: EditorToolMode;
   private sid_team: string;
   private o_dragTarget: IEditableTarget | null;
@@ -48,16 +52,21 @@ export class MapEditorController {
     o_hudRoot: HTMLElement,
     o_layout: MapLayout,
     o_mapWorld: MapWorld,
-    o_groundPicker: GroundPicker
+    o_groundPicker: GroundPicker,
+    fn_panCamera: (f_deltaX: number, f_deltaY: number) => void
   ) {
     this.o_canvas = o_canvas;
     this.o_layout = o_layout;
     this.o_mapWorld = o_mapWorld;
     this.o_groundPicker = o_groundPicker;
+    this.fn_panCamera = fn_panCamera;
     this.i_maxNodes = 128;
     this.o_scratchPoint = Vector3.Zero();
     this.o_scratchMatrix = new Matrix();
     this.is_open = false;
+    this.is_panning = false;
+    this.f_panLastX = 0;
+    this.f_panLastY = 0;
     this.sid_mode = 'move';
     this.sid_team = 'sid_blue';
     this.o_dragTarget = null;
@@ -127,7 +136,19 @@ export class MapEditorController {
     };
 
     this.fn_onPointerDown = (o_event: PointerEvent): void => {
-      if (!this.is_open || o_event.button !== 0 || o_event.altKey) {
+      if (!this.is_open) {
+        return;
+      }
+      if (o_event.button === 2) {
+        o_event.preventDefault();
+        this.is_panning = true;
+        this.f_panLastX = o_event.clientX;
+        this.f_panLastY = o_event.clientY;
+        document.body.style.cursor = 'grabbing';
+        this.o_canvas.style.cursor = 'grabbing';
+        return;
+      }
+      if (o_event.button !== 0 || o_event.altKey) {
         return;
       }
       if (!this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
@@ -137,7 +158,18 @@ export class MapEditorController {
     };
 
     this.fn_onPointerMove = (o_event: PointerEvent): void => {
-      if (!this.is_open || !this.o_dragTarget) {
+      if (!this.is_open) {
+        return;
+      }
+      if (this.is_panning) {
+        const f_deltaX = o_event.clientX - this.f_panLastX;
+        const f_deltaY = o_event.clientY - this.f_panLastY;
+        this.f_panLastX = o_event.clientX;
+        this.f_panLastY = o_event.clientY;
+        this.fn_panCamera(f_deltaX, f_deltaY);
+        return;
+      }
+      if (!this.o_dragTarget) {
         return;
       }
       const o_rect = this.o_canvas.getBoundingClientRect();
@@ -151,6 +183,12 @@ export class MapEditorController {
     };
 
     this.fn_onPointerUp = (o_event: PointerEvent): void => {
+      if (o_event.button === 2 && this.is_panning) {
+        this.is_panning = false;
+        document.body.style.cursor = '';
+        this.o_canvas.style.cursor = '';
+        return;
+      }
       if (o_event.button === 0 && this.o_dragTarget) {
         this.o_dragTarget.o_point.f_x = this.o_dragPreviewMesh.position.x;
         this.o_dragTarget.o_point.f_z = this.o_dragPreviewMesh.position.z;
@@ -182,6 +220,9 @@ export class MapEditorController {
 
   private setOpen(is_open: boolean): void {
     this.is_open = is_open;
+    this.is_panning = false;
+    document.body.style.cursor = '';
+    this.o_canvas.style.cursor = '';
     this.o_dragTarget = null;
     this.o_dragPreviewMesh.setEnabled(false);
     this.o_overlay.setVisible(is_open);

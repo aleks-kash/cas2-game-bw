@@ -137,7 +137,10 @@ export class Game {
           o_hudRoot,
           o_layout,
           o_mapWorld,
-          o_groundPicker
+          o_groundPicker,
+          (f_deltaX: number, f_deltaY: number): void => {
+            this.o_cameraController.panByScreenDelta(f_deltaX, f_deltaY);
+          }
         );
       });
     }

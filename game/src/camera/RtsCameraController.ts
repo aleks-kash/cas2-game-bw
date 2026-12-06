@@ -75,6 +75,22 @@ export class RtsCameraController {
     this.o_camera.target.z = f_clampedZ;
   }
 
+  public panByScreenDelta(f_deltaX: number, f_deltaY: number): void {
+    const f_alpha = this.o_camera.alpha;
+    const f_cosA = Math.cos(f_alpha);
+    const f_sinA = Math.sin(f_alpha);
+    const f_scale = 0.08 * (this.o_camera.radius / 62);
+
+    // Dragging right moves camera target left (-right); dragging down moves target forward (+forward).
+    const f_dirX = -f_cosA * f_deltaY - f_sinA * -f_deltaX;
+    const f_dirZ = -f_sinA * f_deltaY + f_cosA * -f_deltaX;
+
+    this.focusOn(
+      this.o_camera.target.x + f_dirX * f_scale,
+      this.o_camera.target.z + f_dirZ * f_scale
+    );
+  }
+
   public update(f_deltaSeconds: number): void {
     let f_forwardInput = 0;
     let f_rightInput = 0;
