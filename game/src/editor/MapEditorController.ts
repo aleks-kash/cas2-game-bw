@@ -350,6 +350,24 @@ export class MapEditorController {
         this.o_dragTarget = null;
 
         if (is_moved) {
+          if (o_finishedTarget.sid_kind === 'lane_node' || o_finishedTarget.sid_kind === 'river_node') {
+            const a_ownPoints =
+              o_finishedTarget.sid_kind === 'river_node'
+                ? this.o_layout.o_data.a_riverPoints
+                : this.o_layout.o_data.a_lanes[o_finishedTarget.i_index].a_points;
+            if (a_ownPoints.length > 2 && this.isNearSameObjectNode(f_nextX, f_nextZ, o_finishedTarget.o_point, a_ownPoints)) {
+              const i_removeIdx = a_ownPoints.indexOf(o_finishedTarget.o_point);
+              if (i_removeIdx !== -1) {
+                a_ownPoints.splice(i_removeIdx, 1);
+                this.clearSelection();
+                this.o_mapWorld.rebuildLayer(sid_layer);
+                this.refreshNodeMarkers();
+                this.o_overlay.setStatus('Узел удалён при наложении');
+                return;
+              }
+            }
+          }
+
           if (o_finishedTarget.sid_kind === 'base_anchor') {
             const o_base = this.o_layout.o_data.a_bases[o_finishedTarget.i_index];
             const f_wallRadius = 12.6;
@@ -942,6 +960,26 @@ export class MapEditorController {
       sid_kind === 'river_node' ||
       sid_kind === 'center_plaza'
     );
+  }
+
+  private isNearSameObjectNode(
+    f_x: number,
+    f_z: number,
+    o_exclude: IMapPoint,
+    a_points: readonly IMapPoint[]
+  ): boolean {
+    const f_snapSq = 2.2 * 2.2;
+    for (const o_pt of a_points) {
+      if (o_pt === o_exclude) {
+        continue;
+      }
+      const f_dx = f_x - o_pt.f_x;
+      const f_dz = f_z - o_pt.f_z;
+      if (f_dx * f_dx + f_dz * f_dz <= f_snapSq) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private snapToNearestNode(f_x: number, f_z: number, o_exclude: IMapPoint): IMapPoint {
