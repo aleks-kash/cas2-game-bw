@@ -67,6 +67,7 @@ export class MapEditorController {
   private readonly fn_onPointerDown: (o_event: PointerEvent) => void;
   private readonly fn_onPointerMove: (o_event: PointerEvent) => void;
   private readonly fn_onPointerUp: (o_event: PointerEvent) => void;
+  private readonly fn_onDoubleClick: (o_event: MouseEvent) => void;
 
   public constructor(
     o_scene: Scene,
@@ -421,8 +422,41 @@ export class MapEditorController {
       }
     };
 
+    this.fn_onDoubleClick = (o_event: MouseEvent): void => {
+      if (!this.is_open || this.sid_mode !== 'move' || !this.o_selectedTarget) {
+        return;
+      }
+      const o_target = this.o_selectedTarget;
+      if (
+        o_target.sid_kind !== 'lane_node' &&
+        o_target.sid_kind !== 'river_node' &&
+        o_target.sid_kind !== 'center_plaza'
+      ) {
+        return;
+      }
+      if (!this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
+        return;
+      }
+      const f_dx = this.o_scratchPoint.x - o_target.o_point.f_x;
+      const f_dz = this.o_scratchPoint.z - o_target.o_point.f_z;
+      if (f_dx * f_dx + f_dz * f_dz > 3.5 * 3.5) {
+        return;
+      }
+
+      o_target.o_point.f_x += 2.5;
+      o_target.o_point.f_z += 2.5;
+      const sid_layer = this.getLayerForTarget(o_target.sid_kind);
+      this.o_mapWorld.rebuildLayer(sid_layer);
+      this.refreshNodeMarkers();
+      this.o_selectedNodeMesh.position.x = o_target.o_point.f_x;
+      this.o_selectedNodeMesh.position.z = o_target.o_point.f_z;
+      this.showGrabbedOutline(o_target);
+      this.o_overlay.setStatus('Узел отцеплен (не забудьте сохранить)');
+    };
+
     window.addEventListener('keydown', this.fn_onKeyDown);
     this.o_canvas.addEventListener('pointerdown', this.fn_onPointerDown);
+    this.o_canvas.addEventListener('dblclick', this.fn_onDoubleClick);
     window.addEventListener('pointermove', this.fn_onPointerMove);
     window.addEventListener('pointerup', this.fn_onPointerUp);
 
@@ -1110,6 +1144,7 @@ export class MapEditorController {
   public dispose(): void {
     window.removeEventListener('keydown', this.fn_onKeyDown);
     this.o_canvas.removeEventListener('pointerdown', this.fn_onPointerDown);
+    this.o_canvas.removeEventListener('dblclick', this.fn_onDoubleClick);
     window.removeEventListener('pointermove', this.fn_onPointerMove);
     window.removeEventListener('pointerup', this.fn_onPointerUp);
     this.o_overlay.dispose();
