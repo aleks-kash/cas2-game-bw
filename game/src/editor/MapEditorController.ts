@@ -192,8 +192,15 @@ export class MapEditorController {
       if (!this.o_groundPicker.pickGround(f_canvasX, f_canvasY, this.o_scratchPoint)) {
         return;
       }
-      this.o_dragPreviewMesh.position.x = this.o_scratchPoint.x;
-      this.o_dragPreviewMesh.position.z = this.o_scratchPoint.z;
+      let f_nextX = this.o_scratchPoint.x;
+      let f_nextZ = this.o_scratchPoint.z;
+      if (this.isNodeTarget(this.o_dragTarget.sid_kind)) {
+        const o_snapped = this.snapToNearestNode(f_nextX, f_nextZ, this.o_dragTarget.o_point);
+        f_nextX = o_snapped.f_x;
+        f_nextZ = o_snapped.f_z;
+      }
+      this.o_dragPreviewMesh.position.x = f_nextX;
+      this.o_dragPreviewMesh.position.z = f_nextZ;
     };
 
     this.fn_onPointerUp = (o_event: PointerEvent): void => {
@@ -412,6 +419,45 @@ export class MapEditorController {
     o_proxy.outlineColor = new Color3(0.05, 0.48, 1.0);
     o_proxy.outlineWidth = 0.32;
     this.o_grabbedOutlineMesh = o_proxy;
+  }
+
+  private isNodeTarget(sid_kind: IEditableTarget['sid_kind']): boolean {
+    return sid_kind === 'lane_node' || sid_kind === 'river_node' || sid_kind === 'center_plaza';
+  }
+
+  private snapToNearestNode(f_x: number, f_z: number, o_exclude: IMapPoint): IMapPoint {
+    const f_snapRadiusSq = 2.2 * 2.2;
+    let f_bestSq = f_snapRadiusSq;
+    let o_best: IMapPoint | null = null;
+
+    const considerNode = (o_pt: IMapPoint): void => {
+      if (o_pt === o_exclude) {
+        return;
+      }
+      const f_dx = f_x - o_pt.f_x;
+      const f_dz = f_z - o_pt.f_z;
+      const f_distSq = f_dx * f_dx + f_dz * f_dz;
+      if (f_distSq < f_bestSq) {
+        f_bestSq = f_distSq;
+        o_best = o_pt;
+      }
+    };
+
+    considerNode(this.o_layout.o_data.o_centerPosition);
+    for (const o_pt of this.o_layout.o_data.a_riverPoints) {
+      considerNode(o_pt);
+    }
+    for (const o_lane of this.o_layout.o_data.a_lanes) {
+      for (const o_pt of o_lane.a_points) {
+        considerNode(o_pt);
+      }
+    }
+
+    if (o_best) {
+      const o_snapped = o_best as IMapPoint;
+      return { f_x: o_snapped.f_x, f_z: o_snapped.f_z };
+    }
+    return { f_x, f_z };
   }
 
   private getLayerForTarget(sid_kind: IEditableTarget['sid_kind']): MapLayerKind {
