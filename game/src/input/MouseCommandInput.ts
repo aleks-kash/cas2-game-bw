@@ -7,7 +7,7 @@ import { GroundPicker } from './GroundPicker';
 export class MouseCommandInput {
   private readonly o_canvas: HTMLCanvasElement;
   private readonly o_groundPicker: GroundPicker;
-  private readonly fn_onMoveCommand: (f_x: number, f_z: number) => void;
+  private readonly fn_onMoveCommand: (f_x: number, f_z: number, is_queued: boolean) => void;
   private readonly o_scratchPoint: Vector3;
   private readonly fn_onPointerDown: (o_event: PointerEvent) => void;
   private readonly fn_onContextMenu: (o_event: MouseEvent) => void;
@@ -15,7 +15,7 @@ export class MouseCommandInput {
   public constructor(
     o_canvas: HTMLCanvasElement,
     o_groundPicker: GroundPicker,
-    fn_onMoveCommand: (f_x: number, f_z: number) => void
+    fn_onMoveCommand: (f_x: number, f_z: number, is_queued: boolean) => void
   ) {
     this.o_canvas = o_canvas;
     this.o_groundPicker = o_groundPicker;
@@ -27,7 +27,7 @@ export class MouseCommandInput {
         return;
       }
       if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
-        this.fn_onMoveCommand(this.o_scratchPoint.x, this.o_scratchPoint.z);
+        this.fn_onMoveCommand(this.o_scratchPoint.x, this.o_scratchPoint.z, o_event.shiftKey);
       }
     };
 

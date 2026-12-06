@@ -25,7 +25,7 @@ export class HudOverlay {
     const o_hintEl = document.createElement('div');
     o_hintEl.className = 'hud-hint';
     const text_hint =
-      'ПКМ — идти · ЛКМ — выбор / рамка · WASD — камера · Колесо — зум · Alt + ЛКМ — поворот и наклон · Пробел — к герою';
+      'ПКМ — идти (Shift + ПКМ — очередь) · ЛКМ — выбор / рамка · WASD — камера · Колесо — зум · Alt + ЛКМ — поворот и наклон · Пробел — к герою';
     o_hintEl.textContent = text_hint;
 
     o_container.appendChild(o_titleEl);

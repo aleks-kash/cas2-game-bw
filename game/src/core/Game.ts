@@ -91,8 +91,8 @@ export class Game {
     this.o_mouseCommandInput = new MouseCommandInput(
       o_canvas,
       o_groundPicker,
-      (f_x: number, f_z: number): void => {
-        this.o_heroController.commandMove(f_x, f_z);
+      (f_x: number, f_z: number, is_queued: boolean): void => {
+        this.o_heroController.commandMove(f_x, f_z, is_queued);
       }
     );
 
