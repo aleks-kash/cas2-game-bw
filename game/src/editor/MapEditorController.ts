@@ -1009,7 +1009,6 @@ export class MapEditorController {
       return o_best;
     }
 
-    consider('center_plaza', 0, 0, this.o_layout.o_data.o_centerPosition);
     this.o_layout.o_data.a_camps.forEach((o_camp, i_campIdx) => {
       const f_rad = o_camp.f_radius;
       (o_camp.a_edgeSectors ?? []).forEach((o_sec, i_secIdx) => {
@@ -1079,7 +1078,6 @@ export class MapEditorController {
       return o_best;
     }
 
-    consider('center_plaza', 0, 0, this.o_layout.o_data.o_centerPosition);
     this.o_layout.o_data.a_camps.forEach((o_camp, i_campIdx) => {
       const f_rad = o_camp.f_radius;
       (o_camp.a_edgeSectors ?? []).forEach((o_sec, i_secIdx) => {
@@ -1135,12 +1133,6 @@ export class MapEditorController {
       if (Math.hypot(f_x - o_base.o_position.f_x, f_z - o_base.o_position.f_z) <= f_baseRadius) {
         return { sid_kind: 'base', i_index: i_baseIdx, i_subIndex: 0, o_point: o_base.o_position };
       }
-    }
-
-    const o_center = this.o_layout.o_data.o_centerPosition;
-    const f_centerRadius = this.o_layout.o_data.f_centerRadius;
-    if (Math.hypot(f_x - o_center.f_x, f_z - o_center.f_z) <= f_centerRadius) {
-      return { sid_kind: 'center_plaza', i_index: 0, i_subIndex: 0, o_point: o_center };
     }
 
     const f_riverHalf = this.o_layout.o_data.f_riverWidth * 0.5 + 0.5;
