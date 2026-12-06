@@ -88,7 +88,8 @@ export class Game {
       o_groundPicker,
       (f_x: number, f_z: number, is_queued: boolean): void => {
         this.o_heroController.commandMove(f_x, f_z, is_queued);
-      }
+      },
+      (): boolean => this.o_devEditor?.isActive() ?? false
     );
 
     this.o_hud = new HudOverlay(o_hudRoot);

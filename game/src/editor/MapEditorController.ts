@@ -171,7 +171,7 @@ export class MapEditorController {
     window.addEventListener('pointerup', this.fn_onPointerUp);
 
     const o_params = new URLSearchParams(window.location.search);
-    if (o_params.get('editor') === '1') {
+    if (o_params.get('editor') === '1' || sessionStorage.getItem('cast_run_editor_open') === '1') {
       this.setOpen(true);
     }
   }
@@ -185,6 +185,11 @@ export class MapEditorController {
     this.o_dragTarget = null;
     this.o_dragPreviewMesh.setEnabled(false);
     this.o_overlay.setVisible(is_open);
+    if (is_open) {
+      sessionStorage.setItem('cast_run_editor_open', '1');
+    } else {
+      sessionStorage.removeItem('cast_run_editor_open');
+    }
     this.refreshNodeMarkers();
   }
 
