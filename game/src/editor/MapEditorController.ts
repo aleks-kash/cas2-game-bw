@@ -7,7 +7,7 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { GroundPicker } from '../input/GroundPicker';
 import { IMapPoint, MapLayout } from '../map/MapLayout';
-import { MapWorld } from '../map/MapWorld';
+import { MapLayerKind, MapWorld } from '../map/MapWorld';
 import { EditorToolMode, MapEditorOverlay } from './MapEditorOverlay';
 
 interface IEditableTarget {
@@ -154,10 +154,13 @@ export class MapEditorController {
       if (o_event.button === 0 && this.o_dragTarget) {
         this.o_dragTarget.o_point.f_x = this.o_dragPreviewMesh.position.x;
         this.o_dragTarget.o_point.f_z = this.o_dragPreviewMesh.position.z;
+        const sid_layer = this.getLayerForTarget(this.o_dragTarget.sid_kind);
         this.o_dragPreviewMesh.setEnabled(false);
         this.o_dragTarget = null;
-        this.o_mapWorld.rebuildEditableLayers();
-        this.refreshNodeMarkers();
+        this.o_mapWorld.rebuildLayer(sid_layer);
+        if (sid_layer === 'lanes' || sid_layer === 'river') {
+          this.refreshNodeMarkers();
+        }
         this.o_overlay.setStatus('Объект перемещён (не забудьте сохранить)');
       }
     };
@@ -260,6 +263,15 @@ export class MapEditorController {
     return o_best;
   }
 
+  private getLayerForTarget(sid_kind: IEditableTarget['sid_kind']): MapLayerKind {
+    if (sid_kind === 'lane_node') return 'lanes';
+    if (sid_kind === 'river_node') return 'river';
+    if (sid_kind === 'tower') return 'towers';
+    if (sid_kind === 'camp') return 'camps';
+    if (sid_kind === 'tree') return 'trees';
+    return 'rocks';
+  }
+
   private handleEditorClick(f_x: number, f_z: number): void {
     const o_data = this.o_layout.o_data;
 
@@ -297,12 +309,15 @@ export class MapEditorController {
         this.o_overlay.setStatus('Нельзя удалить этот узел');
         return;
       }
-      this.o_mapWorld.rebuildEditableLayers();
-      this.refreshNodeMarkers();
+      this.o_mapWorld.rebuildLayer(this.getLayerForTarget(o_hit.sid_kind));
+      if (o_hit.sid_kind === 'river_node') {
+        this.refreshNodeMarkers();
+      }
       this.o_overlay.setStatus('Объект удалён');
       return;
     }
 
+    let sid_addedLayer: MapLayerKind = 'trees';
     if (this.sid_mode === 'tree') {
       o_data.a_trees.push({
         f_x,
@@ -311,6 +326,7 @@ export class MapEditorController {
         f_scaleY: 1.1,
         f_rotY: (f_x + f_z) % (Math.PI * 2),
       });
+      sid_addedLayer = 'trees';
     } else if (this.sid_mode === 'rock') {
       o_data.a_rocks.push({
         f_x,
@@ -320,12 +336,14 @@ export class MapEditorController {
         f_scaleZ: 1.1,
         f_rotY: (f_x * 0.5) % (Math.PI * 2),
       });
+      sid_addedLayer = 'rocks';
     } else if (this.sid_mode === 'tower') {
       o_data.a_towers.push({
         sid_team: this.sid_team,
         o_position: { f_x, f_z },
         o_color: this.o_layout.getTeamColor(this.sid_team),
       });
+      sid_addedLayer = 'towers';
     } else if (this.sid_mode === 'camp') {
       o_data.a_camps.push({
         sid_camp: `custom_camp_${this.i_nextCampNumber}`,
@@ -333,12 +351,16 @@ export class MapEditorController {
         f_radius: 6.5,
       });
       this.i_nextCampNumber++;
+      sid_addedLayer = 'camps';
     } else if (this.sid_mode === 'river_node') {
       o_data.a_riverPoints.push({ f_x, f_z });
+      sid_addedLayer = 'river';
     }
 
-    this.o_mapWorld.rebuildEditableLayers();
-    this.refreshNodeMarkers();
+    this.o_mapWorld.rebuildLayer(sid_addedLayer);
+    if (sid_addedLayer === 'river') {
+      this.refreshNodeMarkers();
+    }
     this.o_overlay.setStatus('Добавлено (не забудьте сохранить)');
   }
 

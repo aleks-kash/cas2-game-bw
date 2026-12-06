@@ -6,6 +6,21 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { IMapLayoutData } from './MapLayout';
 
+function getOrCreateMaterial(
+  o_scene: Scene,
+  s_name: string,
+  fn_init: (o_mat: StandardMaterial) => void
+): StandardMaterial {
+  const o_existing = o_scene.getMaterialByName(s_name);
+  if (o_existing instanceof StandardMaterial) {
+    return o_existing;
+  }
+  const o_mat = new StandardMaterial(s_name, o_scene);
+  fn_init(o_mat);
+  o_mat.freeze();
+  return o_mat;
+}
+
 /**
  * Builds stub visuals for neutral jungle camps between lanes.
  */
@@ -57,10 +72,10 @@ export class NeutralCampBuilder {
 
     const o_mergedPads = Mesh.MergeMeshes(a_pads, true, true, undefined, false, false);
     if (o_mergedPads) {
-      const o_padMat = new StandardMaterial('camp_pad_mat', o_scene);
-      o_padMat.diffuseColor = new Color3(0.45, 0.41, 0.30);
-      o_padMat.specularColor = Color3.Black();
-      o_padMat.freeze();
+      const o_padMat = getOrCreateMaterial(o_scene, 'camp_pad_mat', (o_mat) => {
+        o_mat.diffuseColor = new Color3(0.45, 0.41, 0.30);
+        o_mat.specularColor = Color3.Black();
+      });
 
       o_mergedPads.name = 'neutral_camp_pads';
       o_mergedPads.material = o_padMat;
@@ -71,10 +86,10 @@ export class NeutralCampBuilder {
 
     const o_mergedMarkers = Mesh.MergeMeshes(a_markers, true, true, undefined, false, false);
     if (o_mergedMarkers) {
-      const o_markerMat = new StandardMaterial('camp_marker_mat', o_scene);
-      o_markerMat.diffuseColor = new Color3(0.62, 0.46, 0.32);
-      o_markerMat.specularColor = Color3.Black();
-      o_markerMat.freeze();
+      const o_markerMat = getOrCreateMaterial(o_scene, 'camp_marker_mat', (o_mat) => {
+        o_mat.diffuseColor = new Color3(0.62, 0.46, 0.32);
+        o_mat.specularColor = Color3.Black();
+      });
 
       o_mergedMarkers.name = 'neutral_camp_markers';
       o_mergedMarkers.material = o_markerMat;

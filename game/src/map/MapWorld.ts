@@ -10,38 +10,78 @@ import { TerrainBuilder } from './TerrainBuilder';
 import { TowerBuilder } from './TowerBuilder';
 import { VegetationScatterer } from './VegetationScatterer';
 
+export type MapLayerKind = 'lanes' | 'river' | 'towers' | 'camps' | 'trees' | 'rocks' | 'all';
+
 /**
- * Owns the map's runtime meshes and allows rebuilding editable layers without recreating terrain or bases.
+ * Owns the map's runtime meshes and updates individual layers without recompiling materials.
  */
 export class MapWorld {
   private readonly o_scene: Scene;
   private readonly o_layout: MapLayout;
-  private a_editableMeshes: Mesh[];
+  private a_laneMeshes: Mesh[];
+  private a_riverMeshes: Mesh[];
+  private a_campMeshes: Mesh[];
+  private o_towerMesh: Mesh | null;
+  private o_treeMesh: Mesh | null;
+  private o_rockMesh: Mesh | null;
 
   public constructor(o_scene: Scene, o_layout: MapLayout) {
     this.o_scene = o_scene;
     this.o_layout = o_layout;
-    this.a_editableMeshes = [];
+    this.a_laneMeshes = [];
+    this.a_riverMeshes = [];
+    this.a_campMeshes = [];
+    this.o_towerMesh = null;
+    this.o_treeMesh = null;
+    this.o_rockMesh = null;
   }
 
   public buildInitial(o_rng: SeededRandom): void {
     TerrainBuilder.build(this.o_scene, this.o_layout.o_data, o_rng);
     BaseStubBuilder.build(this.o_scene, this.o_layout.o_data);
     VegetationScatterer.scatterGrass(this.o_scene, this.o_layout, o_rng);
-    this.rebuildEditableLayers();
+
+    this.o_towerMesh = TowerBuilder.createMesh(this.o_scene, this.o_layout.o_data);
+    this.o_treeMesh = VegetationScatterer.createTreeMesh(this.o_scene, this.o_layout.o_data);
+    this.o_rockMesh = VegetationScatterer.createRockMesh(this.o_scene, this.o_layout.o_data);
+
+    this.rebuildLayer('lanes');
+    this.rebuildLayer('river');
+    this.rebuildLayer('camps');
   }
 
-  public rebuildEditableLayers(): void {
-    for (const o_mesh of this.a_editableMeshes) {
-      o_mesh.dispose(false, true);
+  public rebuildLayer(sid_layer: MapLayerKind): void {
+    if (sid_layer === 'all' || sid_layer === 'lanes') {
+      for (const o_mesh of this.a_laneMeshes) {
+        o_mesh.dispose(false, false);
+      }
+      this.a_laneMeshes = LaneBuilder.build(this.o_scene, this.o_layout.o_data);
     }
-    this.a_editableMeshes = [];
 
-    this.a_editableMeshes.push(...LaneBuilder.build(this.o_scene, this.o_layout.o_data));
-    this.a_editableMeshes.push(...RiverBuilder.build(this.o_scene, this.o_layout.o_data));
-    this.a_editableMeshes.push(...TowerBuilder.build(this.o_scene, this.o_layout.o_data));
-    this.a_editableMeshes.push(...NeutralCampBuilder.build(this.o_scene, this.o_layout.o_data));
-    this.a_editableMeshes.push(...VegetationScatterer.buildTreesAndRocks(this.o_scene, this.o_layout.o_data));
+    if (sid_layer === 'all' || sid_layer === 'river') {
+      for (const o_mesh of this.a_riverMeshes) {
+        o_mesh.dispose(false, false);
+      }
+      this.a_riverMeshes = RiverBuilder.build(this.o_scene, this.o_layout.o_data);
+    }
+
+    if (sid_layer === 'all' || sid_layer === 'camps') {
+      for (const o_mesh of this.a_campMeshes) {
+        o_mesh.dispose(false, false);
+      }
+      this.a_campMeshes = NeutralCampBuilder.build(this.o_scene, this.o_layout.o_data);
+    }
+
+    if ((sid_layer === 'all' || sid_layer === 'towers') && this.o_towerMesh) {
+      TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
+    }
+
+    if ((sid_layer === 'all' || sid_layer === 'trees') && this.o_treeMesh) {
+      VegetationScatterer.updateTrees(this.o_treeMesh, this.o_layout.o_data);
+    }
+
+    if ((sid_layer === 'all' || sid_layer === 'rocks') && this.o_rockMesh) {
+      VegetationScatterer.updateRocks(this.o_rockMesh, this.o_layout.o_data);
+    }
   }
 }
-

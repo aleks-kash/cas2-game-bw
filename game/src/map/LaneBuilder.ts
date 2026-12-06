@@ -6,6 +6,21 @@ import { Scene } from '@babylonjs/core/scene';
 import { IMapLayoutData } from './MapLayout';
 import { StripMeshHelper } from './StripMeshHelper';
 
+function getOrCreateMaterial(
+  o_scene: Scene,
+  s_name: string,
+  fn_init: (o_mat: StandardMaterial) => void
+): StandardMaterial {
+  const o_existing = o_scene.getMaterialByName(s_name);
+  if (o_existing instanceof StandardMaterial) {
+    return o_existing;
+  }
+  const o_mat = new StandardMaterial(s_name, o_scene);
+  fn_init(o_mat);
+  o_mat.freeze();
+  return o_mat;
+}
+
 /**
  * Builds all lane ribbons and the central plaza stub merged into minimal draw calls.
  */
@@ -39,10 +54,10 @@ export class LaneBuilder {
 
     const o_mergedLanes = Mesh.MergeMeshes(a_parts, true, true, undefined, false, false);
     if (o_mergedLanes) {
-      const o_laneMat = new StandardMaterial('lane_mat', o_scene);
-      o_laneMat.diffuseColor = new Color3(0.76, 0.67, 0.48);
-      o_laneMat.specularColor = Color3.Black();
-      o_laneMat.freeze();
+      const o_laneMat = getOrCreateMaterial(o_scene, 'lane_mat', (o_mat) => {
+        o_mat.diffuseColor = new Color3(0.76, 0.67, 0.48);
+        o_mat.specularColor = Color3.Black();
+      });
 
       o_mergedLanes.name = 'merged_lanes';
       o_mergedLanes.material = o_laneMat;
@@ -62,10 +77,10 @@ export class LaneBuilder {
       o_scene
     );
     o_centerMarker.position.y = 0.2;
-    const o_markerMat = new StandardMaterial('center_marker_mat', o_scene);
-    o_markerMat.diffuseColor = new Color3(0.72, 0.72, 0.76);
-    o_markerMat.specularColor = new Color3(0.1, 0.1, 0.1);
-    o_markerMat.freeze();
+    const o_markerMat = getOrCreateMaterial(o_scene, 'center_marker_mat', (o_mat) => {
+      o_mat.diffuseColor = new Color3(0.72, 0.72, 0.76);
+      o_mat.specularColor = new Color3(0.1, 0.1, 0.1);
+    });
 
     o_centerMarker.material = o_markerMat;
     o_centerMarker.isPickable = false;

@@ -9,15 +9,10 @@ import { IMapLayoutData } from './MapLayout';
 import { MeshColorHelper } from './MeshColorHelper';
 
 /**
- * Builds all lane outpost towers in a single draw call using thin instances.
+ * Builds and updates all lane outpost towers in a single draw call using thin instances.
  */
 export class TowerBuilder {
-  public static build(o_scene: Scene, o_layout: IMapLayoutData): Mesh[] {
-    const a_towers = o_layout.a_towers;
-    if (a_towers.length === 0) {
-      return [];
-    }
-
+  public static createMesh(o_scene: Scene, o_layout: IMapLayoutData): Mesh | null {
     const o_body = MeshBuilder.CreateCylinder(
       'tower_proto_body',
       { diameterTop: 1.5, diameterBottom: 2.0, height: 3.4, tessellation: 8 },
@@ -38,7 +33,7 @@ export class TowerBuilder {
 
     const o_towerProto = Mesh.MergeMeshes([o_body, o_crown], true, true, undefined, false, false);
     if (!o_towerProto) {
-      return [];
+      return null;
     }
 
     o_towerProto.name = 'outpost_towers';
@@ -49,6 +44,19 @@ export class TowerBuilder {
     o_towerMat.specularColor = new Color3(0.1, 0.1, 0.1);
     o_towerMat.freeze();
     o_towerProto.material = o_towerMat;
+    o_towerProto.alwaysSelectAsActiveMesh = true;
+    o_towerProto.freezeWorldMatrix();
+
+    TowerBuilder.updateInstances(o_towerProto, o_layout);
+    return o_towerProto;
+  }
+
+  public static updateInstances(o_towerMesh: Mesh, o_layout: IMapLayoutData): void {
+    const a_towers = o_layout.a_towers;
+    if (a_towers.length === 0) {
+      o_towerMesh.thinInstanceCount = 0;
+      return;
+    }
 
     const a_matrices = new Float32Array(a_towers.length * 16);
     const a_colors = new Float32Array(a_towers.length * 4);
@@ -66,10 +74,8 @@ export class TowerBuilder {
       a_colors[i_colorOffset + 3] = 1;
     }
 
-    o_towerProto.thinInstanceSetBuffer('matrix', a_matrices, 16, true);
-    o_towerProto.thinInstanceSetBuffer('color', a_colors, 4, true);
-    o_towerProto.alwaysSelectAsActiveMesh = true;
-    o_towerProto.freezeWorldMatrix();
-    return [o_towerProto];
+    o_towerMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+    o_towerMesh.thinInstanceSetBuffer('color', a_colors, 4, false);
+    o_towerMesh.thinInstanceCount = a_towers.length;
   }
 }

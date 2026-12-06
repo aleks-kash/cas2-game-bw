@@ -10,28 +10,10 @@ import { IMapLayoutData, MapLayout } from './MapLayout';
 import { MeshColorHelper } from './MeshColorHelper';
 
 /**
- * Builds instanced trees and rocks from MapLayout data and scatters procedural grass tufts.
+ * Builds and updates instanced trees and rocks from MapLayout data, plus procedural grass tufts.
  */
 export class VegetationScatterer {
-  public static buildTreesAndRocks(o_scene: Scene, o_layoutData: IMapLayoutData): Mesh[] {
-    const a_created: Mesh[] = [];
-    const o_treeMesh = VegetationScatterer.buildTrees(o_scene, o_layoutData);
-    if (o_treeMesh) {
-      a_created.push(o_treeMesh);
-    }
-    const o_rockMesh = VegetationScatterer.buildRocks(o_scene, o_layoutData);
-    if (o_rockMesh) {
-      a_created.push(o_rockMesh);
-    }
-    return a_created;
-  }
-
-  private static buildTrees(o_scene: Scene, o_layoutData: IMapLayoutData): Mesh | null {
-    const a_trees = o_layoutData.a_trees;
-    if (a_trees.length === 0) {
-      return null;
-    }
-
+  public static createTreeMesh(o_scene: Scene, o_layoutData: IMapLayoutData): Mesh | null {
     const o_trunk = MeshBuilder.CreateCylinder(
       'tree_proto_trunk',
       { diameterTop: 0.4, diameterBottom: 0.65, height: 1.8, tessellation: 5 },
@@ -79,6 +61,19 @@ export class VegetationScatterer {
     o_treeMat.specularColor = Color3.Black();
     o_treeMat.freeze();
     o_treeProto.material = o_treeMat;
+    o_treeProto.alwaysSelectAsActiveMesh = true;
+    o_treeProto.freezeWorldMatrix();
+
+    VegetationScatterer.updateTrees(o_treeProto, o_layoutData);
+    return o_treeProto;
+  }
+
+  public static updateTrees(o_treeMesh: Mesh, o_layoutData: IMapLayoutData): void {
+    const a_trees = o_layoutData.a_trees;
+    if (a_trees.length === 0) {
+      o_treeMesh.thinInstanceCount = 0;
+      return;
+    }
 
     const a_matrices = new Float32Array(a_trees.length * 16);
     const o_scale = new Vector3();
@@ -95,18 +90,11 @@ export class VegetationScatterer {
       o_matrix.copyToArray(a_matrices, i_idx * 16);
     }
 
-    o_treeProto.thinInstanceSetBuffer('matrix', a_matrices, 16, true);
-    o_treeProto.alwaysSelectAsActiveMesh = true;
-    o_treeProto.freezeWorldMatrix();
-    return o_treeProto;
+    o_treeMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+    o_treeMesh.thinInstanceCount = a_trees.length;
   }
 
-  private static buildRocks(o_scene: Scene, o_layoutData: IMapLayoutData): Mesh | null {
-    const a_rocks = o_layoutData.a_rocks;
-    if (a_rocks.length === 0) {
-      return null;
-    }
-
+  public static createRockMesh(o_scene: Scene, o_layoutData: IMapLayoutData): Mesh {
     const o_rockProto = MeshBuilder.CreateIcoSphere(
       'rock_proto',
       { radius: 0.75, subdivisions: 1, flat: true },
@@ -120,6 +108,19 @@ export class VegetationScatterer {
     o_rockMat.specularColor = Color3.Black();
     o_rockMat.freeze();
     o_rockProto.material = o_rockMat;
+    o_rockProto.alwaysSelectAsActiveMesh = true;
+    o_rockProto.freezeWorldMatrix();
+
+    VegetationScatterer.updateRocks(o_rockProto, o_layoutData);
+    return o_rockProto;
+  }
+
+  public static updateRocks(o_rockMesh: Mesh, o_layoutData: IMapLayoutData): void {
+    const a_rocks = o_layoutData.a_rocks;
+    if (a_rocks.length === 0) {
+      o_rockMesh.thinInstanceCount = 0;
+      return;
+    }
 
     const a_matrices = new Float32Array(a_rocks.length * 16);
     const o_scale = new Vector3();
@@ -136,10 +137,8 @@ export class VegetationScatterer {
       o_matrix.copyToArray(a_matrices, i_idx * 16);
     }
 
-    o_rockProto.thinInstanceSetBuffer('matrix', a_matrices, 16, true);
-    o_rockProto.alwaysSelectAsActiveMesh = true;
-    o_rockProto.freezeWorldMatrix();
-    return o_rockProto;
+    o_rockMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+    o_rockMesh.thinInstanceCount = a_rocks.length;
   }
 
   public static scatterGrass(
