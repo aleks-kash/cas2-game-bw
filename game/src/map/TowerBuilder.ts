@@ -1,0 +1,75 @@
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Matrix } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { IMapLayoutData } from './MapLayout';
+import { MeshColorHelper } from './MeshColorHelper';
+
+/**
+ * Builds all lane outpost towers in a single draw call using thin instances.
+ */
+export class TowerBuilder {
+  public static build(o_scene: Scene, o_layout: IMapLayoutData): void {
+    const a_towers = o_layout.a_towers;
+    if (a_towers.length === 0) {
+      return;
+    }
+
+    const o_body = MeshBuilder.CreateCylinder(
+      'tower_proto_body',
+      { diameterTop: 1.5, diameterBottom: 2.0, height: 3.4, tessellation: 8 },
+      o_scene
+    );
+    o_body.position.y = 1.7;
+    o_body.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_body, 0.72, 0.72, 0.75);
+
+    const o_crown = MeshBuilder.CreateCylinder(
+      'tower_proto_crown',
+      { diameterTop: 0.25, diameterBottom: 2.1, height: 1.5, tessellation: 8 },
+      o_scene
+    );
+    o_crown.position.y = 4.15;
+    o_crown.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_crown, 1, 1, 1);
+
+    const o_towerProto = Mesh.MergeMeshes([o_body, o_crown], true, true, undefined, false, false);
+    if (!o_towerProto) {
+      return;
+    }
+
+    o_towerProto.name = 'outpost_towers';
+    o_towerProto.isPickable = false;
+
+    const o_towerMat = new StandardMaterial('tower_mat', o_scene);
+    o_towerMat.diffuseColor = Color3.White();
+    o_towerMat.specularColor = new Color3(0.1, 0.1, 0.1);
+    o_towerMat.freeze();
+    o_towerProto.material = o_towerMat;
+
+    const a_matrices = new Float32Array(a_towers.length * 16);
+    const a_colors = new Float32Array(a_towers.length * 4);
+    const o_matrix = new Matrix();
+
+    for (let i_idx = 0; i_idx < a_towers.length; i_idx++) {
+      const o_tower = a_towers[i_idx];
+      Matrix.TranslationToRef(o_tower.o_position.f_x, 0, o_tower.o_position.f_z, o_matrix);
+      o_matrix.copyToArray(a_matrices, i_idx * 16);
+
+      const i_colorOffset = i_idx * 4;
+      a_colors[i_colorOffset] = o_tower.o_color.f_r;
+      a_colors[i_colorOffset + 1] = o_tower.o_color.f_g;
+      a_colors[i_colorOffset + 2] = o_tower.o_color.f_b;
+      a_colors[i_colorOffset + 3] = 1;
+    }
+
+    o_towerProto.thinInstanceSetBuffer('matrix', a_matrices, 16, true);
+    o_towerProto.thinInstanceSetBuffer('color', a_colors, 4, true);
+    o_towerProto.alwaysSelectAsActiveMesh = true;
+    o_towerProto.freezeWorldMatrix();
+  }
+}
+
