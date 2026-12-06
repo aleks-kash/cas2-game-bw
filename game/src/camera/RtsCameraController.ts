@@ -5,7 +5,7 @@ import { KeyboardState } from '../input/KeyboardState';
 import { IMapPoint } from '../map/MapLayout';
 
 /**
- * RTS/MOBA camera controller with WASD/arrow panning and mouse wheel zoom.
+ * RTS/MOBA camera controller with alpha-aware WASD panning, mouse wheel zoom, and target focus.
  */
 export class RtsCameraController {
   private readonly o_camera: ArcRotateCamera;
@@ -31,7 +31,6 @@ export class RtsCameraController {
     this.f_maxRadius = 140;
     this.f_panSpeed = 58;
 
-    // Top-down angled MOBA view (~55 deg pitch from horizontal -> beta ~ 0.62 rad from top).
     this.o_camera = new ArcRotateCamera(
       'rts_camera',
       -Math.PI * 0.5,
@@ -60,45 +59,62 @@ export class RtsCameraController {
     this.o_canvas.addEventListener('wheel', this.fn_onWheel, { passive: false });
   }
 
+  public getCamera(): ArcRotateCamera {
+    return this.o_camera;
+  }
+
+  public focusOn(f_x: number, f_z: number): void {
+    let f_clampedX = f_x;
+    let f_clampedZ = f_z;
+    if (f_clampedX < -this.f_halfLimit) f_clampedX = -this.f_halfLimit;
+    if (f_clampedX > this.f_halfLimit) f_clampedX = this.f_halfLimit;
+    if (f_clampedZ < -this.f_halfLimit) f_clampedZ = -this.f_halfLimit;
+    if (f_clampedZ > this.f_halfLimit) f_clampedZ = this.f_halfLimit;
+
+    this.o_camera.target.x = f_clampedX;
+    this.o_camera.target.z = f_clampedZ;
+  }
+
   public update(f_deltaSeconds: number): void {
-    let f_moveX = 0;
-    let f_moveZ = 0;
+    let f_forwardInput = 0;
+    let f_rightInput = 0;
 
     if (this.o_keyboard.isPressed('KeyW') || this.o_keyboard.isPressed('ArrowUp')) {
-      f_moveZ += 1;
+      f_forwardInput += 1;
     }
     if (this.o_keyboard.isPressed('KeyS') || this.o_keyboard.isPressed('ArrowDown')) {
-      f_moveZ -= 1;
+      f_forwardInput -= 1;
     }
     if (this.o_keyboard.isPressed('KeyD') || this.o_keyboard.isPressed('ArrowRight')) {
-      f_moveX += 1;
+      f_rightInput += 1;
     }
     if (this.o_keyboard.isPressed('KeyA') || this.o_keyboard.isPressed('ArrowLeft')) {
-      f_moveX -= 1;
+      f_rightInput -= 1;
     }
 
-    if (f_moveX === 0 && f_moveZ === 0) {
+    if (f_forwardInput === 0 && f_rightInput === 0) {
       return;
     }
 
-    const f_len = Math.hypot(f_moveX, f_moveZ);
+    const f_alpha = this.o_camera.alpha;
+    const f_cosA = Math.cos(f_alpha);
+    const f_sinA = Math.sin(f_alpha);
+
+    // Ground-plane basis aligned with camera view: forward = (-cosA, -sinA), right = (-sinA, cosA).
+    const f_dirX = -f_cosA * f_forwardInput - f_sinA * f_rightInput;
+    const f_dirZ = -f_sinA * f_forwardInput + f_cosA * f_rightInput;
+
+    const f_len = Math.hypot(f_dirX, f_dirZ) || 1;
     const f_zoomFactor = 0.65 + (this.o_camera.radius / this.f_maxRadius) * 0.7;
     const f_step = (this.f_panSpeed * f_zoomFactor * f_deltaSeconds) / f_len;
 
-    let f_nextX = this.o_camera.target.x + f_moveX * f_step;
-    let f_nextZ = this.o_camera.target.z + f_moveZ * f_step;
-
-    if (f_nextX < -this.f_halfLimit) f_nextX = -this.f_halfLimit;
-    if (f_nextX > this.f_halfLimit) f_nextX = this.f_halfLimit;
-    if (f_nextZ < -this.f_halfLimit) f_nextZ = -this.f_halfLimit;
-    if (f_nextZ > this.f_halfLimit) f_nextZ = this.f_halfLimit;
-
-    this.o_camera.target.x = f_nextX;
-    this.o_camera.target.z = f_nextZ;
+    this.focusOn(
+      this.o_camera.target.x + f_dirX * f_step,
+      this.o_camera.target.z + f_dirZ * f_step
+    );
   }
 
   public dispose(): void {
     this.o_canvas.removeEventListener('wheel', this.fn_onWheel);
   }
 }
-
