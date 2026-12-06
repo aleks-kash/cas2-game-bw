@@ -23,7 +23,7 @@ export class MouseCommandInput {
     this.o_scratchPoint = Vector3.Zero();
 
     this.fn_onPointerDown = (o_event: PointerEvent): void => {
-      if (o_event.button !== 0 && o_event.button !== 2) {
+      if (o_event.button !== 2) {
         return;
       }
       if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {

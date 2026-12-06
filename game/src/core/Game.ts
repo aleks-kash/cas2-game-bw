@@ -1,7 +1,13 @@
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
+import { CameraOrbitInput } from '../camera/CameraOrbitInput';
 import { RtsCameraController } from '../camera/RtsCameraController';
+import { HeroController } from '../hero/HeroController';
+import { GroundPicker } from '../input/GroundPicker';
 import { KeyboardState } from '../input/KeyboardState';
+import { MouseCommandInput } from '../input/MouseCommandInput';
+import { SelectableRegistry } from '../input/SelectableRegistry';
+import { SelectionInput } from '../input/SelectionInput';
 import { BaseStubBuilder } from '../map/BaseStubBuilder';
 import { LaneBuilder } from '../map/LaneBuilder';
 import { MapLayout } from '../map/MapLayout';
@@ -12,18 +18,23 @@ import { TowerBuilder } from '../map/TowerBuilder';
 import { VegetationScatterer } from '../map/VegetationScatterer';
 import { HudOverlay } from '../ui/HudOverlay';
 import { LoadingScreen } from '../ui/LoadingScreen';
+import { SelectionOverlay } from '../ui/SelectionOverlay';
 import { EngineFactory } from './EngineFactory';
 import { SceneSetup } from './SceneSetup';
 import { SeededRandom } from './SeededRandom';
 
 /**
- * Top-level game orchestrator responsible for boot, map assembly, and render loop.
+ * Top-level game orchestrator responsible for boot, map assembly, hero, camera, and render loop.
  */
 export class Game {
   private readonly o_engine: Engine;
   private readonly o_scene: Scene;
   private readonly o_keyboard: KeyboardState;
   private readonly o_cameraController: RtsCameraController;
+  private readonly o_cameraOrbitInput: CameraOrbitInput;
+  private readonly o_mouseCommandInput: MouseCommandInput;
+  private readonly o_selectionInput: SelectionInput;
+  private readonly o_heroController: HeroController;
   private readonly o_hud: HudOverlay;
   private readonly o_loadingScreen: LoadingScreen;
   private readonly fn_onResize: () => void;
@@ -45,21 +56,80 @@ export class Game {
     NeutralCampBuilder.build(this.o_scene, o_layout.o_data);
     VegetationScatterer.build(this.o_scene, o_layout, o_rng);
 
+    // Spawn the player's wizard hero outside the Blue base gate facing map center.
+    const o_blueBase = o_layout.o_data.a_bases[1];
+    const f_spawnDist = 17;
+    const f_spawnX = o_blueBase.o_position.f_x + Math.sin(o_blueBase.f_facingAngle) * f_spawnDist;
+    const f_spawnZ = o_blueBase.o_position.f_z + Math.cos(o_blueBase.f_facingAngle) * f_spawnDist;
+    this.o_heroController = new HeroController(
+      this.o_scene,
+      f_spawnX,
+      f_spawnZ,
+      o_blueBase.f_facingAngle
+    );
+
     SceneSetup.finalizeStaticScene(this.o_scene);
 
-    // Start camera centered over the player's Blue base.
-    const o_blueBase = o_layout.o_data.a_bases[1];
     this.o_keyboard = new KeyboardState();
     this.o_cameraController = new RtsCameraController(
       this.o_scene,
       o_canvas,
       this.o_keyboard,
-      o_blueBase.o_position,
+      { f_x: f_spawnX, f_z: f_spawnZ },
       o_layout.o_data.f_halfMap
+    );
+    this.o_cameraOrbitInput = new CameraOrbitInput(
+      o_canvas,
+      this.o_cameraController.getCamera()
+    );
+
+    const o_groundPicker = new GroundPicker(
+      this.o_scene,
+      this.o_cameraController.getCamera(),
+      o_layout.o_data.f_halfMap
+    );
+    this.o_mouseCommandInput = new MouseCommandInput(
+      o_canvas,
+      o_groundPicker,
+      (f_x: number, f_z: number): void => {
+        this.o_heroController.commandMove(f_x, f_z);
+      }
     );
 
     this.o_hud = new HudOverlay(o_hudRoot);
     this.o_loadingScreen = new LoadingScreen();
+
+    const o_registry = new SelectableRegistry();
+    o_registry.register({
+      sid_id: 'player_hero',
+      text_name: 'Синий волшебник',
+      text_role: 'Герой · Скорость: 10',
+      text_hp: 'Здоровье: 500 / 500',
+      f_pickRadius: 2.4,
+      getPosX: (): number => this.o_heroController.getPosX(),
+      getPosZ: (): number => this.o_heroController.getPosZ(),
+    });
+    for (const o_base of o_layout.o_data.a_bases) {
+      o_registry.register({
+        sid_id: `${o_base.sid_team}_citadel`,
+        text_name: `Цитадель (${o_base.text_name})`,
+        text_role: 'Главное здание базы',
+        text_hp: 'Здоровье: 2500 / 2500',
+        f_pickRadius: 4.5,
+        getPosX: (): number => o_base.o_position.f_x,
+        getPosZ: (): number => o_base.o_position.f_z,
+      });
+    }
+
+    const o_selectionOverlay = new SelectionOverlay(o_hudRoot);
+    this.o_selectionInput = new SelectionInput(
+      o_canvas,
+      this.o_scene,
+      this.o_cameraController.getCamera(),
+      o_groundPicker,
+      o_registry,
+      o_selectionOverlay
+    );
 
     this.fn_onResize = (): void => {
       this.o_engine.resize();
@@ -82,7 +152,15 @@ export class Game {
     this.o_engine.runRenderLoop((): void => {
       const f_deltaMs = this.o_engine.getDeltaTime();
       const f_deltaSeconds = f_deltaMs * 0.001;
+
+      if (this.o_keyboard.isPressed('Space')) {
+        this.o_cameraController.focusOn(
+          this.o_heroController.getPosX(),
+          this.o_heroController.getPosZ()
+        );
+      }
       this.o_cameraController.update(f_deltaSeconds);
+      this.o_heroController.update(f_deltaSeconds);
       this.o_scene.render();
       this.o_hud.update(f_deltaMs, this.o_engine.getFps());
     });
@@ -90,10 +168,12 @@ export class Game {
 
   public dispose(): void {
     window.removeEventListener('resize', this.fn_onResize);
+    this.o_selectionInput.dispose();
+    this.o_mouseCommandInput.dispose();
+    this.o_cameraOrbitInput.dispose();
     this.o_cameraController.dispose();
     this.o_keyboard.dispose();
     this.o_scene.dispose();
     this.o_engine.dispose();
   }
 }
-
