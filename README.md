@@ -1,0 +1,24 @@
+# Cast & Run
+
+A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon.js**.
+
+## 🛠 Technologies
+* [Babylon.js](https://babylonjs.com) — 3D engine
+* TypeScript
+* Vite
+
+---
+
+## 📋 Changelog
+
+### [v0.0.1] — Base Environment
+* Created the 200×200 square map with 3 team bases (Red, Blue, Green), lanes, outpost towers, and neutral camp clearings.
+* Added a shallow walkable river crossing the lanes.
+* Scattered low-poly trees, rocks, and grass tufts using GPU thin instances.
+* Configured basic lighting, fog, and RTS camera panning/zooming.
+
+### Roadmap
+* [ ] Add a hero, hero Movement & Camera Controls.
+* [ ] Collisions and obstacle-avoidance pathfinding.
+* [ ] Built-in dev map editor (place/move/save map objects to JSON).
+* [ ] Auto-casting spellbook combat system and creeps/mobs.
