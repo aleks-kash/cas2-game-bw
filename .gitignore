@@ -1,3 +1,8 @@
 .obsidian/
+.idea/
+.vscode/
 game/node_modules/
 game/dist/
+*.log
+.DS_Store
+Thumbs.db
