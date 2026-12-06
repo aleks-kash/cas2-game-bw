@@ -5,11 +5,15 @@ export type EditorToolMode =
   | 'rock'
   | 'tower'
   | 'camp'
-  | 'river_node';
+  | 'river_node'
+  | 'grass_brush'
+  | 'grass_erase';
 
 export interface IEditorOverlayCallbacks {
   fn_onModeChange: (sid_mode: EditorToolMode) => void;
   fn_onTeamChange: (sid_team: string) => void;
+  fn_onBrushRadiusChange: (f_radius: number) => void;
+  fn_onBrushDensityChange: (i_density: number) => void;
   fn_onSave: () => void;
   fn_onDownload: () => void;
   fn_onClose: () => void;
@@ -91,6 +95,89 @@ export class MapEditorOverlay {
       o_teamRow.appendChild(o_btn);
     }
     this.o_panelEl.appendChild(o_teamRow);
+
+    const o_accordion = document.createElement('div');
+    o_accordion.className = 'editor-accordion';
+
+    const o_accHeader = document.createElement('button');
+    o_accHeader.type = 'button';
+    o_accHeader.className = 'editor-btn editor-acc-header';
+    o_accHeader.textContent = 'Кисть травы ▸';
+
+    const o_accBody = document.createElement('div');
+    o_accBody.className = 'editor-acc-body';
+    o_accBody.style.display = 'none';
+
+    let is_accOpen = false;
+    o_accHeader.addEventListener('click', () => {
+      is_accOpen = !is_accOpen;
+      o_accBody.style.display = is_accOpen ? 'flex' : 'none';
+      o_accHeader.textContent = is_accOpen ? 'Кисть травы ▾' : 'Кисть травы ▸';
+    });
+
+    const o_grassRow = document.createElement('div');
+    o_grassRow.className = 'editor-row';
+    const a_grassModes: { sid_mode: EditorToolMode; text_label: string }[] = [
+      { sid_mode: 'grass_brush', text_label: '+ Трава' },
+      { sid_mode: 'grass_erase', text_label: 'Ластик' },
+    ];
+    for (const o_item of a_grassModes) {
+      const o_btn = document.createElement('button');
+      o_btn.type = 'button';
+      o_btn.className = 'editor-btn';
+      o_btn.style.flex = '1';
+      o_btn.textContent = o_item.text_label;
+      o_btn.addEventListener('click', () => {
+        this.setActiveMode(o_item.sid_mode);
+        o_callbacks.fn_onModeChange(o_item.sid_mode);
+      });
+      this.a_modeButtons.set(o_item.sid_mode, o_btn);
+      o_grassRow.appendChild(o_btn);
+    }
+    o_accBody.appendChild(o_grassRow);
+
+    const o_radiusLabel = document.createElement('div');
+    o_radiusLabel.className = 'editor-subtitle';
+    o_radiusLabel.textContent = 'Радиус кисти: 8';
+
+    const o_radiusInput = document.createElement('input');
+    o_radiusInput.type = 'range';
+    o_radiusInput.min = '2';
+    o_radiusInput.max = '18';
+    o_radiusInput.step = '1';
+    o_radiusInput.value = '8';
+    o_radiusInput.className = 'editor-slider';
+    o_radiusInput.addEventListener('input', () => {
+      const f_val = Number(o_radiusInput.value);
+      o_radiusLabel.textContent = `Радиус кисти: ${f_val}`;
+      o_callbacks.fn_onBrushRadiusChange(f_val);
+    });
+
+    const o_densityLabel = document.createElement('div');
+    o_densityLabel.className = 'editor-subtitle';
+    o_densityLabel.textContent = 'Плотность травы: 20';
+
+    const o_densityInput = document.createElement('input');
+    o_densityInput.type = 'range';
+    o_densityInput.min = '5';
+    o_densityInput.max = '100';
+    o_densityInput.step = '5';
+    o_densityInput.value = '20';
+    o_densityInput.className = 'editor-slider';
+    o_densityInput.addEventListener('input', () => {
+      const i_val = Number(o_densityInput.value);
+      o_densityLabel.textContent = `Плотность травы: ${i_val}`;
+      o_callbacks.fn_onBrushDensityChange(i_val);
+    });
+
+    o_accBody.appendChild(o_radiusLabel);
+    o_accBody.appendChild(o_radiusInput);
+    o_accBody.appendChild(o_densityLabel);
+    o_accBody.appendChild(o_densityInput);
+
+    o_accordion.appendChild(o_accHeader);
+    o_accordion.appendChild(o_accBody);
+    this.o_panelEl.appendChild(o_accordion);
 
     const o_actions = document.createElement('div');
     o_actions.className = 'editor-actions';

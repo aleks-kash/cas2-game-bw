@@ -215,3 +215,30 @@ body {
   color: #a8c7b0;
 }
 
+.editor-slider {
+  width: 100%;
+  accent-color: #6ee787;
+  cursor: pointer;
+}
+
+.editor-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editor-acc-header {
+  text-align: left;
+  font-weight: 600;
+}
+
+.editor-acc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(24, 34, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+

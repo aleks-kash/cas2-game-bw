@@ -34,6 +34,7 @@ export class MapEditorController {
   private readonly o_anchorNodeMesh: Mesh;
   private readonly o_selectedNodeMesh: Mesh;
   private readonly o_dragPreviewMesh: Mesh;
+  private readonly o_brushRingMesh: Mesh;
   private readonly o_outlineMat: StandardMaterial;
   private o_grabbedOutlineMesh: Mesh | null;
   private o_selectedTarget: IEditableTarget | null;
@@ -43,6 +44,9 @@ export class MapEditorController {
   private readonly o_scratchMatrix: Matrix;
   private is_open: boolean;
   private is_panning: boolean;
+  private is_paintingGrass: boolean;
+  private f_brushRadius: number;
+  private i_brushDensity: number;
   private f_panLastX: number;
   private f_panLastY: number;
   private sid_mode: EditorToolMode;
@@ -74,6 +78,9 @@ export class MapEditorController {
     this.o_scratchMatrix = new Matrix();
     this.is_open = false;
     this.is_panning = false;
+    this.is_paintingGrass = false;
+    this.f_brushRadius = 8;
+    this.i_brushDensity = 20;
     this.f_panLastX = 0;
     this.f_panLastY = 0;
     this.sid_mode = 'move';
@@ -152,6 +159,16 @@ export class MapEditorController {
     this.o_dragPreviewMesh.isPickable = false;
     this.o_dragPreviewMesh.setEnabled(false);
 
+    this.o_brushRingMesh = MeshBuilder.CreateTorus(
+      'editor_brush_ring',
+      { diameter: 2, thickness: 0.08, tessellation: 28 },
+      o_scene
+    );
+    this.o_brushRingMesh.position.y = 0.22;
+    this.o_brushRingMesh.material = o_previewMat;
+    this.o_brushRingMesh.isPickable = false;
+    this.o_brushRingMesh.setEnabled(false);
+
     this.o_outlineMat = new StandardMaterial('editor_grabbed_outline_mat', o_scene);
     this.o_outlineMat.emissiveColor = new Color3(1.0, 0.85, 0.2);
     this.o_outlineMat.diffuseColor = new Color3(1.0, 0.85, 0.2);
@@ -164,9 +181,19 @@ export class MapEditorController {
     this.o_overlay = new MapEditorOverlay(o_hudRoot, {
       fn_onModeChange: (sid_mode: EditorToolMode): void => {
         this.sid_mode = sid_mode;
+        this.is_paintingGrass = false;
+        const is_brush = sid_mode === 'grass_brush' || sid_mode === 'grass_erase';
+        this.o_brushRingMesh.setEnabled(this.is_open && is_brush);
       },
       fn_onTeamChange: (sid_team: string): void => {
         this.sid_team = sid_team;
+      },
+      fn_onBrushRadiusChange: (f_radius: number): void => {
+        this.f_brushRadius = f_radius;
+        this.o_brushRingMesh.scaling.set(f_radius, 1, f_radius);
+      },
+      fn_onBrushDensityChange: (i_density: number): void => {
+        this.i_brushDensity = i_density;
       },
       fn_onSave: (): void => {
         void this.saveToDisk();
@@ -220,13 +247,25 @@ export class MapEditorController {
         this.fn_panCamera(f_deltaX, f_deltaY);
         return;
       }
-      if (!this.o_dragTarget) {
-        return;
-      }
       const o_rect = this.o_canvas.getBoundingClientRect();
       const f_canvasX = o_event.clientX - o_rect.left;
       const f_canvasY = o_event.clientY - o_rect.top;
       if (!this.o_groundPicker.pickGround(f_canvasX, f_canvasY, this.o_scratchPoint)) {
+        return;
+      }
+
+      if (this.sid_mode === 'grass_brush' || this.sid_mode === 'grass_erase') {
+        this.o_brushRingMesh.scaling.set(this.f_brushRadius, 1, this.f_brushRadius);
+        this.o_brushRingMesh.position.x = this.o_scratchPoint.x;
+        this.o_brushRingMesh.position.z = this.o_scratchPoint.z;
+        this.o_brushRingMesh.setEnabled(true);
+        if (this.is_paintingGrass) {
+          this.applyGrassStroke(this.o_scratchPoint.x, this.o_scratchPoint.z);
+        }
+        return;
+      }
+
+      if (!this.o_dragTarget) {
         return;
       }
       let f_nextX = this.o_scratchPoint.x;
@@ -245,6 +284,11 @@ export class MapEditorController {
         this.is_panning = false;
         document.body.style.cursor = '';
         this.o_canvas.style.cursor = '';
+        return;
+      }
+      if (o_event.button === 0 && this.is_paintingGrass) {
+        this.is_paintingGrass = false;
+        this.o_overlay.setStatus('Трава обновлена (не забудьте сохранить)');
         return;
       }
       if (o_event.button === 0 && this.o_dragTarget) {
@@ -302,10 +346,12 @@ export class MapEditorController {
   private setOpen(is_open: boolean): void {
     this.is_open = is_open;
     this.is_panning = false;
+    this.is_paintingGrass = false;
     document.body.style.cursor = '';
     this.o_canvas.style.cursor = '';
     this.o_dragTarget = null;
     this.o_dragPreviewMesh.setEnabled(false);
+    this.o_brushRingMesh.setEnabled(false);
     this.clearSelection();
     this.o_anchorNodeMesh.setEnabled(is_open);
     this.o_overlay.setVisible(is_open);
@@ -632,8 +678,69 @@ export class MapEditorController {
     return 'rocks';
   }
 
+  private applyGrassStroke(f_cx: number, f_cz: number): void {
+    const a_grass = this.o_layout.o_data.a_grass;
+    const f_radius = this.f_brushRadius;
+
+    const f_radiusSq = f_radius * f_radius;
+    if (this.sid_mode === 'grass_erase') {
+      const i_before = a_grass.length;
+      this.o_layout.o_data.a_grass = a_grass.filter((o_grass) => {
+        const f_dx = o_grass.f_x - f_cx;
+        const f_dz = o_grass.f_z - f_cz;
+        return f_dx * f_dx + f_dz * f_dz > f_radiusSq;
+      });
+      if (this.o_layout.o_data.a_grass.length !== i_before) {
+        this.o_mapWorld.rebuildLayer('grass');
+      }
+      return;
+    }
+
+    let i_existingInRadius = 0;
+    for (const o_grass of a_grass) {
+      const f_dx = o_grass.f_x - f_cx;
+      const f_dz = o_grass.f_z - f_cz;
+      if (f_dx * f_dx + f_dz * f_dz <= f_radiusSq) {
+        i_existingInRadius++;
+      }
+    }
+
+    const i_needed = this.i_brushDensity - i_existingInRadius;
+    if (i_needed <= 0) {
+      return;
+    }
+
+    let i_added = 0;
+    for (let i_try = 0; i_try < i_needed * 4 && i_added < i_needed; i_try++) {
+      const f_angle = Math.random() * Math.PI * 2;
+      const f_dist = Math.sqrt(Math.random()) * f_radius;
+      const f_gx = f_cx + Math.cos(f_angle) * f_dist;
+      const f_gz = f_cz + Math.sin(f_angle) * f_dist;
+      if (this.o_layout.isPointBlocked(f_gx, f_gz, 0.3)) {
+        continue;
+      }
+      a_grass.push({
+        f_x: f_gx,
+        f_z: f_gz,
+        f_widthScale: 0.75 + Math.random() * 0.7,
+        f_heightScale: 0.7 + Math.random() * 0.65,
+        f_rotY: Math.random() * Math.PI * 2,
+      });
+      i_added++;
+    }
+    if (i_added > 0) {
+      this.o_mapWorld.rebuildLayer('grass');
+    }
+  }
+
   private handleEditorClick(f_x: number, f_z: number): void {
     const o_data = this.o_layout.o_data;
+
+    if (this.sid_mode === 'grass_brush' || this.sid_mode === 'grass_erase') {
+      this.is_paintingGrass = true;
+      this.applyGrassStroke(f_x, f_z);
+      return;
+    }
 
     if (this.sid_mode === 'move') {
       const o_prevSelected = this.o_selectedTarget;
@@ -792,6 +899,7 @@ export class MapEditorController {
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
     this.o_selectedNodeMesh.dispose();
+    this.o_brushRingMesh.dispose();
     this.o_dragPreviewMesh.dispose();
     this.o_nodeMarkerMesh.dispose();
   }

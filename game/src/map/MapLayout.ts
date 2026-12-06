@@ -55,6 +55,14 @@ export interface IRockPlacement {
   f_rotY: number;
 }
 
+export interface IGrassPlacement {
+  f_x: number;
+  f_z: number;
+  f_widthScale: number;
+  f_heightScale: number;
+  f_rotY: number;
+}
+
 export interface IMapSaveData {
   o_centerPosition?: IMapPoint;
   a_lanes: ILaneDefinition[];
@@ -63,6 +71,7 @@ export interface IMapSaveData {
   a_camps: ICampDefinition[];
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
+  a_grass?: IGrassPlacement[];
 }
 
 export interface IMapLayoutData {
@@ -80,6 +89,7 @@ export interface IMapLayoutData {
   a_camps: ICampDefinition[];
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
+  a_grass: IGrassPlacement[];
 }
 
 function pointOnCircle(f_radius: number, f_angleDeg: number): IMapPoint {
@@ -315,10 +325,16 @@ export class MapLayout {
         : a_defaultCamps,
       a_trees: has_savedData ? o_rawSaved.a_trees!.map((o_tree) => ({ ...o_tree })) : [],
       a_rocks: has_savedData ? o_rawSaved.a_rocks!.map((o_rock) => ({ ...o_rock })) : [],
+      a_grass: Array.isArray(o_rawSaved.a_grass)
+        ? o_rawSaved.a_grass.map((o_grass) => ({ ...o_grass }))
+        : [],
     };
 
     if (!has_savedData) {
       this.generateDefaultTreesAndRocks(o_rng);
+    }
+    if (!Array.isArray(o_rawSaved.a_grass)) {
+      this.generateDefaultGrass(o_rng);
     }
   }
 
@@ -393,6 +409,34 @@ export class MapLayout {
     }
   }
 
+  private generateDefaultGrass(o_rng: SeededRandom): void {
+    const f_halfMap = this.o_data.f_halfMap;
+    let i_attempts = 0;
+    while (this.o_data.a_grass.length < 2400 && i_attempts < 8000) {
+      i_attempts++;
+      const f_x = o_rng.nextRange(-f_halfMap + 2, f_halfMap - 2);
+      const f_z = o_rng.nextRange(-f_halfMap + 2, f_halfMap - 2);
+      if (this.isPointBlocked(f_x, f_z, 0.3)) {
+        continue;
+      }
+      this.o_data.a_grass.push({
+        f_x,
+        f_z,
+        f_widthScale: o_rng.nextRange(0.75, 1.45),
+        f_heightScale: o_rng.nextRange(0.7, 1.35),
+        f_rotY: o_rng.nextRange(0, Math.PI * 2),
+      });
+    }
+  }
+
+  public pruneBlockedGrass(): boolean {
+    const i_before = this.o_data.a_grass.length;
+    this.o_data.a_grass = this.o_data.a_grass.filter(
+      (o_grass) => !this.isPointBlocked(o_grass.f_x, o_grass.f_z, 0.3)
+    );
+    return this.o_data.a_grass.length !== i_before;
+  }
+
   public toSaveData(): IMapSaveData {
     return {
       o_centerPosition: {
@@ -433,6 +477,13 @@ export class MapLayout {
         f_scaleY: Number(o_rock.f_scaleY.toFixed(3)),
         f_scaleZ: Number(o_rock.f_scaleZ.toFixed(3)),
         f_rotY: Number(o_rock.f_rotY.toFixed(3)),
+      })),
+      a_grass: this.o_data.a_grass.map((o_grass) => ({
+        f_x: Number(o_grass.f_x.toFixed(2)),
+        f_z: Number(o_grass.f_z.toFixed(2)),
+        f_widthScale: Number(o_grass.f_widthScale.toFixed(3)),
+        f_heightScale: Number(o_grass.f_heightScale.toFixed(3)),
+        f_rotY: Number(o_grass.f_rotY.toFixed(3)),
       })),
     };
   }

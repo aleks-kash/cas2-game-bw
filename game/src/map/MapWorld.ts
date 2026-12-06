@@ -10,7 +10,15 @@ import { TerrainBuilder } from './TerrainBuilder';
 import { TowerBuilder } from './TowerBuilder';
 import { VegetationScatterer } from './VegetationScatterer';
 
-export type MapLayerKind = 'lanes' | 'river' | 'towers' | 'camps' | 'trees' | 'rocks' | 'all';
+export type MapLayerKind =
+  | 'lanes'
+  | 'river'
+  | 'towers'
+  | 'camps'
+  | 'trees'
+  | 'rocks'
+  | 'grass'
+  | 'all';
 
 /**
  * Owns the map's runtime meshes and updates individual layers without recompiling materials.
@@ -24,6 +32,7 @@ export class MapWorld {
   private o_towerMesh: Mesh | null;
   private o_treeMesh: Mesh | null;
   private o_rockMesh: Mesh | null;
+  private o_grassMesh: Mesh | null;
 
   public constructor(o_scene: Scene, o_layout: MapLayout) {
     this.o_scene = o_scene;
@@ -34,16 +43,17 @@ export class MapWorld {
     this.o_towerMesh = null;
     this.o_treeMesh = null;
     this.o_rockMesh = null;
+    this.o_grassMesh = null;
   }
 
   public buildInitial(o_rng: SeededRandom): void {
     TerrainBuilder.build(this.o_scene, this.o_layout.o_data, o_rng);
     BaseStubBuilder.build(this.o_scene, this.o_layout.o_data);
-    VegetationScatterer.scatterGrass(this.o_scene, this.o_layout, o_rng);
 
     this.o_towerMesh = TowerBuilder.createMesh(this.o_scene, this.o_layout.o_data);
     this.o_treeMesh = VegetationScatterer.createTreeMesh(this.o_scene, this.o_layout.o_data);
     this.o_rockMesh = VegetationScatterer.createRockMesh(this.o_scene, this.o_layout.o_data);
+    this.o_grassMesh = VegetationScatterer.createGrassMesh(this.o_scene, this.o_layout.o_data);
 
     this.rebuildLayer('lanes');
     this.rebuildLayer('river');
@@ -82,6 +92,16 @@ export class MapWorld {
 
     if ((sid_layer === 'all' || sid_layer === 'rocks') && this.o_rockMesh) {
       VegetationScatterer.updateRocks(this.o_rockMesh, this.o_layout.o_data);
+    }
+
+    if (sid_layer === 'lanes' || sid_layer === 'river' || sid_layer === 'camps') {
+      if (this.o_layout.pruneBlockedGrass() && this.o_grassMesh) {
+        VegetationScatterer.updateGrass(this.o_grassMesh, this.o_layout.o_data);
+      }
+    }
+
+    if ((sid_layer === 'all' || sid_layer === 'grass') && this.o_grassMesh) {
+      VegetationScatterer.updateGrass(this.o_grassMesh, this.o_layout.o_data);
     }
   }
 }

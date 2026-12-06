@@ -5,8 +5,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
-import { SeededRandom } from '../core/SeededRandom';
-import { IMapLayoutData, MapLayout } from './MapLayout';
+import { IMapLayoutData } from './MapLayout';
 import { MeshColorHelper } from './MeshColorHelper';
 
 /**
@@ -141,11 +140,7 @@ export class VegetationScatterer {
     o_rockMesh.thinInstanceCount = a_rocks.length;
   }
 
-  public static scatterGrass(
-    o_scene: Scene,
-    o_layout: MapLayout,
-    o_rng: SeededRandom
-  ): Mesh[] {
+  public static createGrassMesh(o_scene: Scene, o_layoutData: IMapLayoutData): Mesh | null {
     const o_bladeA = MeshBuilder.CreatePlane('grass_blade_a', { width: 0.7, height: 0.45 }, o_scene);
     o_bladeA.position.y = 0.22;
     o_bladeA.bakeCurrentTransformIntoVertices();
@@ -157,7 +152,7 @@ export class VegetationScatterer {
 
     const o_grassProto = Mesh.MergeMeshes([o_bladeA, o_bladeB], true, true, undefined, false, false);
     if (!o_grassProto) {
-      return [];
+      return null;
     }
 
     o_grassProto.name = 'grass_instanced';
@@ -169,41 +164,36 @@ export class VegetationScatterer {
     o_grassMat.backFaceCulling = false;
     o_grassMat.freeze();
     o_grassProto.material = o_grassMat;
+    o_grassProto.alwaysSelectAsActiveMesh = true;
+    o_grassProto.freezeWorldMatrix();
 
-    const i_targetCount = 2400;
-    const f_halfMap = o_layout.o_data.f_halfMap;
-    const a_matrices = new Float32Array(i_targetCount * 16);
+    VegetationScatterer.updateGrass(o_grassProto, o_layoutData);
+    return o_grassProto;
+  }
+
+  public static updateGrass(o_grassMesh: Mesh, o_layoutData: IMapLayoutData): void {
+    const a_grass = o_layoutData.a_grass;
+    if (a_grass.length === 0) {
+      o_grassMesh.thinInstanceCount = 0;
+      return;
+    }
+
+    const a_matrices = new Float32Array(a_grass.length * 16);
     const o_scale = new Vector3();
     const o_rot = new Quaternion();
     const o_pos = new Vector3();
     const o_matrix = new Matrix();
 
-    let i_placed = 0;
-    let i_attempts = 0;
-
-    while (i_placed < i_targetCount && i_attempts < 8000) {
-      i_attempts++;
-      const f_x = o_rng.nextRange(-f_halfMap + 2, f_halfMap - 2);
-      const f_z = o_rng.nextRange(-f_halfMap + 2, f_halfMap - 2);
-
-      if (o_layout.isPointBlocked(f_x, f_z, 0.3)) {
-        continue;
-      }
-
-      const f_widthScale = o_rng.nextRange(0.75, 1.45);
-      const f_heightScale = o_rng.nextRange(0.7, 1.35);
-      o_scale.set(f_widthScale, f_heightScale, f_widthScale);
-      Quaternion.RotationYawPitchRollToRef(o_rng.nextRange(0, Math.PI * 2), 0, 0, o_rot);
-      o_pos.set(f_x, 0, f_z);
+    for (let i_idx = 0; i_idx < a_grass.length; i_idx++) {
+      const o_grass = a_grass[i_idx];
+      o_scale.set(o_grass.f_widthScale, o_grass.f_heightScale, o_grass.f_widthScale);
+      Quaternion.RotationYawPitchRollToRef(o_grass.f_rotY, 0, 0, o_rot);
+      o_pos.set(o_grass.f_x, 0, o_grass.f_z);
       Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
-      o_matrix.copyToArray(a_matrices, i_placed * 16);
-      i_placed++;
+      o_matrix.copyToArray(a_matrices, i_idx * 16);
     }
 
-    const a_trimmed = i_placed === i_targetCount ? a_matrices : a_matrices.subarray(0, i_placed * 16);
-    o_grassProto.thinInstanceSetBuffer('matrix', a_trimmed, 16, true);
-    o_grassProto.alwaysSelectAsActiveMesh = true;
-    o_grassProto.freezeWorldMatrix();
-    return [o_grassProto];
+    o_grassMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+    o_grassMesh.thinInstanceCount = a_grass.length;
   }
 }
