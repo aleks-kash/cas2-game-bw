@@ -351,24 +351,59 @@ export class MapEditorController {
         if (is_moved) {
           if (o_finishedTarget.sid_kind === 'base_anchor') {
             const o_base = this.o_layout.o_data.a_bases[o_finishedTarget.i_index];
+            const f_wallRadius = 12.6;
+            const f_oldAng = o_base.f_facingAngle + o_base.a_anchorAngles[o_finishedTarget.i_subIndex];
+            const f_oldX = o_base.o_position.f_x + Math.sin(f_oldAng) * f_wallRadius;
+            const f_oldZ = o_base.o_position.f_z + Math.cos(f_oldAng) * f_wallRadius;
+
             const f_dx = f_nextX - o_base.o_position.f_x;
             const f_dz = f_nextZ - o_base.o_position.f_z;
             o_base.a_anchorAngles[o_finishedTarget.i_subIndex] = Math.atan2(f_dx, f_dz) - o_base.f_facingAngle;
+
+            this.moveAttachedNodes(f_oldX, f_oldZ, f_nextX, f_nextZ);
             this.refreshAnchorMarkers();
+            this.refreshNodeMarkers();
             this.hideGrabbedOutline();
-            this.o_overlay.setStatus('Пипка базы перемещена (не забудьте сохранить)');
+            this.o_overlay.setStatus('Пипка базы и привязанные узлы перемещены');
             return;
           }
-          o_finishedTarget.o_point.f_x = f_nextX;
-          o_finishedTarget.o_point.f_z = f_nextZ;
+
           if (o_finishedTarget.sid_kind === 'base') {
             const o_base = this.o_layout.o_data.a_bases[o_finishedTarget.i_index];
+            const f_wallRadius = 12.6;
+            const a_oldAnchors = o_base.a_anchorAngles.map((f_offset) => {
+              const f_ang = o_base.f_facingAngle + f_offset;
+              return {
+                f_x: o_base.o_position.f_x + Math.sin(f_ang) * f_wallRadius,
+                f_z: o_base.o_position.f_z + Math.cos(f_ang) * f_wallRadius,
+              };
+            });
+
+            o_finishedTarget.o_point.f_x = f_nextX;
+            o_finishedTarget.o_point.f_z = f_nextZ;
             const o_center = this.o_layout.o_data.o_centerPosition;
             o_base.f_facingAngle = Math.atan2(
               o_center.f_x - o_base.o_position.f_x,
               o_center.f_z - o_base.o_position.f_z
             );
+
+            o_base.a_anchorAngles.forEach((f_offset, i_ancIdx) => {
+              const f_ang = o_base.f_facingAngle + f_offset;
+              const f_newX = o_base.o_position.f_x + Math.sin(f_ang) * f_wallRadius;
+              const f_newZ = o_base.o_position.f_z + Math.cos(f_ang) * f_wallRadius;
+              this.moveAttachedNodes(
+                a_oldAnchors[i_ancIdx].f_x,
+                a_oldAnchors[i_ancIdx].f_z,
+                f_newX,
+                f_newZ
+              );
+            });
+          } else {
+            o_finishedTarget.o_point.f_x = f_nextX;
+            o_finishedTarget.o_point.f_z = f_nextZ;
+            this.moveAttachedNodes(f_prevX, f_prevZ, f_nextX, f_nextZ, o_finishedTarget.o_point);
           }
+
           this.o_mapWorld.rebuildLayer(sid_layer);
           if (this.isNodeTarget(o_finishedTarget.sid_kind)) {
             this.refreshNodeMarkers();
@@ -751,6 +786,55 @@ export class MapEditorController {
     o_proxy.outlineColor = new Color3(0.05, 0.48, 1.0);
     o_proxy.outlineWidth = 0.32;
     this.o_grabbedOutlineMesh = o_proxy;
+  }
+
+  private moveAttachedNodes(
+    f_oldX: number,
+    f_oldZ: number,
+    f_newX: number,
+    f_newZ: number,
+    o_exclude?: IMapPoint
+  ): void {
+    const f_epsSq = 0.08 * 0.08;
+    let is_lanesDirty = false;
+    let is_riverDirty = false;
+
+    const tryMovePoint = (o_pt: IMapPoint): boolean => {
+      if (o_pt === o_exclude) {
+        return false;
+      }
+      const f_dx = o_pt.f_x - f_oldX;
+      const f_dz = o_pt.f_z - f_oldZ;
+      if (f_dx * f_dx + f_dz * f_dz <= f_epsSq) {
+        o_pt.f_x = f_newX;
+        o_pt.f_z = f_newZ;
+        return true;
+      }
+      return false;
+    };
+
+    if (tryMovePoint(this.o_layout.o_data.o_centerPosition)) {
+      is_lanesDirty = true;
+    }
+    for (const o_lane of this.o_layout.o_data.a_lanes) {
+      for (const o_pt of o_lane.a_points) {
+        if (tryMovePoint(o_pt)) {
+          is_lanesDirty = true;
+        }
+      }
+    }
+    for (const o_pt of this.o_layout.o_data.a_riverPoints) {
+      if (tryMovePoint(o_pt)) {
+        is_riverDirty = true;
+      }
+    }
+
+    if (is_lanesDirty) {
+      this.o_mapWorld.rebuildLayer('lanes');
+    }
+    if (is_riverDirty) {
+      this.o_mapWorld.rebuildLayer('river');
+    }
   }
 
   private isNodeTarget(sid_kind: IEditableTarget['sid_kind']): boolean {
