@@ -31,6 +31,7 @@ export class MapEditorController {
   private readonly fn_panCamera: (f_deltaX: number, f_deltaY: number) => void;
   private readonly o_overlay: MapEditorOverlay;
   private readonly o_nodeMarkerMesh: Mesh;
+  private readonly o_anchorNodeMesh: Mesh;
   private readonly o_selectedNodeMesh: Mesh;
   private readonly o_dragPreviewMesh: Mesh;
   private readonly o_outlineMat: StandardMaterial;
@@ -117,6 +118,22 @@ export class MapEditorController {
     this.o_selectedNodeMesh.material = o_selectedNodeMat;
     this.o_selectedNodeMesh.isPickable = false;
     this.o_selectedNodeMesh.setEnabled(false);
+
+    const o_anchorMat = new StandardMaterial('editor_anchor_node_mat', o_scene);
+    o_anchorMat.emissiveColor = new Color3(1.0, 0.92, 0.35);
+    o_anchorMat.diffuseColor = new Color3(1.0, 0.92, 0.35);
+    o_anchorMat.disableLighting = true;
+    o_anchorMat.freeze();
+
+    this.o_anchorNodeMesh = MeshBuilder.CreateSphere(
+      'editor_center_anchor_node',
+      { diameter: 1.65, segments: 8 },
+      o_scene
+    );
+    this.o_anchorNodeMesh.position.set(0, 0.85, 0);
+    this.o_anchorNodeMesh.material = o_anchorMat;
+    this.o_anchorNodeMesh.isPickable = false;
+    this.o_anchorNodeMesh.setEnabled(false);
 
     const o_previewMat = new StandardMaterial('editor_drag_preview_mat', o_scene);
     o_previewMat.emissiveColor = new Color3(0.4, 1.0, 0.55);
@@ -290,6 +307,7 @@ export class MapEditorController {
     this.o_dragTarget = null;
     this.o_dragPreviewMesh.setEnabled(false);
     this.clearSelection();
+    this.o_anchorNodeMesh.setEnabled(is_open);
     this.o_overlay.setVisible(is_open);
     if (is_open) {
       sessionStorage.setItem('cast_run_editor_open', '1');
@@ -587,6 +605,7 @@ export class MapEditorController {
       }
     };
 
+    considerNode({ f_x: 0, f_z: 0 });
     considerNode(this.o_layout.o_data.o_centerPosition);
     for (const o_pt of this.o_layout.o_data.a_riverPoints) {
       considerNode(o_pt);
@@ -771,6 +790,7 @@ export class MapEditorController {
     window.removeEventListener('pointerup', this.fn_onPointerUp);
     this.o_overlay.dispose();
     this.hideGrabbedOutline();
+    this.o_anchorNodeMesh.dispose();
     this.o_selectedNodeMesh.dispose();
     this.o_dragPreviewMesh.dispose();
     this.o_nodeMarkerMesh.dispose();
