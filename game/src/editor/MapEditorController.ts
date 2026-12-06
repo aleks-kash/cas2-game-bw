@@ -561,6 +561,37 @@ export class MapEditorController {
     }
   }
 
+  private insertPointOnClosestSegment(
+    f_x: number,
+    f_z: number,
+    a_points: IMapPoint[]
+  ): void {
+    if (a_points.length < 2) {
+      a_points.push({ f_x, f_z });
+      return;
+    }
+    let i_bestSeg = 0;
+    let f_bestSq = Number.POSITIVE_INFINITY;
+    for (let i_idx = 0; i_idx < a_points.length - 1; i_idx++) {
+      const o_start = a_points[i_idx];
+      const o_end = a_points[i_idx + 1];
+      const f_dx = o_end.f_x - o_start.f_x;
+      const f_dz = o_end.f_z - o_start.f_z;
+      const f_lenSq = f_dx * f_dx + f_dz * f_dz;
+      let f_proj = f_lenSq === 0 ? 0 : ((f_x - o_start.f_x) * f_dx + (f_z - o_start.f_z) * f_dz) / f_lenSq;
+      if (f_proj < 0) f_proj = 0;
+      if (f_proj > 1) f_proj = 1;
+      const f_rx = f_x - (o_start.f_x + f_proj * f_dx);
+      const f_rz = f_z - (o_start.f_z + f_proj * f_dz);
+      const f_sq = f_rx * f_rx + f_rz * f_rz;
+      if (f_sq < f_bestSq) {
+        f_bestSq = f_sq;
+        i_bestSeg = i_idx;
+      }
+    }
+    a_points.splice(i_bestSeg + 1, 0, { f_x, f_z });
+  }
+
   private findNearestEditable(f_x: number, f_z: number): IEditableTarget | null {
     const f_maxRadiusSq = 3.5 * 3.5;
     let f_bestSq = f_maxRadiusSq;
@@ -1101,13 +1132,33 @@ export class MapEditorController {
       });
       this.i_nextCampNumber++;
       sid_addedLayer = 'camps';
-    } else if (this.sid_mode === 'river_node') {
+    } else if (this.sid_mode === 'add_river') {
       o_data.a_riverPoints.push({ f_x, f_z });
       sid_addedLayer = 'river';
+    } else if (this.sid_mode === 'add_node') {
+      const f_riverHalf = o_data.f_riverWidth * 0.5 + 0.8;
+      if (this.distanceToPoints(f_x, f_z, o_data.a_riverPoints) <= f_riverHalf) {
+        this.insertPointOnClosestSegment(f_x, f_z, o_data.a_riverPoints);
+        sid_addedLayer = 'river';
+      } else {
+        let is_insertedOnLane = false;
+        for (const o_lane of o_data.a_lanes) {
+          if (this.distanceToPoints(f_x, f_z, o_lane.a_points) <= o_lane.f_width * 0.5 + 0.8) {
+            this.insertPointOnClosestSegment(f_x, f_z, o_lane.a_points);
+            sid_addedLayer = 'lanes';
+            is_insertedOnLane = true;
+            break;
+          }
+        }
+        if (!is_insertedOnLane) {
+          this.o_overlay.setStatus('Нажмите на дорогу или реку, чтобы добавить узел');
+          return;
+        }
+      }
     }
 
     this.o_mapWorld.rebuildLayer(sid_addedLayer);
-    if (sid_addedLayer === 'river') {
+    if (sid_addedLayer === 'river' || sid_addedLayer === 'lanes') {
       this.refreshNodeMarkers();
     }
     this.o_overlay.setStatus('Добавлено (не забудьте сохранить)');
