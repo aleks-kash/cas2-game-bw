@@ -42,12 +42,32 @@ export class MapEditorOverlay {
     o_headerEl.textContent = 'Редактор карты (F2)';
     this.o_panelEl.appendChild(o_headerEl);
 
-    const o_modesGrid = document.createElement('div');
-    o_modesGrid.className = 'editor-grid';
+    const o_toolsRow = document.createElement('div');
+    o_toolsRow.className = 'editor-row editor-block-sep';
 
-    const a_modes: { sid_mode: EditorToolMode; text_label: string }[] = [
+    const a_toolModes: { sid_mode: EditorToolMode; text_label: string }[] = [
       { sid_mode: 'move', text_label: 'Переместить' },
       { sid_mode: 'delete', text_label: 'Удалить' },
+    ];
+    for (const o_item of a_toolModes) {
+      const o_btn = document.createElement('button');
+      o_btn.type = 'button';
+      o_btn.className = 'editor-btn';
+      o_btn.style.flex = '1';
+      o_btn.textContent = o_item.text_label;
+      o_btn.addEventListener('click', () => {
+        this.setActiveMode(o_item.sid_mode);
+        o_callbacks.fn_onModeChange(o_item.sid_mode);
+      });
+      this.a_modeButtons.set(o_item.sid_mode, o_btn);
+      o_toolsRow.appendChild(o_btn);
+    }
+    this.o_panelEl.appendChild(o_toolsRow);
+
+    const o_modesGrid = document.createElement('div');
+    o_modesGrid.className = 'editor-grid editor-block-sep';
+
+    const a_modes: { sid_mode: EditorToolMode; text_label: string }[] = [
       { sid_mode: 'tree', text_label: '+ Дерево' },
       { sid_mode: 'rock', text_label: '+ Камень' },
       { sid_mode: 'camp', text_label: '+ Лагерь' },
