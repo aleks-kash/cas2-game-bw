@@ -27,6 +27,7 @@ export class MapEditorController {
   private readonly o_groundPicker: GroundPicker;
   private readonly o_overlay: MapEditorOverlay;
   private readonly o_nodeMarkerMesh: Mesh;
+  private readonly o_dragPreviewMesh: Mesh;
   private readonly a_nodeMatrices: Float32Array;
   private readonly i_maxNodes: number;
   private readonly o_scratchPoint: Vector3;
@@ -83,6 +84,23 @@ export class MapEditorController {
     this.o_nodeMarkerMesh.thinInstanceSetBuffer('matrix', this.a_nodeMatrices, 16, false);
     this.o_nodeMarkerMesh.thinInstanceCount = 0;
 
+    const o_previewMat = new StandardMaterial('editor_drag_preview_mat', o_scene);
+    o_previewMat.emissiveColor = new Color3(0.4, 1.0, 0.55);
+    o_previewMat.diffuseColor = new Color3(0.4, 1.0, 0.55);
+    o_previewMat.disableLighting = true;
+    o_previewMat.alpha = 0.85;
+    o_previewMat.freeze();
+
+    this.o_dragPreviewMesh = MeshBuilder.CreateTorus(
+      'editor_drag_preview',
+      { diameter: 2.6, thickness: 0.22, tessellation: 18 },
+      o_scene
+    );
+    this.o_dragPreviewMesh.position.y = 0.2;
+    this.o_dragPreviewMesh.material = o_previewMat;
+    this.o_dragPreviewMesh.isPickable = false;
+    this.o_dragPreviewMesh.setEnabled(false);
+
     this.o_overlay = new MapEditorOverlay(o_hudRoot, {
       fn_onModeChange: (sid_mode: EditorToolMode): void => {
         this.sid_mode = sid_mode;
@@ -122,18 +140,24 @@ export class MapEditorController {
       if (!this.is_open || !this.o_dragTarget) {
         return;
       }
-      if (!this.o_groundPicker.pickGround(o_event.clientX, o_event.clientY, this.o_scratchPoint)) {
+      const o_rect = this.o_canvas.getBoundingClientRect();
+      const f_canvasX = o_event.clientX - o_rect.left;
+      const f_canvasY = o_event.clientY - o_rect.top;
+      if (!this.o_groundPicker.pickGround(f_canvasX, f_canvasY, this.o_scratchPoint)) {
         return;
       }
-      this.o_dragTarget.o_point.f_x = this.o_scratchPoint.x;
-      this.o_dragTarget.o_point.f_z = this.o_scratchPoint.z;
-      this.o_mapWorld.rebuildEditableLayers();
-      this.refreshNodeMarkers();
+      this.o_dragPreviewMesh.position.x = this.o_scratchPoint.x;
+      this.o_dragPreviewMesh.position.z = this.o_scratchPoint.z;
     };
 
     this.fn_onPointerUp = (o_event: PointerEvent): void => {
       if (o_event.button === 0 && this.o_dragTarget) {
+        this.o_dragTarget.o_point.f_x = this.o_dragPreviewMesh.position.x;
+        this.o_dragTarget.o_point.f_z = this.o_dragPreviewMesh.position.z;
+        this.o_dragPreviewMesh.setEnabled(false);
         this.o_dragTarget = null;
+        this.o_mapWorld.rebuildEditableLayers();
+        this.refreshNodeMarkers();
         this.o_overlay.setStatus('Объект перемещён (не забудьте сохранить)');
       }
     };
@@ -156,6 +180,7 @@ export class MapEditorController {
   private setOpen(is_open: boolean): void {
     this.is_open = is_open;
     this.o_dragTarget = null;
+    this.o_dragPreviewMesh.setEnabled(false);
     this.o_overlay.setVisible(is_open);
     this.refreshNodeMarkers();
   }
@@ -242,6 +267,9 @@ export class MapEditorController {
       const o_hit = this.findNearestEditable(f_x, f_z);
       if (o_hit) {
         this.o_dragTarget = o_hit;
+        this.o_dragPreviewMesh.position.x = o_hit.o_point.f_x;
+        this.o_dragPreviewMesh.position.z = o_hit.o_point.f_z;
+        this.o_dragPreviewMesh.setEnabled(true);
         this.o_overlay.setStatus('Перетаскивание…');
       } else {
         this.o_overlay.setStatus('Объект не найден рядом с курсором');
@@ -348,6 +376,7 @@ export class MapEditorController {
     window.removeEventListener('pointermove', this.fn_onPointerMove);
     window.removeEventListener('pointerup', this.fn_onPointerUp);
     this.o_overlay.dispose();
+    this.o_dragPreviewMesh.dispose();
     this.o_nodeMarkerMesh.dispose();
   }
 }
