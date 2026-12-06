@@ -1,5 +1,6 @@
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { IMapLayoutData } from './MapLayout';
 import { StripMeshHelper } from './StripMeshHelper';
@@ -8,7 +9,12 @@ import { StripMeshHelper } from './StripMeshHelper';
  * Builds the shallow walkable river and its darker riverbed bank.
  */
 export class RiverBuilder {
-  public static build(o_scene: Scene, o_layout: IMapLayoutData): void {
+  public static build(o_scene: Scene, o_layout: IMapLayoutData): Mesh[] {
+    const a_created: Mesh[] = [];
+    if (o_layout.a_riverPoints.length < 2) {
+      return a_created;
+    }
+
     const o_riverBed = StripMeshHelper.createStrip(
       'river_bed',
       o_layout.a_riverPoints,
@@ -24,8 +30,8 @@ export class RiverBuilder {
     o_riverBed.material = o_bedMat;
     o_riverBed.isPickable = false;
     o_riverBed.freezeWorldMatrix();
+    a_created.push(o_riverBed);
 
-    // Opaque shallow water avoids alpha sorting overhead and stays walkable.
     const o_riverWater = StripMeshHelper.createStrip(
       'river_water',
       o_layout.a_riverPoints,
@@ -43,5 +49,8 @@ export class RiverBuilder {
     o_riverWater.material = o_waterMat;
     o_riverWater.isPickable = false;
     o_riverWater.freezeWorldMatrix();
+    a_created.push(o_riverWater);
+
+    return a_created;
   }
 }

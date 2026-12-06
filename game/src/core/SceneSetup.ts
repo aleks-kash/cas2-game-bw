@@ -33,7 +33,9 @@ export class SceneSetup {
   }
 
   public static finalizeStaticScene(o_scene: Scene): void {
-    o_scene.blockMaterialDirtyMechanism = true;
+    if (!import.meta.env.DEV) {
+      o_scene.blockMaterialDirtyMechanism = true;
+    }
   }
 }
 

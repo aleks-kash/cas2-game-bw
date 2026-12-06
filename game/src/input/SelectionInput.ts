@@ -15,6 +15,7 @@ export class SelectionInput {
   private readonly o_groundPicker: GroundPicker;
   private readonly o_registry: SelectableRegistry;
   private readonly o_overlay: SelectionOverlay;
+  private readonly fn_isBlocked?: () => boolean;
   private readonly o_scratchWorld: Vector3;
   private readonly o_scratchScreen: Vector3;
   private is_dragging: boolean;
@@ -32,7 +33,8 @@ export class SelectionInput {
     o_camera: Camera,
     o_groundPicker: GroundPicker,
     o_registry: SelectableRegistry,
-    o_overlay: SelectionOverlay
+    o_overlay: SelectionOverlay,
+    fn_isBlocked?: () => boolean
   ) {
     this.o_canvas = o_canvas;
     this.o_scene = o_scene;
@@ -40,6 +42,7 @@ export class SelectionInput {
     this.o_groundPicker = o_groundPicker;
     this.o_registry = o_registry;
     this.o_overlay = o_overlay;
+    this.fn_isBlocked = fn_isBlocked;
     this.o_scratchWorld = Vector3.Zero();
     this.o_scratchScreen = Vector3.Zero();
     this.is_dragging = false;
@@ -49,7 +52,7 @@ export class SelectionInput {
     this.f_currY = 0;
 
     this.fn_onPointerDown = (o_event: PointerEvent): void => {
-      if (o_event.button !== 0 || o_event.altKey) {
+      if (o_event.button !== 0 || o_event.altKey || this.fn_isBlocked?.()) {
         return;
       }
       this.is_dragging = true;

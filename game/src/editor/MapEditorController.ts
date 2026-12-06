@@ -1,0 +1,354 @@
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { GroundPicker } from '../input/GroundPicker';
+import { IMapPoint, MapLayout } from '../map/MapLayout';
+import { MapWorld } from '../map/MapWorld';
+import { EditorToolMode, MapEditorOverlay } from './MapEditorOverlay';
+
+interface IEditableTarget {
+  readonly sid_kind: 'lane_node' | 'river_node' | 'tower' | 'camp' | 'tree' | 'rock';
+  readonly i_index: number;
+  readonly i_subIndex: number;
+  readonly o_point: IMapPoint;
+}
+
+/**
+ * Dev-only in-browser map editor (toggle via F2 or ?editor=1) that writes back to map.json.
+ */
+export class MapEditorController {
+  private readonly o_canvas: HTMLCanvasElement;
+  private readonly o_layout: MapLayout;
+  private readonly o_mapWorld: MapWorld;
+  private readonly o_groundPicker: GroundPicker;
+  private readonly o_overlay: MapEditorOverlay;
+  private readonly o_nodeMarkerMesh: Mesh;
+  private readonly a_nodeMatrices: Float32Array;
+  private readonly i_maxNodes: number;
+  private readonly o_scratchPoint: Vector3;
+  private readonly o_scratchMatrix: Matrix;
+  private is_open: boolean;
+  private sid_mode: EditorToolMode;
+  private sid_team: string;
+  private o_dragTarget: IEditableTarget | null;
+  private i_nextCampNumber: number;
+  private readonly fn_onKeyDown: (o_event: KeyboardEvent) => void;
+  private readonly fn_onPointerDown: (o_event: PointerEvent) => void;
+  private readonly fn_onPointerMove: (o_event: PointerEvent) => void;
+  private readonly fn_onPointerUp: (o_event: PointerEvent) => void;
+
+  public constructor(
+    o_scene: Scene,
+    o_canvas: HTMLCanvasElement,
+    o_hudRoot: HTMLElement,
+    o_layout: MapLayout,
+    o_mapWorld: MapWorld,
+    o_groundPicker: GroundPicker
+  ) {
+    this.o_canvas = o_canvas;
+    this.o_layout = o_layout;
+    this.o_mapWorld = o_mapWorld;
+    this.o_groundPicker = o_groundPicker;
+    this.i_maxNodes = 128;
+    this.o_scratchPoint = Vector3.Zero();
+    this.o_scratchMatrix = new Matrix();
+    this.is_open = false;
+    this.sid_mode = 'move';
+    this.sid_team = 'sid_blue';
+    this.o_dragTarget = null;
+    this.i_nextCampNumber = o_layout.o_data.a_camps.length + 1;
+
+    const o_markerMat = new StandardMaterial('editor_node_mat', o_scene);
+    o_markerMat.emissiveColor = new Color3(1.0, 0.45, 0.15);
+    o_markerMat.diffuseColor = new Color3(1.0, 0.45, 0.15);
+    o_markerMat.disableLighting = true;
+    o_markerMat.freeze();
+
+    this.o_nodeMarkerMesh = MeshBuilder.CreateSphere(
+      'editor_node_marker',
+      { diameter: 1.5, segments: 6 },
+      o_scene
+    );
+    this.o_nodeMarkerMesh.position.y = 0.75;
+    this.o_nodeMarkerMesh.bakeCurrentTransformIntoVertices();
+    this.o_nodeMarkerMesh.material = o_markerMat;
+    this.o_nodeMarkerMesh.isPickable = false;
+    this.o_nodeMarkerMesh.alwaysSelectAsActiveMesh = true;
+
+    this.a_nodeMatrices = new Float32Array(this.i_maxNodes * 16);
+    this.o_nodeMarkerMesh.thinInstanceSetBuffer('matrix', this.a_nodeMatrices, 16, false);
+    this.o_nodeMarkerMesh.thinInstanceCount = 0;
+
+    this.o_overlay = new MapEditorOverlay(o_hudRoot, {
+      fn_onModeChange: (sid_mode: EditorToolMode): void => {
+        this.sid_mode = sid_mode;
+      },
+      fn_onTeamChange: (sid_team: string): void => {
+        this.sid_team = sid_team;
+      },
+      fn_onSave: (): void => {
+        void this.saveToDisk();
+      },
+      fn_onDownload: (): void => {
+        this.downloadJson();
+      },
+      fn_onClose: (): void => {
+        this.setOpen(false);
+      },
+    });
+
+    this.fn_onKeyDown = (o_event: KeyboardEvent): void => {
+      if (o_event.code === 'F2') {
+        o_event.preventDefault();
+        this.setOpen(!this.is_open);
+      }
+    };
+
+    this.fn_onPointerDown = (o_event: PointerEvent): void => {
+      if (!this.is_open || o_event.button !== 0 || o_event.altKey) {
+        return;
+      }
+      if (!this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
+        return;
+      }
+      this.handleEditorClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
+    };
+
+    this.fn_onPointerMove = (o_event: PointerEvent): void => {
+      if (!this.is_open || !this.o_dragTarget) {
+        return;
+      }
+      if (!this.o_groundPicker.pickGround(o_event.clientX, o_event.clientY, this.o_scratchPoint)) {
+        return;
+      }
+      this.o_dragTarget.o_point.f_x = this.o_scratchPoint.x;
+      this.o_dragTarget.o_point.f_z = this.o_scratchPoint.z;
+      this.o_mapWorld.rebuildEditableLayers();
+      this.refreshNodeMarkers();
+    };
+
+    this.fn_onPointerUp = (o_event: PointerEvent): void => {
+      if (o_event.button === 0 && this.o_dragTarget) {
+        this.o_dragTarget = null;
+        this.o_overlay.setStatus('Объект перемещён (не забудьте сохранить)');
+      }
+    };
+
+    window.addEventListener('keydown', this.fn_onKeyDown);
+    this.o_canvas.addEventListener('pointerdown', this.fn_onPointerDown);
+    window.addEventListener('pointermove', this.fn_onPointerMove);
+    window.addEventListener('pointerup', this.fn_onPointerUp);
+
+    const o_params = new URLSearchParams(window.location.search);
+    if (o_params.get('editor') === '1') {
+      this.setOpen(true);
+    }
+  }
+
+  public isActive(): boolean {
+    return this.is_open;
+  }
+
+  private setOpen(is_open: boolean): void {
+    this.is_open = is_open;
+    this.o_dragTarget = null;
+    this.o_overlay.setVisible(is_open);
+    this.refreshNodeMarkers();
+  }
+
+  private refreshNodeMarkers(): void {
+    if (!this.is_open) {
+      this.o_nodeMarkerMesh.thinInstanceCount = 0;
+      return;
+    }
+
+    let i_count = 0;
+    const pushMarker = (f_x: number, f_z: number): void => {
+      if (i_count >= this.i_maxNodes) {
+        return;
+      }
+      Matrix.TranslationToRef(f_x, 0, f_z, this.o_scratchMatrix);
+      this.o_scratchMatrix.copyToArray(this.a_nodeMatrices, i_count * 16);
+      i_count++;
+    };
+
+    for (const o_pt of this.o_layout.o_data.a_riverPoints) {
+      pushMarker(o_pt.f_x, o_pt.f_z);
+    }
+    for (const o_lane of this.o_layout.o_data.a_lanes) {
+      for (const o_pt of o_lane.a_points) {
+        pushMarker(o_pt.f_x, o_pt.f_z);
+      }
+    }
+
+    this.o_nodeMarkerMesh.thinInstanceCount = i_count;
+    if (i_count > 0) {
+      this.o_nodeMarkerMesh.thinInstanceBufferUpdated('matrix');
+    }
+  }
+
+  private findNearestEditable(f_x: number, f_z: number): IEditableTarget | null {
+    const f_maxRadiusSq = 3.5 * 3.5;
+    let f_bestSq = f_maxRadiusSq;
+    let o_best: IEditableTarget | null = null;
+
+    const consider = (
+      sid_kind: IEditableTarget['sid_kind'],
+      i_index: number,
+      i_subIndex: number,
+      o_point: IMapPoint
+    ): void => {
+      const f_dx = f_x - o_point.f_x;
+      const f_dz = f_z - o_point.f_z;
+      const f_distSq = f_dx * f_dx + f_dz * f_dz;
+      if (f_distSq < f_bestSq) {
+        f_bestSq = f_distSq;
+        o_best = { sid_kind, i_index, i_subIndex, o_point };
+      }
+    };
+
+    this.o_layout.o_data.a_riverPoints.forEach((o_pt, i_idx) => {
+      consider('river_node', i_idx, 0, o_pt);
+    });
+    this.o_layout.o_data.a_lanes.forEach((o_lane, i_laneIdx) => {
+      o_lane.a_points.forEach((o_pt, i_ptIdx) => {
+        consider('lane_node', i_laneIdx, i_ptIdx, o_pt);
+      });
+    });
+    this.o_layout.o_data.a_towers.forEach((o_tower, i_idx) => {
+      consider('tower', i_idx, 0, o_tower.o_position);
+    });
+    this.o_layout.o_data.a_camps.forEach((o_camp, i_idx) => {
+      consider('camp', i_idx, 0, o_camp.o_position);
+    });
+    this.o_layout.o_data.a_trees.forEach((o_tree, i_idx) => {
+      consider('tree', i_idx, 0, o_tree);
+    });
+    this.o_layout.o_data.a_rocks.forEach((o_rock, i_idx) => {
+      consider('rock', i_idx, 0, o_rock);
+    });
+
+    return o_best;
+  }
+
+  private handleEditorClick(f_x: number, f_z: number): void {
+    const o_data = this.o_layout.o_data;
+
+    if (this.sid_mode === 'move') {
+      const o_hit = this.findNearestEditable(f_x, f_z);
+      if (o_hit) {
+        this.o_dragTarget = o_hit;
+        this.o_overlay.setStatus('Перетаскивание…');
+      } else {
+        this.o_overlay.setStatus('Объект не найден рядом с курсором');
+      }
+      return;
+    }
+
+    if (this.sid_mode === 'delete') {
+      const o_hit = this.findNearestEditable(f_x, f_z);
+      if (!o_hit) {
+        this.o_overlay.setStatus('Нечего удалить рядом с курсором');
+        return;
+      }
+      if (o_hit.sid_kind === 'tree') {
+        o_data.a_trees.splice(o_hit.i_index, 1);
+      } else if (o_hit.sid_kind === 'rock') {
+        o_data.a_rocks.splice(o_hit.i_index, 1);
+      } else if (o_hit.sid_kind === 'tower') {
+        o_data.a_towers.splice(o_hit.i_index, 1);
+      } else if (o_hit.sid_kind === 'camp') {
+        o_data.a_camps.splice(o_hit.i_index, 1);
+      } else if (o_hit.sid_kind === 'river_node' && o_data.a_riverPoints.length > 2) {
+        o_data.a_riverPoints.splice(o_hit.i_index, 1);
+      } else {
+        this.o_overlay.setStatus('Нельзя удалить этот узел');
+        return;
+      }
+      this.o_mapWorld.rebuildEditableLayers();
+      this.refreshNodeMarkers();
+      this.o_overlay.setStatus('Объект удалён');
+      return;
+    }
+
+    if (this.sid_mode === 'tree') {
+      o_data.a_trees.push({
+        f_x,
+        f_z,
+        f_scale: 1.05,
+        f_scaleY: 1.1,
+        f_rotY: (f_x + f_z) % (Math.PI * 2),
+      });
+    } else if (this.sid_mode === 'rock') {
+      o_data.a_rocks.push({
+        f_x,
+        f_z,
+        f_scaleX: 1.1,
+        f_scaleY: 0.7,
+        f_scaleZ: 1.1,
+        f_rotY: (f_x * 0.5) % (Math.PI * 2),
+      });
+    } else if (this.sid_mode === 'tower') {
+      o_data.a_towers.push({
+        sid_team: this.sid_team,
+        o_position: { f_x, f_z },
+        o_color: this.o_layout.getTeamColor(this.sid_team),
+      });
+    } else if (this.sid_mode === 'camp') {
+      o_data.a_camps.push({
+        sid_camp: `custom_camp_${this.i_nextCampNumber}`,
+        o_position: { f_x, f_z },
+        f_radius: 6.5,
+      });
+      this.i_nextCampNumber++;
+    } else if (this.sid_mode === 'river_node') {
+      o_data.a_riverPoints.push({ f_x, f_z });
+    }
+
+    this.o_mapWorld.rebuildEditableLayers();
+    this.refreshNodeMarkers();
+    this.o_overlay.setStatus('Добавлено (не забудьте сохранить)');
+  }
+
+  private async saveToDisk(): Promise<void> {
+    try {
+      const o_res = await fetch('/__dev/save-map', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(this.o_layout.toSaveData()),
+      });
+      if (!o_res.ok) {
+        throw new Error(`HTTP ${o_res.status}`);
+      }
+      this.o_overlay.setStatus('Сохранено в map.json');
+    } catch (e_err) {
+      this.o_overlay.setStatus(`Ошибка сохранения: ${String(e_err)}`);
+    }
+  }
+
+  private downloadJson(): void {
+    const s_json = JSON.stringify(this.o_layout.toSaveData(), null, 2);
+    const o_blob = new Blob([s_json], { type: 'application/json' });
+    const s_url = URL.createObjectURL(o_blob);
+    const o_link = document.createElement('a');
+    o_link.href = s_url;
+    o_link.download = 'map.json';
+    o_link.click();
+    URL.revokeObjectURL(s_url);
+    this.o_overlay.setStatus('Файл map.json скачан');
+  }
+
+  public dispose(): void {
+    window.removeEventListener('keydown', this.fn_onKeyDown);
+    this.o_canvas.removeEventListener('pointerdown', this.fn_onPointerDown);
+    window.removeEventListener('pointermove', this.fn_onPointerMove);
+    window.removeEventListener('pointerup', this.fn_onPointerUp);
+    this.o_overlay.dispose();
+    this.o_nodeMarkerMesh.dispose();
+  }
+}
+

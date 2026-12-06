@@ -24,8 +24,11 @@ export class HudOverlay {
 
     const o_hintEl = document.createElement('div');
     o_hintEl.className = 'hud-hint';
-    const text_hint =
+    const text_baseHint =
       'ПКМ — идти (Shift + ПКМ — очередь) · ЛКМ — выбор / рамка · WASD — камера · Колесо — зум · Alt + ЛКМ — поворот и наклон · Пробел — к герою';
+    const text_hint = import.meta.env.DEV
+      ? `${text_baseHint} · F2 — редактор карты`
+      : text_baseHint;
     o_hintEl.textContent = text_hint;
 
     o_container.appendChild(o_titleEl);

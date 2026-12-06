@@ -141,3 +141,77 @@ body {
   color: #b9c9bc;
 }
 
+.editor-panel {
+  position: fixed;
+  top: 58px;
+  right: 18px;
+  width: 248px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(16, 22, 19, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f4f7f2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 15;
+}
+
+.editor-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.editor-subtitle {
+  font-size: 12px;
+  color: #b9c9bc;
+}
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.editor-row {
+  display: flex;
+  gap: 6px;
+}
+
+.editor-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.editor-btn {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(34, 46, 39, 0.9);
+  color: #e8f0ea;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.editor-btn:hover {
+  background: rgba(52, 70, 59, 0.95);
+}
+
+.editor-btn.is-active {
+  border-color: #6ee787;
+  background: rgba(46, 102, 63, 0.9);
+}
+
+.editor-btn-primary {
+  background: rgba(42, 92, 150, 0.92);
+  border-color: rgba(120, 180, 255, 0.5);
+}
+
+.editor-status {
+  font-size: 12px;
+  color: #a8c7b0;
+}
+

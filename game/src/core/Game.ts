@@ -8,20 +8,19 @@ import { KeyboardState } from '../input/KeyboardState';
 import { MouseCommandInput } from '../input/MouseCommandInput';
 import { SelectableRegistry } from '../input/SelectableRegistry';
 import { SelectionInput } from '../input/SelectionInput';
-import { BaseStubBuilder } from '../map/BaseStubBuilder';
-import { LaneBuilder } from '../map/LaneBuilder';
 import { MapLayout } from '../map/MapLayout';
-import { NeutralCampBuilder } from '../map/NeutralCampBuilder';
-import { RiverBuilder } from '../map/RiverBuilder';
-import { TerrainBuilder } from '../map/TerrainBuilder';
-import { TowerBuilder } from '../map/TowerBuilder';
-import { VegetationScatterer } from '../map/VegetationScatterer';
+import { MapWorld } from '../map/MapWorld';
 import { HudOverlay } from '../ui/HudOverlay';
 import { LoadingScreen } from '../ui/LoadingScreen';
 import { SelectionOverlay } from '../ui/SelectionOverlay';
 import { EngineFactory } from './EngineFactory';
 import { SceneSetup } from './SceneSetup';
 import { SeededRandom } from './SeededRandom';
+
+interface IDevEditorHandle {
+  isActive(): boolean;
+  dispose(): void;
+}
 
 /**
  * Top-level game orchestrator responsible for boot, map assembly, hero, camera, and render loop.
@@ -38,6 +37,7 @@ export class Game {
   private readonly o_hud: HudOverlay;
   private readonly o_loadingScreen: LoadingScreen;
   private readonly fn_onResize: () => void;
+  private o_devEditor: IDevEditorHandle | null;
 
   public constructor(o_canvas: HTMLCanvasElement, o_hudRoot: HTMLElement) {
     const i_mapSeed = 20261206;
@@ -47,14 +47,9 @@ export class Game {
     this.o_scene = new Scene(this.o_engine);
     SceneSetup.configureScene(this.o_scene);
 
-    const o_layout = new MapLayout();
-    TerrainBuilder.build(this.o_scene, o_layout.o_data, o_rng);
-    LaneBuilder.build(this.o_scene, o_layout.o_data);
-    RiverBuilder.build(this.o_scene, o_layout.o_data);
-    BaseStubBuilder.build(this.o_scene, o_layout.o_data);
-    TowerBuilder.build(this.o_scene, o_layout.o_data);
-    NeutralCampBuilder.build(this.o_scene, o_layout.o_data);
-    VegetationScatterer.build(this.o_scene, o_layout, o_rng);
+    const o_layout = new MapLayout(o_rng);
+    const o_mapWorld = new MapWorld(this.o_scene, o_layout);
+    o_mapWorld.buildInitial(o_rng);
 
     // Spawn the player's wizard hero outside the Blue base gate facing map center.
     const o_blueBase = o_layout.o_data.a_bases[1];
@@ -98,6 +93,7 @@ export class Game {
 
     this.o_hud = new HudOverlay(o_hudRoot);
     this.o_loadingScreen = new LoadingScreen();
+    this.o_devEditor = null;
 
     const o_registry = new SelectableRegistry();
     o_registry.register({
@@ -128,8 +124,22 @@ export class Game {
       this.o_cameraController.getCamera(),
       o_groundPicker,
       o_registry,
-      o_selectionOverlay
+      o_selectionOverlay,
+      (): boolean => this.o_devEditor?.isActive() ?? false
     );
+
+    if (import.meta.env.DEV) {
+      void import('../editor/MapEditorController').then(({ MapEditorController }) => {
+        this.o_devEditor = new MapEditorController(
+          this.o_scene,
+          o_canvas,
+          o_hudRoot,
+          o_layout,
+          o_mapWorld,
+          o_groundPicker
+        );
+      });
+    }
 
     this.fn_onResize = (): void => {
       this.o_engine.resize();
@@ -168,6 +178,7 @@ export class Game {
 
   public dispose(): void {
     window.removeEventListener('resize', this.fn_onResize);
+    this.o_devEditor?.dispose();
     this.o_selectionInput.dispose();
     this.o_mouseCommandInput.dispose();
     this.o_cameraOrbitInput.dispose();

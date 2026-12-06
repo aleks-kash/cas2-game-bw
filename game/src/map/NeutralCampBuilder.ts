@@ -10,7 +10,12 @@ import { IMapLayoutData } from './MapLayout';
  * Builds stub visuals for neutral jungle camps between lanes.
  */
 export class NeutralCampBuilder {
-  public static build(o_scene: Scene, o_layout: IMapLayoutData): void {
+  public static build(o_scene: Scene, o_layout: IMapLayoutData): Mesh[] {
+    const a_created: Mesh[] = [];
+    if (o_layout.a_camps.length === 0) {
+      return a_created;
+    }
+
     const a_pads: Mesh[] = [];
     const a_markers: Mesh[] = [];
 
@@ -29,7 +34,6 @@ export class NeutralCampBuilder {
       o_pad.rotation.set(0, 0, 0);
       a_pads.push(o_pad);
 
-      // Three small tent-like markers around the clearing perimeter.
       for (let i_marker = 0; i_marker < 3; i_marker++) {
         const f_angle = (i_marker / 3) * Math.PI * 2 + 0.4;
         const f_mx = o_camp.o_position.f_x + Math.cos(f_angle) * (o_camp.f_radius * 0.55);
@@ -62,6 +66,7 @@ export class NeutralCampBuilder {
       o_mergedPads.material = o_padMat;
       o_mergedPads.isPickable = false;
       o_mergedPads.freezeWorldMatrix();
+      a_created.push(o_mergedPads);
     }
 
     const o_mergedMarkers = Mesh.MergeMeshes(a_markers, true, true, undefined, false, false);
@@ -75,7 +80,9 @@ export class NeutralCampBuilder {
       o_mergedMarkers.material = o_markerMat;
       o_mergedMarkers.isPickable = false;
       o_mergedMarkers.freezeWorldMatrix();
+      a_created.push(o_mergedMarkers);
     }
+
+    return a_created;
   }
 }
-

@@ -10,7 +10,8 @@ import { StripMeshHelper } from './StripMeshHelper';
  * Builds all lane ribbons and the central plaza stub merged into minimal draw calls.
  */
 export class LaneBuilder {
-  public static build(o_scene: Scene, o_layout: IMapLayoutData): void {
+  public static build(o_scene: Scene, o_layout: IMapLayoutData): Mesh[] {
+    const a_created: Mesh[] = [];
     const a_parts: Mesh[] = [];
 
     for (const o_lane of o_layout.a_lanes) {
@@ -47,6 +48,7 @@ export class LaneBuilder {
       o_mergedLanes.material = o_laneMat;
       o_mergedLanes.isPickable = false;
       o_mergedLanes.freezeWorldMatrix();
+      a_created.push(o_mergedLanes);
     }
 
     const o_centerMarker = MeshBuilder.CreateCylinder(
@@ -68,5 +70,8 @@ export class LaneBuilder {
     o_centerMarker.material = o_markerMat;
     o_centerMarker.isPickable = false;
     o_centerMarker.freezeWorldMatrix();
+    a_created.push(o_centerMarker);
+
+    return a_created;
   }
 }

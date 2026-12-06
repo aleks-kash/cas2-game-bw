@@ -1,6 +1,9 @@
+import { SeededRandom } from '../core/SeededRandom';
+import o_savedMap from './data/map.json';
+
 export interface IMapPoint {
-  readonly f_x: number;
-  readonly f_z: number;
+  f_x: number;
+  f_z: number;
 }
 
 export interface IRgbColor {
@@ -19,20 +22,46 @@ export interface IBaseDefinition {
 
 export interface ILaneDefinition {
   readonly sid_lane: string;
-  readonly a_points: readonly IMapPoint[];
+  a_points: IMapPoint[];
   readonly f_width: number;
 }
 
 export interface ITowerDefinition {
-  readonly sid_team: string;
-  readonly o_position: IMapPoint;
-  readonly o_color: IRgbColor;
+  sid_team: string;
+  o_position: IMapPoint;
+  o_color: IRgbColor;
 }
 
 export interface ICampDefinition {
   readonly sid_camp: string;
-  readonly o_position: IMapPoint;
+  o_position: IMapPoint;
   readonly f_radius: number;
+}
+
+export interface ITreePlacement {
+  f_x: number;
+  f_z: number;
+  f_scale: number;
+  f_scaleY: number;
+  f_rotY: number;
+}
+
+export interface IRockPlacement {
+  f_x: number;
+  f_z: number;
+  f_scaleX: number;
+  f_scaleY: number;
+  f_scaleZ: number;
+  f_rotY: number;
+}
+
+export interface IMapSaveData {
+  a_lanes: ILaneDefinition[];
+  a_riverPoints: IMapPoint[];
+  a_towers: { sid_team: string; o_position: IMapPoint }[];
+  a_camps: ICampDefinition[];
+  a_trees: ITreePlacement[];
+  a_rocks: IRockPlacement[];
 }
 
 export interface IMapLayoutData {
@@ -43,10 +72,12 @@ export interface IMapLayoutData {
   readonly f_centerRadius: number;
   readonly f_riverWidth: number;
   readonly a_bases: readonly IBaseDefinition[];
-  readonly a_lanes: readonly ILaneDefinition[];
-  readonly a_towers: readonly ITowerDefinition[];
-  readonly a_riverPoints: readonly IMapPoint[];
-  readonly a_camps: readonly ICampDefinition[];
+  a_lanes: ILaneDefinition[];
+  a_towers: ITowerDefinition[];
+  a_riverPoints: IMapPoint[];
+  a_camps: ICampDefinition[];
+  a_trees: ITreePlacement[];
+  a_rocks: IRockPlacement[];
 }
 
 function pointOnCircle(f_radius: number, f_angleDeg: number): IMapPoint {
@@ -57,11 +88,10 @@ function pointOnCircle(f_radius: number, f_angleDeg: number): IMapPoint {
   };
 }
 
-function createCurvedOuterLane(o_start: IMapPoint, o_end: IMapPoint): readonly IMapPoint[] {
+function createCurvedOuterLane(o_start: IMapPoint, o_end: IMapPoint): IMapPoint[] {
   const f_midX = (o_start.f_x + o_end.f_x) * 0.5;
   const f_midZ = (o_start.f_z + o_end.f_z) * 0.5;
   const f_len = Math.hypot(f_midX, f_midZ) || 1;
-  // Push midpoint slightly outward from map center to form a smooth triangle loop.
   const f_outwardOffset = 14;
   const f_dirX = f_midX / f_len;
   const f_dirZ = f_midZ / f_len;
@@ -75,7 +105,7 @@ function createCurvedOuterLane(o_start: IMapPoint, o_end: IMapPoint): readonly I
     f_z: o_start.f_z * 0.32 + o_end.f_z * 0.68 + f_dirZ * (f_outwardOffset * 0.75),
   };
 
-  return [o_start, o_ctrlA, o_ctrlB, o_end];
+  return [{ f_x: o_start.f_x, f_z: o_start.f_z }, o_ctrlA, o_ctrlB, { f_x: o_end.f_x, f_z: o_end.f_z }];
 }
 
 function samplePolyline(a_points: readonly IMapPoint[], f_t: number): IMapPoint {
@@ -103,7 +133,7 @@ function samplePolyline(a_points: readonly IMapPoint[], f_t: number): IMapPoint 
     }
     f_targetDist -= f_segLen;
   }
-  return a_points[0];
+  return { f_x: a_points[0].f_x, f_z: a_points[0].f_z };
 }
 
 function distanceToSegmentSq(
@@ -146,12 +176,12 @@ function distanceToPolyline(
 }
 
 /**
- * Pure geometric definition and spatial queries for the Cast & Run map.
+ * Pure geometric definition, JSON serialization, and spatial queries for the Cast & Run map.
  */
 export class MapLayout {
   public readonly o_data: IMapLayoutData;
 
-  public constructor() {
+  public constructor(o_rng: SeededRandom) {
     const f_mapSize = 200;
     const f_halfMap = f_mapSize * 0.5;
     const f_baseCircleRadius = 72;
@@ -195,11 +225,11 @@ export class MapLayout {
     const a_outerBlueGreen = createCurvedOuterLane(o_blueBase.o_position, o_greenBase.o_position);
     const a_outerGreenRed = createCurvedOuterLane(o_greenBase.o_position, o_redBase.o_position);
 
-    const a_centerRed: readonly IMapPoint[] = [o_redBase.o_position, o_centerPoint];
-    const a_centerBlue: readonly IMapPoint[] = [o_blueBase.o_position, o_centerPoint];
-    const a_centerGreen: readonly IMapPoint[] = [o_greenBase.o_position, o_centerPoint];
+    const a_centerRed: IMapPoint[] = [{ ...o_redBase.o_position }, { ...o_centerPoint }];
+    const a_centerBlue: IMapPoint[] = [{ ...o_blueBase.o_position }, { ...o_centerPoint }];
+    const a_centerGreen: IMapPoint[] = [{ ...o_greenBase.o_position }, { ...o_centerPoint }];
 
-    const a_lanes: readonly ILaneDefinition[] = [
+    const a_defaultLanes: ILaneDefinition[] = [
       { sid_lane: 'red_blue', a_points: a_outerRedBlue, f_width: f_laneWidth },
       { sid_lane: 'blue_green', a_points: a_outerBlueGreen, f_width: f_laneWidth },
       { sid_lane: 'green_red', a_points: a_outerGreenRed, f_width: f_laneWidth },
@@ -208,33 +238,17 @@ export class MapLayout {
       { sid_lane: 'green_center', a_points: a_centerGreen, f_width: f_laneWidth },
     ];
 
-    const a_towers: ITowerDefinition[] = [];
+    const a_defaultTowers: ITowerDefinition[] = [];
     const pushOuterPair = (
       o_baseA: IBaseDefinition,
       o_baseB: IBaseDefinition,
       a_points: readonly IMapPoint[]
     ): void => {
-      a_towers.push(
-        {
-          sid_team: o_baseA.sid_team,
-          o_position: samplePolyline(a_points, 0.28),
-          o_color: o_baseA.o_color,
-        },
-        {
-          sid_team: o_baseA.sid_team,
-          o_position: samplePolyline(a_points, 0.40),
-          o_color: o_baseA.o_color,
-        },
-        {
-          sid_team: o_baseB.sid_team,
-          o_position: samplePolyline(a_points, 0.72),
-          o_color: o_baseB.o_color,
-        },
-        {
-          sid_team: o_baseB.sid_team,
-          o_position: samplePolyline(a_points, 0.60),
-          o_color: o_baseB.o_color,
-        }
+      a_defaultTowers.push(
+        { sid_team: o_baseA.sid_team, o_position: samplePolyline(a_points, 0.28), o_color: o_baseA.o_color },
+        { sid_team: o_baseA.sid_team, o_position: samplePolyline(a_points, 0.40), o_color: o_baseA.o_color },
+        { sid_team: o_baseB.sid_team, o_position: samplePolyline(a_points, 0.72), o_color: o_baseB.o_color },
+        { sid_team: o_baseB.sid_team, o_position: samplePolyline(a_points, 0.60), o_color: o_baseB.o_color }
       );
     };
 
@@ -242,25 +256,13 @@ export class MapLayout {
     pushOuterPair(o_blueBase, o_greenBase, a_outerBlueGreen);
     pushOuterPair(o_greenBase, o_redBase, a_outerGreenRed);
 
-    a_towers.push(
-      {
-        sid_team: o_redBase.sid_team,
-        o_position: samplePolyline(a_centerRed, 0.38),
-        o_color: o_redBase.o_color,
-      },
-      {
-        sid_team: o_blueBase.sid_team,
-        o_position: samplePolyline(a_centerBlue, 0.38),
-        o_color: o_blueBase.o_color,
-      },
-      {
-        sid_team: o_greenBase.sid_team,
-        o_position: samplePolyline(a_centerGreen, 0.38),
-        o_color: o_greenBase.o_color,
-      }
+    a_defaultTowers.push(
+      { sid_team: o_redBase.sid_team, o_position: samplePolyline(a_centerRed, 0.38), o_color: o_redBase.o_color },
+      { sid_team: o_blueBase.sid_team, o_position: samplePolyline(a_centerBlue, 0.38), o_color: o_blueBase.o_color },
+      { sid_team: o_greenBase.sid_team, o_position: samplePolyline(a_centerGreen, 0.38), o_color: o_greenBase.o_color }
     );
 
-    const a_riverPoints: readonly IMapPoint[] = [
+    const a_defaultRiver: IMapPoint[] = [
       { f_x: -100, f_z: -18 },
       { f_x: -55, f_z: -5 },
       { f_x: -18, f_z: 14 },
@@ -269,11 +271,20 @@ export class MapLayout {
       { f_x: 100, f_z: 28 },
     ];
 
-    const a_camps: readonly ICampDefinition[] = [
+    const a_defaultCamps: ICampDefinition[] = [
       { sid_camp: 'north_west_camp', o_position: { f_x: -26, f_z: 24 }, f_radius: 6.5 },
       { sid_camp: 'north_east_camp', o_position: { f_x: 26, f_z: 24 }, f_radius: 6.5 },
       { sid_camp: 'south_camp', o_position: { f_x: 0, f_z: -42 }, f_radius: 6.5 },
     ];
+
+    const o_rawSaved = o_savedMap as Partial<IMapSaveData>;
+    const has_savedData =
+      Array.isArray(o_rawSaved.a_lanes) &&
+      Array.isArray(o_rawSaved.a_riverPoints) &&
+      Array.isArray(o_rawSaved.a_towers) &&
+      Array.isArray(o_rawSaved.a_camps) &&
+      Array.isArray(o_rawSaved.a_trees) &&
+      Array.isArray(o_rawSaved.a_rocks);
 
     this.o_data = {
       f_mapSize,
@@ -283,16 +294,140 @@ export class MapLayout {
       f_centerRadius,
       f_riverWidth,
       a_bases,
-      a_lanes,
-      a_towers,
-      a_riverPoints,
-      a_camps,
+      a_lanes: has_savedData ? this.cloneLanes(o_rawSaved.a_lanes!) : a_defaultLanes,
+      a_towers: has_savedData
+        ? this.hydrateTowers(o_rawSaved.a_towers!, a_bases)
+        : a_defaultTowers,
+      a_riverPoints: has_savedData
+        ? o_rawSaved.a_riverPoints!.map((o_pt) => ({ f_x: o_pt.f_x, f_z: o_pt.f_z }))
+        : a_defaultRiver,
+      a_camps: has_savedData
+        ? o_rawSaved.a_camps!.map((o_camp) => ({
+            sid_camp: o_camp.sid_camp,
+            o_position: { f_x: o_camp.o_position.f_x, f_z: o_camp.o_position.f_z },
+            f_radius: o_camp.f_radius,
+          }))
+        : a_defaultCamps,
+      a_trees: has_savedData ? o_rawSaved.a_trees!.map((o_tree) => ({ ...o_tree })) : [],
+      a_rocks: has_savedData ? o_rawSaved.a_rocks!.map((o_rock) => ({ ...o_rock })) : [],
+    };
+
+    if (!has_savedData) {
+      this.generateDefaultTreesAndRocks(o_rng);
+    }
+  }
+
+  private cloneLanes(a_lanes: readonly ILaneDefinition[]): ILaneDefinition[] {
+    return a_lanes.map((o_lane) => ({
+      sid_lane: o_lane.sid_lane,
+      f_width: o_lane.f_width,
+      a_points: o_lane.a_points.map((o_pt) => ({ f_x: o_pt.f_x, f_z: o_pt.f_z })),
+    }));
+  }
+
+  private hydrateTowers(
+    a_savedTowers: readonly { sid_team: string; o_position: IMapPoint }[],
+    a_bases: readonly IBaseDefinition[]
+  ): ITowerDefinition[] {
+    return a_savedTowers.map((o_tower) => ({
+      sid_team: o_tower.sid_team,
+      o_position: { f_x: o_tower.o_position.f_x, f_z: o_tower.o_position.f_z },
+      o_color: this.getTeamColor(o_tower.sid_team, a_bases),
+    }));
+  }
+
+  public getTeamColor(sid_team: string, a_bases: readonly IBaseDefinition[] = this.o_data.a_bases): IRgbColor {
+    for (const o_base of a_bases) {
+      if (o_base.sid_team === sid_team) {
+        return o_base.o_color;
+      }
+    }
+    return a_bases[0].o_color;
+  }
+
+  private generateDefaultTreesAndRocks(o_rng: SeededRandom): void {
+    const f_halfMap = this.o_data.f_halfMap;
+
+    let i_attempts = 0;
+    while (this.o_data.a_trees.length < 560 && i_attempts < 4500) {
+      i_attempts++;
+      const f_x = o_rng.nextRange(-f_halfMap + 3, f_halfMap - 3);
+      const f_z = o_rng.nextRange(-f_halfMap + 3, f_halfMap - 3);
+      if (!this.isForestPocket(f_x, f_z) && o_rng.nextFloat() < 0.72) {
+        continue;
+      }
+      if (this.isPointBlocked(f_x, f_z, 1.8)) {
+        continue;
+      }
+      const f_scale = o_rng.nextRange(0.82, 1.35);
+      this.o_data.a_trees.push({
+        f_x,
+        f_z,
+        f_scale,
+        f_scaleY: f_scale * o_rng.nextRange(0.92, 1.15),
+        f_rotY: o_rng.nextRange(0, Math.PI * 2),
+      });
+    }
+
+    i_attempts = 0;
+    while (this.o_data.a_rocks.length < 240 && i_attempts < 2400) {
+      i_attempts++;
+      const f_x = o_rng.nextRange(-f_halfMap + 3, f_halfMap - 3);
+      const f_z = o_rng.nextRange(-f_halfMap + 3, f_halfMap - 3);
+      if (this.isPointBlocked(f_x, f_z, 0.9)) {
+        continue;
+      }
+      this.o_data.a_rocks.push({
+        f_x,
+        f_z,
+        f_scaleX: o_rng.nextRange(0.7, 1.7),
+        f_scaleY: o_rng.nextRange(0.45, 0.95),
+        f_scaleZ: o_rng.nextRange(0.7, 1.7),
+        f_rotY: o_rng.nextRange(0, Math.PI * 2),
+      });
+    }
+  }
+
+  public toSaveData(): IMapSaveData {
+    return {
+      a_lanes: this.cloneLanes(this.o_data.a_lanes),
+      a_riverPoints: this.o_data.a_riverPoints.map((o_pt) => ({
+        f_x: Number(o_pt.f_x.toFixed(2)),
+        f_z: Number(o_pt.f_z.toFixed(2)),
+      })),
+      a_towers: this.o_data.a_towers.map((o_tower) => ({
+        sid_team: o_tower.sid_team,
+        o_position: {
+          f_x: Number(o_tower.o_position.f_x.toFixed(2)),
+          f_z: Number(o_tower.o_position.f_z.toFixed(2)),
+        },
+      })),
+      a_camps: this.o_data.a_camps.map((o_camp) => ({
+        sid_camp: o_camp.sid_camp,
+        o_position: {
+          f_x: Number(o_camp.o_position.f_x.toFixed(2)),
+          f_z: Number(o_camp.o_position.f_z.toFixed(2)),
+        },
+        f_radius: o_camp.f_radius,
+      })),
+      a_trees: this.o_data.a_trees.map((o_tree) => ({
+        f_x: Number(o_tree.f_x.toFixed(2)),
+        f_z: Number(o_tree.f_z.toFixed(2)),
+        f_scale: Number(o_tree.f_scale.toFixed(3)),
+        f_scaleY: Number(o_tree.f_scaleY.toFixed(3)),
+        f_rotY: Number(o_tree.f_rotY.toFixed(3)),
+      })),
+      a_rocks: this.o_data.a_rocks.map((o_rock) => ({
+        f_x: Number(o_rock.f_x.toFixed(2)),
+        f_z: Number(o_rock.f_z.toFixed(2)),
+        f_scaleX: Number(o_rock.f_scaleX.toFixed(3)),
+        f_scaleY: Number(o_rock.f_scaleY.toFixed(3)),
+        f_scaleZ: Number(o_rock.f_scaleZ.toFixed(3)),
+        f_rotY: Number(o_rock.f_rotY.toFixed(3)),
+      })),
     };
   }
 
-  /**
-   * Returns true if (f_x, f_z) overlaps bases, lanes, river, camps, center plaza, or map border.
-   */
   public isPointBlocked(f_x: number, f_z: number, f_margin: number): boolean {
     const f_edgeLimit = this.o_data.f_halfMap - f_margin - 1.5;
     if (Math.abs(f_x) > f_edgeLimit || Math.abs(f_z) > f_edgeLimit) {
@@ -332,9 +467,6 @@ export class MapLayout {
     return false;
   }
 
-  /**
-   * Returns true if the point lies inside one of the inner forest pockets between lanes.
-   */
   public isForestPocket(f_x: number, f_z: number): boolean {
     const f_distCenter = Math.hypot(f_x, f_z);
     if (f_distCenter > 16 && f_distCenter < 68) {
@@ -343,4 +475,3 @@ export class MapLayout {
     return f_distCenter > 82;
   }
 }
-

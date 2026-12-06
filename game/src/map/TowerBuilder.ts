@@ -12,10 +12,10 @@ import { MeshColorHelper } from './MeshColorHelper';
  * Builds all lane outpost towers in a single draw call using thin instances.
  */
 export class TowerBuilder {
-  public static build(o_scene: Scene, o_layout: IMapLayoutData): void {
+  public static build(o_scene: Scene, o_layout: IMapLayoutData): Mesh[] {
     const a_towers = o_layout.a_towers;
     if (a_towers.length === 0) {
-      return;
+      return [];
     }
 
     const o_body = MeshBuilder.CreateCylinder(
@@ -38,7 +38,7 @@ export class TowerBuilder {
 
     const o_towerProto = Mesh.MergeMeshes([o_body, o_crown], true, true, undefined, false, false);
     if (!o_towerProto) {
-      return;
+      return [];
     }
 
     o_towerProto.name = 'outpost_towers';
@@ -70,6 +70,6 @@ export class TowerBuilder {
     o_towerProto.thinInstanceSetBuffer('color', a_colors, 4, true);
     o_towerProto.alwaysSelectAsActiveMesh = true;
     o_towerProto.freezeWorldMatrix();
+    return [o_towerProto];
   }
 }
-

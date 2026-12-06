@@ -56,6 +56,7 @@ export class HeroController {
       this.o_movement.f_facing
     );
     this.o_pathIndicator.update(
+      f_deltaSeconds,
       this.o_movement.f_posX,
       this.o_movement.f_posZ,
       this.o_movement.f_targetX,
