@@ -447,13 +447,18 @@ export class MapEditorController {
             const i_secIdx = Math.floor(o_finishedTarget.i_subIndex / 2);
             const i_endIdx = o_finishedTarget.i_subIndex % 2;
             const o_sec = o_camp?.a_edgeSectors?.[i_secIdx];
-            if (o_sec) {
+            if (o_sec && o_camp?.a_edgeSectors) {
+              const f_oldAng = i_endIdx === 0 ? o_sec.f_angleA : o_sec.f_angleB;
               const f_ang = Math.atan2(f_nextZ - o_camp.o_position.f_z, f_nextX - o_camp.o_position.f_x);
-              if (i_endIdx === 0) {
-                o_sec.f_angleA = f_ang;
-              } else {
-                o_sec.f_angleB = f_ang;
+              for (const o_otherSec of o_camp.a_edgeSectors) {
+                if (Math.abs(o_otherSec.f_angleA - f_oldAng) < 0.01) {
+                  o_otherSec.f_angleA = f_ang;
+                }
+                if (Math.abs(o_otherSec.f_angleB - f_oldAng) < 0.01) {
+                  o_otherSec.f_angleB = f_ang;
+                }
               }
+              this.o_mapWorld.rebuildLayer('camps');
               this.refreshNodeMarkers();
               this.o_overlay.setStatus('Узел лагеря перемещён по радиусу');
             }

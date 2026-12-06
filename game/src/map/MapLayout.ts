@@ -362,6 +362,9 @@ export class MapLayout {
             sid_camp: o_camp.sid_camp,
             o_position: { f_x: o_camp.o_position.f_x, f_z: o_camp.o_position.f_z },
             f_radius: o_camp.f_radius,
+            a_edgeSectors: Array.isArray(o_camp.a_edgeSectors)
+              ? o_camp.a_edgeSectors.map((o_sec) => ({ ...o_sec }))
+              : undefined,
           }))
         : a_defaultCamps,
       a_trees: has_savedData ? o_rawSaved.a_trees!.map((o_tree) => ({ ...o_tree })) : [],
@@ -533,6 +536,13 @@ export class MapLayout {
           f_z: Number(o_camp.o_position.f_z.toFixed(2)),
         },
         f_radius: o_camp.f_radius,
+        a_edgeSectors: o_camp.a_edgeSectors
+          ? o_camp.a_edgeSectors.map((o_sec) => ({
+              f_angleA: Number(o_sec.f_angleA.toFixed(4)),
+              f_angleB: Number(o_sec.f_angleB.toFixed(4)),
+              f_radius: Number(o_sec.f_radius.toFixed(2)),
+            }))
+          : undefined,
       })),
       a_trees: this.o_data.a_trees.map((o_tree) => ({
         f_x: Number(o_tree.f_x.toFixed(2)),
