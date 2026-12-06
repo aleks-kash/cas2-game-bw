@@ -34,17 +34,37 @@ function transformAndCollect(
   a_target.push(o_mesh);
 }
 
+function getOrCreateBaseMaterial(
+  o_scene: Scene,
+  s_name: string,
+  o_color: Color3,
+  o_specular: Color3
+): StandardMaterial {
+  const o_existing = o_scene.getMaterialByName(s_name);
+  if (o_existing instanceof StandardMaterial) {
+    return o_existing;
+  }
+  const o_mat = new StandardMaterial(s_name, o_scene);
+  o_mat.diffuseColor = o_color;
+  o_mat.specularColor = o_specular;
+  o_mat.freeze();
+  return o_mat;
+}
+
 /**
  * Builds stub geometry for all three bases (walls, gate, towers, citadel, barracks, forge, mine).
  */
 export class BaseStubBuilder {
-  public static build(o_scene: Scene, o_layout: IMapLayoutData): void {
+  public static build(o_scene: Scene, o_layout: IMapLayoutData): Mesh[] {
+    const a_created: Mesh[] = [];
     const a_stoneParts: Mesh[] = [];
 
-    const o_stoneMat = new StandardMaterial('base_stone_mat', o_scene);
-    o_stoneMat.diffuseColor = new Color3(0.55, 0.56, 0.58);
-    o_stoneMat.specularColor = Color3.Black();
-    o_stoneMat.freeze();
+    const o_stoneMat = getOrCreateBaseMaterial(
+      o_scene,
+      'base_stone_mat',
+      new Color3(0.55, 0.56, 0.58),
+      Color3.Black()
+    );
 
     for (const o_base of o_layout.a_bases) {
       const a_teamParts: Mesh[] = [];
@@ -142,19 +162,18 @@ export class BaseStubBuilder {
 
       const o_teamMerged = Mesh.MergeMeshes(a_teamParts, true, true, undefined, false, false);
       if (o_teamMerged) {
-        const o_teamMat = new StandardMaterial(`${o_base.sid_team}_mat`, o_scene);
-        o_teamMat.diffuseColor = new Color3(
-          o_base.o_color.f_r,
-          o_base.o_color.f_g,
-          o_base.o_color.f_b
+        const o_teamMat = getOrCreateBaseMaterial(
+          o_scene,
+          `${o_base.sid_team}_mat`,
+          new Color3(o_base.o_color.f_r, o_base.o_color.f_g, o_base.o_color.f_b),
+          new Color3(0.08, 0.08, 0.08)
         );
-        o_teamMat.specularColor = new Color3(0.08, 0.08, 0.08);
-        o_teamMat.freeze();
 
         o_teamMerged.name = `${o_base.sid_team}_buildings`;
         o_teamMerged.material = o_teamMat;
         o_teamMerged.isPickable = false;
         o_teamMerged.freezeWorldMatrix();
+        a_created.push(o_teamMerged);
       }
     }
 
@@ -164,6 +183,8 @@ export class BaseStubBuilder {
       o_stoneMerged.material = o_stoneMat;
       o_stoneMerged.isPickable = false;
       o_stoneMerged.freezeWorldMatrix();
+      a_created.push(o_stoneMerged);
     }
+    return a_created;
   }
 }

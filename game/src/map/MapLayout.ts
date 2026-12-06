@@ -15,9 +15,10 @@ export interface IRgbColor {
 export interface IBaseDefinition {
   readonly sid_team: string;
   readonly text_name: string;
-  readonly o_position: IMapPoint;
+  o_position: IMapPoint;
   readonly o_color: IRgbColor;
-  readonly f_facingAngle: number;
+  f_facingAngle: number;
+  a_anchorAngles: number[];
 }
 
 export interface ILaneDefinition {
@@ -65,6 +66,7 @@ export interface IGrassPlacement {
 
 export interface IMapSaveData {
   o_centerPosition?: IMapPoint;
+  a_bases?: { sid_team: string; o_position: IMapPoint; a_anchorAngles?: number[] }[];
   a_lanes: ILaneDefinition[];
   a_riverPoints: IMapPoint[];
   a_towers: { sid_team: string; o_position: IMapPoint }[];
@@ -212,6 +214,7 @@ export class MapLayout {
       o_position: o_redPos,
       o_color: { f_r: 0.85, f_g: 0.28, f_b: 0.23 },
       f_facingAngle: Math.atan2(-o_redPos.f_x, -o_redPos.f_z),
+      a_anchorAngles: [0, Math.PI * 0.65, -Math.PI * 0.65],
     };
 
     const o_blueBase: IBaseDefinition = {
@@ -220,6 +223,7 @@ export class MapLayout {
       o_position: o_bluePos,
       o_color: { f_r: 0.23, f_g: 0.51, f_b: 0.85 },
       f_facingAngle: Math.atan2(-o_bluePos.f_x, -o_bluePos.f_z),
+      a_anchorAngles: [0, Math.PI * 0.65, -Math.PI * 0.65],
     };
 
     const o_greenBase: IBaseDefinition = {
@@ -228,6 +232,7 @@ export class MapLayout {
       o_position: o_greenPos,
       o_color: { f_r: 0.23, f_g: 0.72, f_b: 0.36 },
       f_facingAngle: Math.atan2(-o_greenPos.f_x, -o_greenPos.f_z),
+      a_anchorAngles: [0, Math.PI * 0.65, -Math.PI * 0.65],
     };
 
     const a_bases: readonly IBaseDefinition[] = [o_redBase, o_blueBase, o_greenBase];
@@ -298,15 +303,33 @@ export class MapLayout {
       Array.isArray(o_rawSaved.a_trees) &&
       Array.isArray(o_rawSaved.a_rocks);
 
+    const o_centerPos = o_rawSaved.o_centerPosition
+      ? { f_x: o_rawSaved.o_centerPosition.f_x, f_z: o_rawSaved.o_centerPosition.f_z }
+      : { f_x: 0, f_z: 0 };
+
+    if (Array.isArray(o_rawSaved.a_bases)) {
+      for (const o_savedBase of o_rawSaved.a_bases) {
+        const o_target = a_bases.find((o_b) => o_b.sid_team === o_savedBase.sid_team);
+        if (o_target) {
+          o_target.o_position = { f_x: o_savedBase.o_position.f_x, f_z: o_savedBase.o_position.f_z };
+          o_target.f_facingAngle = Math.atan2(
+            o_centerPos.f_x - o_target.o_position.f_x,
+            o_centerPos.f_z - o_target.o_position.f_z
+          );
+          if (Array.isArray(o_savedBase.a_anchorAngles) && o_savedBase.a_anchorAngles.length === 3) {
+            o_target.a_anchorAngles = [...o_savedBase.a_anchorAngles];
+          }
+        }
+      }
+    }
+
     this.o_data = {
       f_mapSize,
       f_halfMap,
       f_baseRadius: f_baseStubRadius,
       f_baseStubRadius,
       f_centerRadius,
-      o_centerPosition: o_rawSaved.o_centerPosition
-        ? { f_x: o_rawSaved.o_centerPosition.f_x, f_z: o_rawSaved.o_centerPosition.f_z }
-        : { f_x: 0, f_z: 0 },
+      o_centerPosition: o_centerPos,
       f_riverWidth,
       a_bases,
       a_lanes: has_savedData ? this.cloneLanes(o_rawSaved.a_lanes!) : a_defaultLanes,
@@ -429,12 +452,27 @@ export class MapLayout {
     }
   }
 
-  public pruneBlockedGrass(): boolean {
-    const i_before = this.o_data.a_grass.length;
+  public pruneBlockedDecorations(): { has_grass: boolean; has_trees: boolean; has_rocks: boolean } {
+    const i_grassBefore = this.o_data.a_grass.length;
     this.o_data.a_grass = this.o_data.a_grass.filter(
       (o_grass) => !this.isPointBlocked(o_grass.f_x, o_grass.f_z, 0.3)
     );
-    return this.o_data.a_grass.length !== i_before;
+
+    const i_treesBefore = this.o_data.a_trees.length;
+    this.o_data.a_trees = this.o_data.a_trees.filter(
+      (o_tree) => !this.isPointBlocked(o_tree.f_x, o_tree.f_z, 1.2)
+    );
+
+    const i_rocksBefore = this.o_data.a_rocks.length;
+    this.o_data.a_rocks = this.o_data.a_rocks.filter(
+      (o_rock) => !this.isPointBlocked(o_rock.f_x, o_rock.f_z, 0.6)
+    );
+
+    return {
+      has_grass: this.o_data.a_grass.length !== i_grassBefore,
+      has_trees: this.o_data.a_trees.length !== i_treesBefore,
+      has_rocks: this.o_data.a_rocks.length !== i_rocksBefore,
+    };
   }
 
   public toSaveData(): IMapSaveData {
@@ -443,6 +481,14 @@ export class MapLayout {
         f_x: Number(this.o_data.o_centerPosition.f_x.toFixed(2)),
         f_z: Number(this.o_data.o_centerPosition.f_z.toFixed(2)),
       },
+      a_bases: this.o_data.a_bases.map((o_base) => ({
+        sid_team: o_base.sid_team,
+        o_position: {
+          f_x: Number(o_base.o_position.f_x.toFixed(2)),
+          f_z: Number(o_base.o_position.f_z.toFixed(2)),
+        },
+        a_anchorAngles: o_base.a_anchorAngles.map((f_ang) => Number(f_ang.toFixed(4))),
+      })),
       a_lanes: this.cloneLanes(this.o_data.a_lanes),
       a_riverPoints: this.o_data.a_riverPoints.map((o_pt) => ({
         f_x: Number(o_pt.f_x.toFixed(2)),

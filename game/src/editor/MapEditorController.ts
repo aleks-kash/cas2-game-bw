@@ -13,7 +13,16 @@ import { StripMeshHelper } from '../map/StripMeshHelper';
 import { EditorToolMode, MapEditorOverlay } from './MapEditorOverlay';
 
 interface IEditableTarget {
-  readonly sid_kind: 'lane_node' | 'river_node' | 'tower' | 'camp' | 'tree' | 'rock' | 'center_plaza';
+  readonly sid_kind:
+    | 'base'
+    | 'base_anchor'
+    | 'lane_node'
+    | 'river_node'
+    | 'tower'
+    | 'camp'
+    | 'tree'
+    | 'rock'
+    | 'center_plaza';
   readonly i_index: number;
   readonly i_subIndex: number;
   readonly o_point: IMapPoint;
@@ -32,6 +41,7 @@ export class MapEditorController {
   private readonly o_overlay: MapEditorOverlay;
   private readonly o_nodeMarkerMesh: Mesh;
   private readonly o_anchorNodeMesh: Mesh;
+  private readonly o_anchorBubbleMesh: Mesh;
   private readonly o_selectedNodeMesh: Mesh;
   private readonly o_dragPreviewMesh: Mesh;
   private readonly o_brushRingMesh: Mesh;
@@ -95,6 +105,8 @@ export class MapEditorController {
     o_markerMat.disableLighting = true;
     o_markerMat.freeze();
 
+    o_scene.setRenderingAutoClearDepthStencil(1, true, false, false);
+
     this.o_nodeMarkerMesh = MeshBuilder.CreateSphere(
       'editor_node_marker',
       { diameter: 1.5, segments: 6 },
@@ -105,6 +117,7 @@ export class MapEditorController {
     this.o_nodeMarkerMesh.material = o_markerMat;
     this.o_nodeMarkerMesh.isPickable = false;
     this.o_nodeMarkerMesh.alwaysSelectAsActiveMesh = true;
+    this.o_nodeMarkerMesh.renderingGroupId = 1;
 
     this.a_nodeMatrices = new Float32Array(this.i_maxNodes * 16);
     this.o_nodeMarkerMesh.thinInstanceSetBuffer('matrix', this.a_nodeMatrices, 16, false);
@@ -124,6 +137,7 @@ export class MapEditorController {
     this.o_selectedNodeMesh.position.y = 0.88;
     this.o_selectedNodeMesh.material = o_selectedNodeMat;
     this.o_selectedNodeMesh.isPickable = false;
+    this.o_selectedNodeMesh.renderingGroupId = 1;
     this.o_selectedNodeMesh.setEnabled(false);
 
     const o_anchorMat = new StandardMaterial('editor_anchor_node_mat', o_scene);
@@ -137,10 +151,33 @@ export class MapEditorController {
       { diameter: 1.65, segments: 8 },
       o_scene
     );
-    this.o_anchorNodeMesh.position.set(0, 0.85, 0);
     this.o_anchorNodeMesh.material = o_anchorMat;
     this.o_anchorNodeMesh.isPickable = false;
-    this.o_anchorNodeMesh.setEnabled(false);
+    this.o_anchorNodeMesh.alwaysSelectAsActiveMesh = true;
+    this.o_anchorNodeMesh.renderingGroupId = 1;
+    const a_anchorInit = new Float32Array(16 * 10);
+    this.o_anchorNodeMesh.thinInstanceSetBuffer('matrix', a_anchorInit, 16, false);
+    this.o_anchorNodeMesh.thinInstanceCount = 0;
+
+    const o_bubbleMat = new StandardMaterial('editor_anchor_bubble_mat', o_scene);
+    o_bubbleMat.emissiveColor = new Color3(0.88, 0.96, 0.90);
+    o_bubbleMat.diffuseColor = new Color3(0.88, 0.96, 0.90);
+    o_bubbleMat.disableLighting = true;
+    o_bubbleMat.alpha = 0.24;
+    o_bubbleMat.freeze();
+
+    this.o_anchorBubbleMesh = MeshBuilder.CreateSphere(
+      'editor_anchor_bubble',
+      { diameter: 3.1, segments: 12 },
+      o_scene
+    );
+    this.o_anchorBubbleMesh.material = o_bubbleMat;
+    this.o_anchorBubbleMesh.isPickable = false;
+    this.o_anchorBubbleMesh.alwaysSelectAsActiveMesh = true;
+    this.o_anchorBubbleMesh.renderingGroupId = 1;
+    const a_bubbleInit = new Float32Array(16 * 10);
+    this.o_anchorBubbleMesh.thinInstanceSetBuffer('matrix', a_bubbleInit, 16, false);
+    this.o_anchorBubbleMesh.thinInstanceCount = 0;
 
     const o_previewMat = new StandardMaterial('editor_drag_preview_mat', o_scene);
     o_previewMat.emissiveColor = new Color3(0.4, 1.0, 0.55);
@@ -270,7 +307,15 @@ export class MapEditorController {
       }
       let f_nextX = this.o_scratchPoint.x;
       let f_nextZ = this.o_scratchPoint.z;
-      if (this.isNodeTarget(this.o_dragTarget.sid_kind)) {
+      if (this.o_dragTarget.sid_kind === 'base_anchor') {
+        const o_base = this.o_layout.o_data.a_bases[this.o_dragTarget.i_index];
+        const f_wallRadius = 12.6;
+        const f_dx = f_nextX - o_base.o_position.f_x;
+        const f_dz = f_nextZ - o_base.o_position.f_z;
+        const f_ang = Math.atan2(f_dx, f_dz);
+        f_nextX = o_base.o_position.f_x + Math.sin(f_ang) * f_wallRadius;
+        f_nextZ = o_base.o_position.f_z + Math.cos(f_ang) * f_wallRadius;
+      } else if (this.isNodeTarget(this.o_dragTarget.sid_kind)) {
         const o_snapped = this.snapToNearestNode(f_nextX, f_nextZ, this.o_dragTarget.o_point);
         f_nextX = o_snapped.f_x;
         f_nextZ = o_snapped.f_z;
@@ -304,11 +349,30 @@ export class MapEditorController {
         this.o_dragTarget = null;
 
         if (is_moved) {
+          if (o_finishedTarget.sid_kind === 'base_anchor') {
+            const o_base = this.o_layout.o_data.a_bases[o_finishedTarget.i_index];
+            const f_dx = f_nextX - o_base.o_position.f_x;
+            const f_dz = f_nextZ - o_base.o_position.f_z;
+            o_base.a_anchorAngles[o_finishedTarget.i_subIndex] = Math.atan2(f_dx, f_dz) - o_base.f_facingAngle;
+            this.refreshAnchorMarkers();
+            this.hideGrabbedOutline();
+            this.o_overlay.setStatus('Пипка базы перемещена (не забудьте сохранить)');
+            return;
+          }
           o_finishedTarget.o_point.f_x = f_nextX;
           o_finishedTarget.o_point.f_z = f_nextZ;
+          if (o_finishedTarget.sid_kind === 'base') {
+            const o_base = this.o_layout.o_data.a_bases[o_finishedTarget.i_index];
+            const o_center = this.o_layout.o_data.o_centerPosition;
+            o_base.f_facingAngle = Math.atan2(
+              o_center.f_x - o_base.o_position.f_x,
+              o_center.f_z - o_base.o_position.f_z
+            );
+          }
           this.o_mapWorld.rebuildLayer(sid_layer);
           if (this.isNodeTarget(o_finishedTarget.sid_kind)) {
             this.refreshNodeMarkers();
+            this.refreshAnchorMarkers();
             this.o_selectedNodeMesh.position.x = f_nextX;
             this.o_selectedNodeMesh.position.z = f_nextZ;
             this.showGrabbedOutline(o_finishedTarget);
@@ -353,7 +417,6 @@ export class MapEditorController {
     this.o_dragPreviewMesh.setEnabled(false);
     this.o_brushRingMesh.setEnabled(false);
     this.clearSelection();
-    this.o_anchorNodeMesh.setEnabled(is_open);
     this.o_overlay.setVisible(is_open);
     if (is_open) {
       sessionStorage.setItem('cast_run_editor_open', '1');
@@ -361,6 +424,41 @@ export class MapEditorController {
       sessionStorage.removeItem('cast_run_editor_open');
     }
     this.refreshNodeMarkers();
+    this.refreshAnchorMarkers();
+  }
+
+  private getBaseAnchorPoints(): IMapPoint[] {
+    const a_anchors: IMapPoint[] = [];
+    const f_wallRadius = 12.6;
+    for (const o_base of this.o_layout.o_data.a_bases) {
+      for (const f_offset of o_base.a_anchorAngles) {
+        const f_ang = o_base.f_facingAngle + f_offset;
+        a_anchors.push({
+          f_x: o_base.o_position.f_x + Math.sin(f_ang) * f_wallRadius,
+          f_z: o_base.o_position.f_z + Math.cos(f_ang) * f_wallRadius,
+        });
+      }
+    }
+    return a_anchors;
+  }
+
+  private refreshAnchorMarkers(): void {
+    if (!this.is_open) {
+      this.o_anchorNodeMesh.thinInstanceCount = 0;
+      this.o_anchorBubbleMesh.thinInstanceCount = 0;
+      return;
+    }
+
+    const a_anchors: IMapPoint[] = [{ f_x: 0, f_z: 0 }, ...this.getBaseAnchorPoints()];
+    const a_matrices = new Float32Array(a_anchors.length * 16);
+    for (let i_idx = 0; i_idx < a_anchors.length; i_idx++) {
+      Matrix.TranslationToRef(a_anchors[i_idx].f_x, 0.85, a_anchors[i_idx].f_z, this.o_scratchMatrix);
+      this.o_scratchMatrix.copyToArray(a_matrices, i_idx * 16);
+    }
+    this.o_anchorNodeMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+    this.o_anchorNodeMesh.thinInstanceCount = a_anchors.length;
+    this.o_anchorBubbleMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+    this.o_anchorBubbleMesh.thinInstanceCount = a_anchors.length;
   }
 
   private refreshNodeMarkers(): void {
@@ -415,6 +513,16 @@ export class MapEditorController {
     };
 
     consider('center_plaza', 0, 0, this.o_layout.o_data.o_centerPosition);
+    const f_wallRadius = 12.6;
+    this.o_layout.o_data.a_bases.forEach((o_base, i_baseIdx) => {
+      o_base.a_anchorAngles.forEach((f_offset, i_ancIdx) => {
+        const f_ang = o_base.f_facingAngle + f_offset;
+        consider('base_anchor', i_baseIdx, i_ancIdx, {
+          f_x: o_base.o_position.f_x + Math.sin(f_ang) * f_wallRadius,
+          f_z: o_base.o_position.f_z + Math.cos(f_ang) * f_wallRadius,
+        });
+      });
+    });
     this.o_layout.o_data.a_riverPoints.forEach((o_pt, i_idx) => {
       consider('river_node', i_idx, 0, o_pt);
     });
@@ -440,7 +548,15 @@ export class MapEditorController {
       return o_best;
     }
 
-    // Fallback: allow clicking anywhere on center plaza, river body, or lane body.
+    // Fallback: allow clicking anywhere on a base, center plaza, river body, or lane body.
+    const f_baseRadius = this.o_layout.o_data.f_baseStubRadius;
+    for (let i_baseIdx = 0; i_baseIdx < this.o_layout.o_data.a_bases.length; i_baseIdx++) {
+      const o_base = this.o_layout.o_data.a_bases[i_baseIdx];
+      if (Math.hypot(f_x - o_base.o_position.f_x, f_z - o_base.o_position.f_z) <= f_baseRadius) {
+        return { sid_kind: 'base', i_index: i_baseIdx, i_subIndex: 0, o_point: o_base.o_position };
+      }
+    }
+
     const o_center = this.o_layout.o_data.o_centerPosition;
     const f_centerRadius = this.o_layout.o_data.f_centerRadius;
     if (Math.hypot(f_x - o_center.f_x, f_z - o_center.f_z) <= f_centerRadius) {
@@ -596,6 +712,14 @@ export class MapEditorController {
           this.o_scene
         );
       }
+    } else if (o_hit.sid_kind === 'base') {
+      const o_base = this.o_layout.o_data.a_bases[o_hit.i_index];
+      o_proxy = MeshBuilder.CreateCylinder(
+        'outline_base',
+        { diameter: this.o_layout.o_data.f_baseStubRadius * 2, height: 0.25, tessellation: 24 },
+        this.o_scene
+      );
+      o_proxy.position.set(o_base.o_position.f_x, 0.14, o_base.o_position.f_z);
     } else if (o_hit.sid_kind === 'center_plaza') {
       o_proxy = MeshBuilder.CreateCylinder(
         'outline_center_plaza',
@@ -630,7 +754,12 @@ export class MapEditorController {
   }
 
   private isNodeTarget(sid_kind: IEditableTarget['sid_kind']): boolean {
-    return sid_kind === 'lane_node' || sid_kind === 'river_node' || sid_kind === 'center_plaza';
+    return (
+      sid_kind === 'base' ||
+      sid_kind === 'lane_node' ||
+      sid_kind === 'river_node' ||
+      sid_kind === 'center_plaza'
+    );
   }
 
   private snapToNearestNode(f_x: number, f_z: number, o_exclude: IMapPoint): IMapPoint {
@@ -652,6 +781,9 @@ export class MapEditorController {
     };
 
     considerNode({ f_x: 0, f_z: 0 });
+    for (const o_anchor of this.getBaseAnchorPoints()) {
+      considerNode(o_anchor);
+    }
     considerNode(this.o_layout.o_data.o_centerPosition);
     for (const o_pt of this.o_layout.o_data.a_riverPoints) {
       considerNode(o_pt);
@@ -670,6 +802,7 @@ export class MapEditorController {
   }
 
   private getLayerForTarget(sid_kind: IEditableTarget['sid_kind']): MapLayerKind {
+    if (sid_kind === 'base') return 'bases';
     if (sid_kind === 'lane_node' || sid_kind === 'center_plaza') return 'lanes';
     if (sid_kind === 'river_node') return 'river';
     if (sid_kind === 'tower') return 'towers';
@@ -898,6 +1031,7 @@ export class MapEditorController {
     this.o_overlay.dispose();
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
+    this.o_anchorBubbleMesh.dispose();
     this.o_selectedNodeMesh.dispose();
     this.o_brushRingMesh.dispose();
     this.o_dragPreviewMesh.dispose();
