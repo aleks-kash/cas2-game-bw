@@ -1,14 +1,16 @@
-import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { Scene } from '@babylonjs/core/scene';
+import { MeshColorHelper } from '../map/MeshColorHelper';
 import { IHeroOrder } from './HeroController';
 
 /**
- * Renders the dotted path line and waypoint ring markers for the active target and all queued orders.
+ * Renders the dotted path line with a black outline and 3D floating crystal + pulsing ring markers.
  */
 export class PathIndicator {
   private readonly i_maxDashes: number;
@@ -16,12 +18,16 @@ export class PathIndicator {
   private readonly f_dashSpacing: number;
   private readonly o_dashMesh: Mesh;
   private readonly o_ringMesh: Mesh;
+  private readonly o_crystalMesh: Mesh;
+  private readonly o_glowLayer: GlowLayer;
   private readonly a_dashMatrices: Float32Array;
   private readonly a_ringMatrices: Float32Array;
+  private readonly a_crystalMatrices: Float32Array;
   private readonly o_scratchScale: Vector3;
   private readonly o_scratchRot: Quaternion;
   private readonly o_scratchPos: Vector3;
   private readonly o_scratchMatrix: Matrix;
+  private f_animTime: number;
   private is_lastVisible: boolean;
   private f_lastFromX: number;
   private f_lastFromZ: number;
@@ -33,21 +39,39 @@ export class PathIndicator {
     this.i_maxDashes = 240;
     this.i_maxWaypoints = 24;
     this.f_dashSpacing = 1.2;
+    this.f_animTime = 0;
 
-    const o_pathMat = new StandardMaterial('path_indicator_mat', o_scene);
-    o_pathMat.disableLighting = true;
-    o_pathMat.emissiveColor = new Color3(1.0, 0.95, 0.6);
-    o_pathMat.specularColor = Color3.Black();
-    o_pathMat.freeze();
+    const o_dashMat = new StandardMaterial('path_dash_mat', o_scene);
+    o_dashMat.diffuseColor = Color3.White();
+    o_dashMat.specularColor = Color3.Black();
+    o_dashMat.disableLighting = true;
+    o_dashMat.freeze();
 
-    this.o_dashMesh = MeshBuilder.CreateGround(
-      'path_dash_proto',
+    const o_outline = MeshBuilder.CreateGround(
+      'path_dash_outline',
+      { width: 0.36, height: 0.84, subdivisions: 1 },
+      o_scene
+    );
+    o_outline.position.y = 0.17;
+    o_outline.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_outline, 0.05, 0.05, 0.05);
+
+    const o_inner = MeshBuilder.CreateGround(
+      'path_dash_inner',
       { width: 0.22, height: 0.7, subdivisions: 1 },
       o_scene
     );
-    this.o_dashMesh.position.y = 0.07;
-    this.o_dashMesh.bakeCurrentTransformIntoVertices();
-    this.o_dashMesh.material = o_pathMat;
+    o_inner.position.y = 0.18;
+    o_inner.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_inner, 1.0, 0.92, 0.35);
+
+    const o_mergedDash = Mesh.MergeMeshes([o_outline, o_inner], true, true, undefined, false, false);
+    if (!o_mergedDash) {
+      throw new Error('Не удалось собрать меш штриха маршрута');
+    }
+    this.o_dashMesh = o_mergedDash;
+    this.o_dashMesh.name = 'path_dash_proto';
+    this.o_dashMesh.material = o_dashMat;
     this.o_dashMesh.isPickable = false;
     this.o_dashMesh.alwaysSelectAsActiveMesh = true;
 
@@ -55,20 +79,50 @@ export class PathIndicator {
     this.o_dashMesh.thinInstanceSetBuffer('matrix', this.a_dashMatrices, 16, false);
     this.o_dashMesh.thinInstanceCount = 0;
 
+    const o_markerMat = new StandardMaterial('path_marker_mat', o_scene);
+    o_markerMat.emissiveColor = new Color3(1.0, 0.68, 0.12);
+    o_markerMat.diffuseColor = new Color3(1.0, 0.68, 0.12);
+    o_markerMat.specularColor = Color3.Black();
+    o_markerMat.disableLighting = true;
+    o_markerMat.alpha = 0.88;
+    o_markerMat.freeze();
+
     this.o_ringMesh = MeshBuilder.CreateTorus(
       'path_target_ring',
-      { diameter: 1.6, thickness: 0.12, tessellation: 16 },
+      { diameter: 1.7, thickness: 0.14, tessellation: 18 },
       o_scene
     );
-    this.o_ringMesh.position.y = 0.08;
+    this.o_ringMesh.position.y = 0.09;
     this.o_ringMesh.bakeCurrentTransformIntoVertices();
-    this.o_ringMesh.material = o_pathMat;
+    this.o_ringMesh.material = o_markerMat;
     this.o_ringMesh.isPickable = false;
     this.o_ringMesh.alwaysSelectAsActiveMesh = true;
 
+    this.o_crystalMesh = MeshBuilder.CreatePolyhedron(
+      'path_target_crystal',
+      { type: 1, size: 0.42 },
+      o_scene
+    );
+    this.o_crystalMesh.scaling.y = 1.6;
+    this.o_crystalMesh.bakeCurrentTransformIntoVertices();
+    this.o_crystalMesh.material = o_markerMat;
+    this.o_crystalMesh.isPickable = false;
+    this.o_crystalMesh.alwaysSelectAsActiveMesh = true;
+
     this.a_ringMatrices = new Float32Array(this.i_maxWaypoints * 16);
+    this.a_crystalMatrices = new Float32Array(this.i_maxWaypoints * 16);
     this.o_ringMesh.thinInstanceSetBuffer('matrix', this.a_ringMatrices, 16, false);
+    this.o_crystalMesh.thinInstanceSetBuffer('matrix', this.a_crystalMatrices, 16, false);
     this.o_ringMesh.thinInstanceCount = 0;
+    this.o_crystalMesh.thinInstanceCount = 0;
+
+    this.o_glowLayer = new GlowLayer('path_glow', o_scene, {
+      mainTextureFixedSize: 256,
+      blurKernelSize: 32,
+    });
+    this.o_glowLayer.intensity = 0.45;
+    this.o_glowLayer.addIncludedOnlyMesh(this.o_ringMesh);
+    this.o_glowLayer.addIncludedOnlyMesh(this.o_crystalMesh);
 
     this.o_scratchScale = Vector3.One();
     this.o_scratchRot = new Quaternion();
@@ -122,6 +176,7 @@ export class PathIndicator {
   }
 
   public update(
+    f_deltaSeconds: number,
     f_fromX: number,
     f_fromZ: number,
     f_toX: number,
@@ -129,60 +184,78 @@ export class PathIndicator {
     a_queuedOrders: readonly IHeroOrder[],
     is_visible: boolean
   ): void {
-    const i_queueLen = a_queuedOrders.length;
-    if (
-      is_visible === this.is_lastVisible &&
-      (!is_visible ||
-        (f_fromX === this.f_lastFromX &&
-          f_fromZ === this.f_lastFromZ &&
-          f_toX === this.f_lastToX &&
-          f_toZ === this.f_lastToZ &&
-          i_queueLen === this.i_lastQueueLen))
-    ) {
-      return;
-    }
-
-    this.is_lastVisible = is_visible;
     if (!is_visible) {
-      this.o_dashMesh.thinInstanceCount = 0;
-      this.o_ringMesh.thinInstanceCount = 0;
+      if (this.is_lastVisible) {
+        this.is_lastVisible = false;
+        this.o_dashMesh.thinInstanceCount = 0;
+        this.o_ringMesh.thinInstanceCount = 0;
+        this.o_crystalMesh.thinInstanceCount = 0;
+      }
       return;
     }
 
-    this.f_lastFromX = f_fromX;
-    this.f_lastFromZ = f_fromZ;
-    this.f_lastToX = f_toX;
-    this.f_lastToZ = f_toZ;
-    this.i_lastQueueLen = i_queueLen;
+    this.f_animTime += f_deltaSeconds;
 
-    let i_dashCount = this.appendSegmentDashes(f_fromX, f_fromZ, f_toX, f_toZ, 0);
+    const i_queueLen = a_queuedOrders.length;
+    const is_pathChanged =
+      !this.is_lastVisible ||
+      f_fromX !== this.f_lastFromX ||
+      f_fromZ !== this.f_lastFromZ ||
+      f_toX !== this.f_lastToX ||
+      f_toZ !== this.f_lastToZ ||
+      i_queueLen !== this.i_lastQueueLen;
 
-    let i_ringCount = 0;
-    Matrix.TranslationToRef(f_toX, 0, f_toZ, this.o_scratchMatrix);
-    this.o_scratchMatrix.copyToArray(this.a_ringMatrices, i_ringCount * 16);
-    i_ringCount++;
+    if (is_pathChanged) {
+      this.is_lastVisible = true;
+      this.f_lastFromX = f_fromX;
+      this.f_lastFromZ = f_fromZ;
+      this.f_lastToX = f_toX;
+      this.f_lastToZ = f_toZ;
+      this.i_lastQueueLen = i_queueLen;
 
-    let f_prevX = f_toX;
-    let f_prevZ = f_toZ;
-    for (const o_order of a_queuedOrders) {
-      i_dashCount = this.appendSegmentDashes(f_prevX, f_prevZ, o_order.f_x, o_order.f_z, i_dashCount);
-      if (i_ringCount < this.i_maxWaypoints) {
-        Matrix.TranslationToRef(o_order.f_x, 0, o_order.f_z, this.o_scratchMatrix);
-        this.o_scratchMatrix.copyToArray(this.a_ringMatrices, i_ringCount * 16);
-        i_ringCount++;
+      let i_dashCount = this.appendSegmentDashes(f_fromX, f_fromZ, f_toX, f_toZ, 0);
+      let f_prevX = f_toX;
+      let f_prevZ = f_toZ;
+      for (const o_order of a_queuedOrders) {
+        i_dashCount = this.appendSegmentDashes(f_prevX, f_prevZ, o_order.f_x, o_order.f_z, i_dashCount);
+        f_prevX = o_order.f_x;
+        f_prevZ = o_order.f_z;
       }
-      f_prevX = o_order.f_x;
-      f_prevZ = o_order.f_z;
+
+      this.o_dashMesh.thinInstanceCount = i_dashCount;
+      if (i_dashCount > 0) {
+        this.o_dashMesh.thinInstanceBufferUpdated('matrix');
+      }
     }
 
-    this.o_dashMesh.thinInstanceCount = i_dashCount;
-    if (i_dashCount > 0) {
-      this.o_dashMesh.thinInstanceBufferUpdated('matrix');
+    // Animate pulsing ground rings and bobbing 3D crystals at every waypoint.
+    const f_pulse = 0.85 + 0.2 * Math.sin(this.f_animTime * 6.0);
+    const f_bobY = 1.35 + 0.22 * Math.sin(this.f_animTime * 4.0);
+
+    let i_markerCount = 0;
+    const writeMarker = (f_wx: number, f_wz: number): void => {
+      if (i_markerCount >= this.i_maxWaypoints) {
+        return;
+      }
+      Matrix.ScalingToRef(f_pulse, 1, f_pulse, this.o_scratchMatrix);
+      this.o_scratchMatrix.setTranslationFromFloats(f_wx, 0, f_wz);
+      this.o_scratchMatrix.copyToArray(this.a_ringMatrices, i_markerCount * 16);
+
+      Matrix.TranslationToRef(f_wx, f_bobY, f_wz, this.o_scratchMatrix);
+      this.o_scratchMatrix.copyToArray(this.a_crystalMatrices, i_markerCount * 16);
+      i_markerCount++;
+    };
+
+    writeMarker(f_toX, f_toZ);
+    for (const o_order of a_queuedOrders) {
+      writeMarker(o_order.f_x, o_order.f_z);
     }
 
-    this.o_ringMesh.thinInstanceCount = i_ringCount;
-    if (i_ringCount > 0) {
+    this.o_ringMesh.thinInstanceCount = i_markerCount;
+    this.o_crystalMesh.thinInstanceCount = i_markerCount;
+    if (i_markerCount > 0) {
       this.o_ringMesh.thinInstanceBufferUpdated('matrix');
+      this.o_crystalMesh.thinInstanceBufferUpdated('matrix');
     }
   }
 }
