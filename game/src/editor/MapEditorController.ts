@@ -592,6 +592,39 @@ export class MapEditorController {
     a_points.splice(i_bestSeg + 1, 0, { f_x, f_z });
   }
 
+  private findNearestExistingNode(f_x: number, f_z: number): IEditableTarget | null {
+    const f_maxSq = 2.5 * 2.5;
+    let f_bestSq = f_maxSq;
+    let o_best: IEditableTarget | null = null;
+
+    const consider = (
+      sid_kind: IEditableTarget['sid_kind'],
+      i_index: number,
+      i_subIndex: number,
+      o_point: IMapPoint
+    ): void => {
+      const f_dx = f_x - o_point.f_x;
+      const f_dz = f_z - o_point.f_z;
+      const f_sq = f_dx * f_dx + f_dz * f_dz;
+      if (f_sq < f_bestSq) {
+        f_bestSq = f_sq;
+        o_best = { sid_kind, i_index, i_subIndex, o_point };
+      }
+    };
+
+    consider('center_plaza', 0, 0, this.o_layout.o_data.o_centerPosition);
+    this.o_layout.o_data.a_riverPoints.forEach((o_pt, i_idx) => {
+      consider('river_node', i_idx, 0, o_pt);
+    });
+    this.o_layout.o_data.a_lanes.forEach((o_lane, i_laneIdx) => {
+      o_lane.a_points.forEach((o_pt, i_ptIdx) => {
+        consider('lane_node', i_laneIdx, i_ptIdx, o_pt);
+      });
+    });
+
+    return o_best;
+  }
+
   private findNearestEditable(f_x: number, f_z: number): IEditableTarget | null {
     const f_maxRadiusSq = 3.5 * 3.5;
     let f_bestSq = f_maxRadiusSq;
@@ -1136,6 +1169,23 @@ export class MapEditorController {
       o_data.a_riverPoints.push({ f_x, f_z });
       sid_addedLayer = 'river';
     } else if (this.sid_mode === 'add_node') {
+      const o_existingNode = this.findNearestExistingNode(f_x, f_z);
+      if (o_existingNode) {
+        this.sid_mode = 'move';
+        this.o_overlay.setActiveMode('move');
+        this.o_dragTarget = o_existingNode;
+        this.o_selectedTarget = o_existingNode;
+        this.o_selectedNodeMesh.position.x = o_existingNode.o_point.f_x;
+        this.o_selectedNodeMesh.position.z = o_existingNode.o_point.f_z;
+        this.o_selectedNodeMesh.setEnabled(true);
+        this.showGrabbedOutline(o_existingNode);
+        this.o_dragPreviewMesh.position.x = o_existingNode.o_point.f_x;
+        this.o_dragPreviewMesh.position.z = o_existingNode.o_point.f_z;
+        this.o_dragPreviewMesh.setEnabled(true);
+        this.o_overlay.setStatus('Переключено на «Переместить»');
+        return;
+      }
+
       const f_riverHalf = o_data.f_riverWidth * 0.5 + 0.8;
       if (this.distanceToPoints(f_x, f_z, o_data.a_riverPoints) <= f_riverHalf) {
         this.insertPointOnClosestSegment(f_x, f_z, o_data.a_riverPoints);
