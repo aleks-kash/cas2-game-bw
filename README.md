@@ -11,7 +11,13 @@ A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon
 
 ## 📋 Changelog
 
-### [v0.0.7] — Magic Editor & Spell VFX Previews (Current)
+### [v0.0.8] — Item Editor & 15 Procedural Items (Current)
+* Added **Item Editor** (`Редактор предметов`) to Developer Mode (`F2`) with a right-side category accordion (`Посох`, `Книга`, `Броня`), breadcrumb navigation, and saving items to `map.json`.
+* Added a centered **Item Inspector** panel displaying the string item ID (`sid_id`) and dynamic stat management (`+ Добавить` dropdown that hides already-assigned stats and restores them on removal).
+* Added dual live animated preview canvases (`ItemPreviewCanvas`) for large (`Большой вариант`) and small (`Небольшой вариант`) item variants.
+* Added 15 procedural items (5 staves, 5 books, 5 armors) with dedicated 2D visual styles in `ItemVfxRenderer`.
+
+### [v0.0.7] — Magic Editor & Spell VFX Previews
 * Added **Magic Editor** (`Редактор магии`) to Developer Mode (`F2`) with right-side spell selector, breadcrumb navigation, and saving spells to `map.json`.
 * Added a central **Spell Inspector** panel with string spell ID (`sid_id`), manual damage input (`i_damage`), mana cost (`i_manaCost`), projectile speed (`f_projectileSpeed`), and scale (`f_scale`).
 * Added dual live animated preview canvases (`SpellPreviewCanvas`) showing a close-up inspection view alongside a Point A → Point B flight simulation.
