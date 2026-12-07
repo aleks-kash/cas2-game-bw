@@ -79,6 +79,13 @@ const O_ITEM_STYLES: Record<string, IItemVisualStyle> = {
     s_glow: 'rgba(253, 224, 71, 0.45)',
     sid_shape: 'star',
   },
+  armor_leather: {
+    s_primary: '#78350f',
+    s_secondary: '#d97706',
+    s_accent: '#fbbf24',
+    s_glow: 'rgba(217, 119, 6, 0.35)',
+    sid_shape: 'plate',
+  },
 };
 
 export function registerItemVisualStyle(sid_id: string, o_style: IItemVisualStyle): void {
