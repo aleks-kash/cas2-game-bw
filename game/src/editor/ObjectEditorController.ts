@@ -50,6 +50,7 @@ export class ObjectEditorController {
   private readonly o_selectMat: StandardMaterial;
   private readonly o_selectRingMesh: Mesh;
   private readonly o_customMarkerMesh: Mesh;
+  private readonly o_customMarkerBorderMesh: Mesh;
   private o_selectProxyMesh: Mesh | null;
   private o_selected: ISelectedObjectRef | null;
   private is_open: boolean;
@@ -109,6 +110,24 @@ export class ObjectEditorController {
     this.o_customMarkerMesh.renderingGroupId = 1;
     this.o_customMarkerMesh.thinInstanceCount = 0;
     this.o_customMarkerMesh.setEnabled(false);
+
+    const o_markerBorderMat = new StandardMaterial('object_editor_custom_marker_border_mat', o_scene);
+    o_markerBorderMat.emissiveColor = Color3.Black();
+    o_markerBorderMat.diffuseColor = Color3.Black();
+    o_markerBorderMat.disableLighting = true;
+    o_markerBorderMat.freeze();
+
+    this.o_customMarkerBorderMesh = MeshBuilder.CreateSphere(
+      'object_editor_custom_marker_border',
+      { diameter: 1.08, segments: 10, sideOrientation: Mesh.BACKSIDE },
+      o_scene
+    );
+    this.o_customMarkerBorderMesh.material = o_markerBorderMat;
+    this.o_customMarkerBorderMesh.isPickable = false;
+    this.o_customMarkerBorderMesh.alwaysSelectAsActiveMesh = true;
+    this.o_customMarkerBorderMesh.renderingGroupId = 1;
+    this.o_customMarkerBorderMesh.thinInstanceCount = 0;
+    this.o_customMarkerBorderMesh.setEnabled(false);
 
     this.o_overlay = new ObjectEditorOverlay(
       o_hudRoot,
@@ -212,6 +231,7 @@ export class ObjectEditorController {
     this.clearSelection();
     this.o_selectRingMesh.dispose();
     this.o_customMarkerMesh.dispose();
+    this.o_customMarkerBorderMesh.dispose();
     this.o_overlay.dispose();
     this.o_selectedOverlay.dispose();
   }
@@ -547,8 +567,7 @@ export class ObjectEditorController {
 
   private refreshCustomMarkers(): void {
     if (!this.is_open) {
-      this.o_customMarkerMesh.thinInstanceCount = 0;
-      this.o_customMarkerMesh.setEnabled(false);
+      this.clearMarkerMeshes();
       return;
     }
 
@@ -612,8 +631,7 @@ export class ObjectEditorController {
 
     const i_count = a_positions.length;
     if (i_count === 0) {
-      this.o_customMarkerMesh.thinInstanceCount = 0;
-      this.o_customMarkerMesh.setEnabled(false);
+      this.clearMarkerMeshes();
       return;
     }
 
@@ -625,8 +643,18 @@ export class ObjectEditorController {
       o_matrix.copyToArray(a_matrices, i_idx * 16);
     }
 
-    this.o_customMarkerMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
-    this.o_customMarkerMesh.thinInstanceCount = i_count;
-    this.o_customMarkerMesh.setEnabled(true);
+    for (const o_mesh of [this.o_customMarkerMesh, this.o_customMarkerBorderMesh]) {
+      o_mesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+      o_mesh.thinInstanceCount = i_count;
+      o_mesh.setEnabled(true);
+    }
+  }
+
+  private clearMarkerMeshes(): void {
+    for (const o_mesh of [this.o_customMarkerMesh, this.o_customMarkerBorderMesh]) {
+      o_mesh.thinInstanceCount = 0;
+      o_mesh.setEnabled(false);
+    }
   }
 }
+
