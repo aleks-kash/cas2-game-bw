@@ -163,6 +163,16 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'stamina', i_value: 8 },
     ],
   },
+  {
+    sid_id: 'armor_plate',
+    text_name: 'Латный доспех',
+    sid_category: 'armor',
+    a_stats: [
+      { sid_key: 'armor', i_value: 32 },
+      { sid_key: 'strength', i_value: 10 },
+      { sid_key: 'stamina', i_value: 14 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
