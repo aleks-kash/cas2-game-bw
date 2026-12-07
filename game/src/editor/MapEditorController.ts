@@ -13,7 +13,7 @@ import { MapLayerKind, MapWorld } from '../map/MapWorld';
 import { StripMeshHelper } from '../map/StripMeshHelper';
 import { DevModeOverlay } from './DevModeOverlay';
 import { EditorToolMode, MapEditorOverlay } from './MapEditorOverlay';
-import { ObjectCategoryKind, ObjectEditorOverlay } from './ObjectEditorOverlay';
+import { ObjectEditorController } from './ObjectEditorController';
 
 interface IEditableTarget {
   readonly sid_kind:
@@ -67,9 +67,8 @@ export class MapEditorController {
   private readonly o_scratchPoint: Vector3;
   private readonly o_scratchMatrix: Matrix;
   private readonly o_devModeOverlay: DevModeOverlay;
-  private readonly o_objectEditorOverlay: ObjectEditorOverlay;
+  private readonly o_objectEditor: ObjectEditorController;
   private is_devModeOpen: boolean;
-  private is_objectEditorOpen: boolean;
   private is_open: boolean;
   private is_panning: boolean;
   private is_paintingGrass: boolean;
@@ -337,40 +336,16 @@ export class MapEditorController {
     });
 
     this.is_devModeOpen = false;
-    this.is_objectEditorOpen = false;
-    this.o_objectEditorOverlay = new ObjectEditorOverlay(
-      o_hudRoot,
-      {
-        fn_onScaleChange: (
-          sid_category: ObjectCategoryKind,
-          f_widthScale: number,
-          f_heightScale: number
-        ): void => {
-          if (!this.o_layout.o_data.o_objectScales) {
-            this.o_layout.o_data.o_objectScales = {};
-          }
-          this.o_layout.o_data.o_objectScales[sid_category] = {
-            f_width: Number(f_widthScale.toFixed(2)),
-            f_height: Number(f_heightScale.toFixed(2)),
-          };
-          this.o_mapWorld.setLayerScale(sid_category, f_widthScale, f_heightScale);
-          this.o_objectEditorOverlay.setStatus('Изменено (не забудьте сохранить)');
-        },
-        fn_onSave: (): void => {
-          void this.saveToDisk().then(() => {
-            this.o_objectEditorOverlay.setStatus('Сохранено в map.json');
-          });
-        },
-        fn_onBack: (): void => {
-          this.setObjectEditorOpen(false);
-          this.o_devModeOverlay.setMenuVisible(true);
-        },
-        fn_onClose: (): void => {
-          this.setDevModeOpen(false);
-        },
+    this.o_objectEditor = new ObjectEditorController(o_scene, o_hudRoot, o_layout, o_mapWorld, {
+      fn_onSave: (): Promise<void> => this.saveToDisk(),
+      fn_onBack: (): void => {
+        this.setObjectEditorOpen(false);
+        this.o_devModeOverlay.setMenuVisible(true);
       },
-      this.o_layout.o_data.o_objectScales
-    );
+      fn_onClose: (): void => {
+        this.setDevModeOpen(false);
+      },
+    });
     this.o_devModeOverlay = new DevModeOverlay(o_hudRoot, {
       fn_onOpenMapEditor: (): void => {
         this.o_devModeOverlay.setMenuVisible(false);
@@ -390,7 +365,7 @@ export class MapEditorController {
     };
 
     this.fn_onPointerDown = (o_event: PointerEvent): void => {
-      if (!this.is_open && !this.is_objectEditorOpen) {
+      if (!this.is_open && !this.o_objectEditor.isOpen()) {
         return;
       }
       if (o_event.button === 2) {
@@ -402,20 +377,24 @@ export class MapEditorController {
         this.o_canvas.style.cursor = 'grabbing';
         return;
       }
-      if (!this.is_open) {
-        return;
-      }
       if (o_event.button !== 0 || o_event.altKey) {
         return;
       }
       if (!this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
         return;
       }
+      if (this.o_objectEditor.isOpen() && !this.is_open) {
+        this.o_objectEditor.handleLeftClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
+        return;
+      }
+      if (!this.is_open) {
+        return;
+      }
       this.handleEditorClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
     };
 
     this.fn_onPointerMove = (o_event: PointerEvent): void => {
-      if (!this.is_open && !this.is_objectEditorOpen) {
+      if (!this.is_open && !this.o_objectEditor.isOpen()) {
         return;
       }
       if (this.is_panning) {
@@ -658,7 +637,7 @@ export class MapEditorController {
   }
 
   public isActive(): boolean {
-    return this.is_open || this.is_objectEditorOpen;
+    return this.is_open || this.o_objectEditor.isOpen();
   }
 
   private clearSelection(): void {
@@ -680,11 +659,10 @@ export class MapEditorController {
   }
 
   private setObjectEditorOpen(is_open: boolean): void {
-    this.is_objectEditorOpen = is_open;
     this.is_panning = false;
     document.body.style.cursor = '';
     this.o_canvas.style.cursor = '';
-    this.o_objectEditorOverlay.setVisible(is_open);
+    this.o_objectEditor.setOpen(is_open);
   }
 
   private setOpen(is_open: boolean): void {
@@ -2007,6 +1985,8 @@ export class MapEditorController {
     window.removeEventListener('pointermove', this.fn_onPointerMove);
     window.removeEventListener('pointerup', this.fn_onPointerUp);
     this.o_overlay.dispose();
+    this.o_devModeOverlay.dispose();
+    this.o_objectEditor.dispose();
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
     this.o_anchorBubbleMesh.dispose();
