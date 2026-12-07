@@ -723,8 +723,12 @@ export class MapEditorController {
     if (!this.is_open) {
       this.o_anchorNodeMesh.thinInstanceCount = 0;
       this.o_anchorBubbleMesh.thinInstanceCount = 0;
+      this.o_anchorNodeMesh.setEnabled(false);
+      this.o_anchorBubbleMesh.setEnabled(false);
       return;
     }
+    this.o_anchorNodeMesh.setEnabled(true);
+    this.o_anchorBubbleMesh.setEnabled(true);
 
     const a_anchors: IMapPoint[] = [{ f_x: 0, f_z: 0 }, ...this.getBaseAnchorPoints()];
     const a_matrices = new Float32Array(a_anchors.length * 16);
@@ -826,8 +830,10 @@ export class MapEditorController {
   private refreshWidthMarkers(): void {
     if (!this.is_open) {
       this.o_widthNodeMesh.thinInstanceCount = 0;
+      this.o_widthNodeMesh.setEnabled(false);
       return;
     }
+    this.o_widthNodeMesh.setEnabled(true);
 
     const a_handles = this.getWidthHandles();
     const i_count = Math.min(this.i_maxNodes, a_handles.length);
@@ -945,9 +951,13 @@ export class MapEditorController {
     if (!this.is_open) {
       this.o_nodeMarkerMesh.thinInstanceCount = 0;
       this.o_campCenterNodeMesh.thinInstanceCount = 0;
+      this.o_nodeMarkerMesh.setEnabled(false);
+      this.o_campCenterNodeMesh.setEnabled(false);
       this.refreshWidthMarkers();
       return;
     }
+    this.o_nodeMarkerMesh.setEnabled(true);
+    this.o_campCenterNodeMesh.setEnabled(true);
 
     let i_count = 0;
     const pushMarker = (f_x: number, f_z: number): void => {
