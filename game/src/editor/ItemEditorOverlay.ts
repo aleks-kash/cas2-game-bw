@@ -54,6 +54,17 @@ export class ItemEditorOverlay {
     this.o_inspectorEl.id = 'item_inspector_panel';
     this.o_inspectorEl.className = 'editor-panel magic-inspector-panel';
     this.o_inspectorEl.style.display = 'none';
+    this.o_inspectorEl.style.position = 'fixed';
+    this.o_inspectorEl.style.top = '50%';
+    this.o_inspectorEl.style.left = '50%';
+    this.o_inspectorEl.style.transform = 'translate(-50%, -50%)';
+    this.o_inspectorEl.style.width = '640px';
+    this.o_inspectorEl.style.maxWidth = '92vw';
+    this.o_inspectorEl.style.maxHeight = '86vh';
+    this.o_inspectorEl.style.overflowY = 'auto';
+    this.o_inspectorEl.style.flexDirection = 'column';
+    this.o_inspectorEl.style.gap = '12px';
+    this.o_inspectorEl.style.zIndex = '35';
     o_container.appendChild(this.o_inspectorEl);
 
     this.renderPalette();
@@ -441,3 +452,4 @@ export class ItemEditorOverlay {
     this.o_smallPreview = null;
   }
 }
+
