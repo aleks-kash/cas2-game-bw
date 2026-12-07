@@ -135,6 +135,16 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'crit_chance', i_value: 8 },
     ],
   },
+  {
+    sid_id: 'book_astronomy',
+    text_name: 'Атлас звёзд',
+    sid_category: 'book',
+    a_stats: [
+      { sid_key: 'intelligence', i_value: 14 },
+      { sid_key: 'mana', i_value: 90 },
+      { sid_key: 'speed', i_value: 4 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {

@@ -72,6 +72,13 @@ const O_ITEM_STYLES: Record<string, IItemVisualStyle> = {
     s_glow: 'rgba(132, 204, 22, 0.5)',
     sid_shape: 'star',
   },
+  book_astronomy: {
+    s_primary: '#312e81',
+    s_secondary: '#c7d2fe',
+    s_accent: '#fde047',
+    s_glow: 'rgba(253, 224, 71, 0.45)',
+    sid_shape: 'star',
+  },
 };
 
 export function registerItemVisualStyle(sid_id: string, o_style: IItemVisualStyle): void {
