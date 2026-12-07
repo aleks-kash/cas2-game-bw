@@ -25,6 +25,39 @@ export interface IHeroEntityConfig {
   f_moveSpeed: number;
 }
 
+export type SpellVisualKind = 'fire_ball' | 'ice_shard';
+
+export interface ISpellDefinition {
+  sid_id: string;
+  text_name: string;
+  sid_visual: SpellVisualKind;
+  i_damage: number;
+  f_projectileSpeed: number;
+  f_scale: number;
+  i_manaCost: number;
+}
+
+export const O_DEFAULT_SPELLS: readonly ISpellDefinition[] = [
+  {
+    sid_id: 'fire_ball',
+    text_name: 'Фаербол',
+    sid_visual: 'fire_ball',
+    i_damage: 80,
+    f_projectileSpeed: 18,
+    f_scale: 1.0,
+    i_manaCost: 35,
+  },
+  {
+    sid_id: 'ice_shard',
+    text_name: 'Ледяной осколок',
+    sid_visual: 'ice_shard',
+    i_damage: 55,
+    f_projectileSpeed: 24,
+    f_scale: 1.0,
+    i_manaCost: 25,
+  },
+];
+
 export const O_DEFAULT_HERO_CONFIG: IHeroEntityConfig = {
   f_height: 1.0,
   f_width: 1.0,
@@ -122,6 +155,7 @@ export interface IMapSaveData {
   a_grass?: IGrassPlacement[];
   o_objectScales?: Record<string, IObjectScaleOverride>;
   o_heroConfig?: IHeroEntityConfig;
+  a_spells?: ISpellDefinition[];
 }
 
 export interface IMapLayoutData {
@@ -143,6 +177,19 @@ export interface IMapLayoutData {
   a_grass: IGrassPlacement[];
   o_objectScales?: Record<string, IObjectScaleOverride>;
   o_heroConfig?: IHeroEntityConfig;
+  a_spells: ISpellDefinition[];
+}
+
+function cloneSpell(o_spell: ISpellDefinition): ISpellDefinition {
+  return {
+    sid_id: o_spell.sid_id,
+    text_name: o_spell.text_name,
+    sid_visual: o_spell.sid_visual === 'ice_shard' ? 'ice_shard' : 'fire_ball',
+    i_damage: Math.max(0, Math.round(o_spell.i_damage)),
+    f_projectileSpeed: Math.max(0.5, Number(o_spell.f_projectileSpeed.toFixed(2))),
+    f_scale: Math.max(0.2, Number(o_spell.f_scale.toFixed(2))),
+    i_manaCost: Math.max(0, Math.round(o_spell.i_manaCost)),
+  };
 }
 
 function cloneHeroConfig(o_cfg?: Partial<IHeroEntityConfig>): IHeroEntityConfig | undefined {
@@ -448,6 +495,10 @@ export class MapLayout {
         : [],
       o_objectScales: o_rawSaved.o_objectScales ? { ...o_rawSaved.o_objectScales } : undefined,
       o_heroConfig: cloneHeroConfig(o_rawSaved.o_heroConfig),
+      a_spells:
+        Array.isArray(o_rawSaved.a_spells) && o_rawSaved.a_spells.length > 0
+          ? o_rawSaved.a_spells.map((o_spell) => cloneSpell(o_spell))
+          : O_DEFAULT_SPELLS.map((o_spell) => cloneSpell(o_spell)),
     };
 
     if (!has_savedData) {
@@ -655,6 +706,7 @@ export class MapLayout {
       })),
       o_objectScales: this.o_data.o_objectScales,
       o_heroConfig: cloneHeroConfig(this.o_data.o_heroConfig),
+      a_spells: this.o_data.a_spells.map((o_spell) => cloneSpell(o_spell)),
     };
   }
 
