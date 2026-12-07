@@ -23,6 +23,13 @@ const O_ITEM_STYLES: Record<string, IItemVisualStyle> = {
     s_glow: 'rgba(239, 68, 68, 0.55)',
     sid_shape: 'crystal',
   },
+  staff_frost: {
+    s_primary: '#1e3a8a',
+    s_secondary: '#93c5fd',
+    s_accent: '#38bdf8',
+    s_glow: 'rgba(56, 189, 248, 0.55)',
+    sid_shape: 'crystal',
+  },
 };
 
 export function registerItemVisualStyle(sid_id: string, o_style: IItemVisualStyle): void {
