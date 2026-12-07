@@ -36,7 +36,8 @@ export class FireballVfxRenderer {
     f_radius: number,
     f_tailAngle: number,
     f_tailLength: number,
-    f_time: number
+    f_time: number,
+    is_comet: boolean = false
   ): void {
     if (!this.o_offCtx || !this.o_imageData || f_viewW <= 0 || f_viewH <= 0 || f_radius <= 0) {
       return;
@@ -110,7 +111,8 @@ export class FireballVfxRenderer {
 
         // 2. Domain-warped turbulent flame tail.
         let f_tailHeat = 0;
-        if (f_along > -f_radius * 0.45 && f_tailT < 1.18) {
+        const f_tailStart = is_comet ? -f_radius * 0.65 : -f_radius * 0.45;
+        if (f_along > f_tailStart && f_tailT < 1.18) {
           const f_nx = f_normAlong * 0.72 - f_flowFire;
           const f_ny = f_normPerp * 0.95;
 
@@ -127,16 +129,32 @@ export class FireballVfxRenderer {
           const f_coneWidth = (0.98 - f_tailT * 0.52) * (0.85 + f_warpX * 0.45);
           const f_radialFalloff = Math.max(0, 1 - Math.pow(Math.abs(f_warpedPerp) / Math.max(0.18, f_coneWidth), 1.65));
           const f_lengthFalloff = Math.pow(Math.max(0, 1 - f_tailT * 0.86), 1.15);
-          const f_threshold = 0.24 + f_tailT * 0.24;
+          const f_threshold = is_comet ? 0.20 + f_tailT * 0.24 : 0.24 + f_tailT * 0.24;
+          const f_rootBoost = is_comet ? 1.4 - f_tailT * 0.4 : 1.25 - f_tailT * 0.35;
 
           const f_rawFlame = Math.max(0, (f_flameDensity - f_threshold) * 2.1) * f_radialFalloff * f_lengthFalloff;
-          f_tailHeat = Math.min(1.15, f_rawFlame * (1.25 - f_tailT * 0.35));
+          f_tailHeat = Math.min(1.2, f_rawFlame * f_rootBoost);
         }
 
         // 3. Boiling molten core & leading hotspot.
         let f_coreHeat = 0;
-        if (f_distNorm < 1.38) {
-          const f_sphereFalloff = Math.max(0, 1 - f_distNorm * f_distNorm * 0.78);
+        let f_coreDist = f_distNorm;
+        let f_frontMask = 1;
+        if (is_comet && f_normAlong < 3.2 && Math.abs(f_normPerp) < 1.8) {
+          if (f_normAlong <= 0) {
+            f_coreDist = Math.hypot(f_normAlong, f_normPerp * 1.18);
+            f_frontMask = Math.max(0, Math.min(1, 0.25 - f_normAlong * 1.15));
+          } else {
+            const f_coreWarp = this.fbm(f_normAlong * 1.3 - f_flowFire * 0.85, f_normPerp * 1.6 + 3.1);
+            const f_alongCore = f_normAlong * 0.34;
+            const f_perpCore = f_normPerp + (f_coreWarp - 0.5) * (0.65 + f_normAlong * 0.55);
+            f_coreDist = Math.hypot(f_alongCore, f_perpCore);
+            f_frontMask = Math.max(0, 0.25 - f_normAlong * 1.15);
+          }
+        }
+
+        if (f_coreDist < 1.38) {
+          const f_sphereFalloff = Math.max(0, 1 - f_coreDist * f_coreDist * 0.78);
           const f_coreNoiseA = this.fbm(f_normAlong * 2.3 - f_flowCore, f_normPerp * 2.3 + 2.1);
           const f_coreNoiseB = this.fbm(
             f_normAlong * 4.1 + f_coreNoiseA * 1.8 - f_flowCore * 1.3,
@@ -145,11 +163,13 @@ export class FireballVfxRenderer {
           const f_veins = 0.52 + (f_coreNoiseB - 0.42) * 1.35;
           const f_hotDist = Math.hypot(f_normAlong + 0.28, f_normPerp);
           const f_hotspot = Math.max(0, 1 - f_hotDist * 1.25) * 0.65;
-          const f_rim = Math.exp(-Math.pow((f_distNorm - 0.92) * 5.2, 2)) * 0.48;
+          const f_rim = Math.exp(-Math.pow((f_coreDist - 0.92) * 5.2, 2)) * 0.48 * f_frontMask;
           f_coreHeat = Math.max(0, f_sphereFalloff * f_veins + f_hotspot + f_rim);
         }
 
-        const f_heat = Math.max(f_tailHeat, f_coreHeat);
+        const f_heat = is_comet
+          ? Math.max(f_coreHeat, f_tailHeat) + Math.min(f_coreHeat, f_tailHeat) * 0.28
+          : Math.max(f_tailHeat, f_coreHeat);
 
         if (f_smokeAlpha <= 0.005 && f_heat <= 0.015) {
           a_data[i_offset] = 0;
@@ -291,3 +311,4 @@ export class FireballVfxRenderer {
     return f_sum;
   }
 }
+

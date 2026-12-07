@@ -25,7 +25,7 @@ export interface IHeroEntityConfig {
   f_moveSpeed: number;
 }
 
-export type SpellVisualKind = 'fire_ball' | 'ice_shard';
+export type SpellVisualKind = 'fire_ball' | 'fire_comet' | 'ice_shard';
 
 export interface ISpellDefinition {
   sid_id: string;
@@ -46,6 +46,15 @@ export const O_DEFAULT_SPELLS: readonly ISpellDefinition[] = [
     f_projectileSpeed: 18,
     f_scale: 1.0,
     i_manaCost: 35,
+  },
+  {
+    sid_id: 'fire_comet',
+    text_name: 'Огненная комета',
+    sid_visual: 'fire_comet',
+    i_damage: 95,
+    f_projectileSpeed: 22,
+    f_scale: 1.0,
+    i_manaCost: 45,
   },
   {
     sid_id: 'ice_shard',
@@ -184,12 +193,29 @@ function cloneSpell(o_spell: ISpellDefinition): ISpellDefinition {
   return {
     sid_id: o_spell.sid_id,
     text_name: o_spell.text_name,
-    sid_visual: o_spell.sid_visual === 'ice_shard' ? 'ice_shard' : 'fire_ball',
+    sid_visual:
+      o_spell.sid_visual === 'ice_shard' || o_spell.sid_visual === 'fire_comet'
+        ? o_spell.sid_visual
+        : 'fire_ball',
     i_damage: Math.max(0, Math.round(o_spell.i_damage)),
     f_projectileSpeed: Math.max(0.5, Number(o_spell.f_projectileSpeed.toFixed(2))),
     f_scale: Math.max(0.2, Number(o_spell.f_scale.toFixed(2))),
     i_manaCost: Math.max(0, Math.round(o_spell.i_manaCost)),
   };
+}
+
+function hydrateSpells(a_savedSpells?: readonly ISpellDefinition[]): ISpellDefinition[] {
+  if (!Array.isArray(a_savedSpells) || a_savedSpells.length === 0) {
+    return O_DEFAULT_SPELLS.map((o_spell) => cloneSpell(o_spell));
+  }
+  const a_result = a_savedSpells.map((o_spell) => cloneSpell(o_spell));
+  const a_existingVisuals = new Set<string>(a_result.map((o_spell) => o_spell.sid_visual));
+  for (const o_default of O_DEFAULT_SPELLS) {
+    if (!a_existingVisuals.has(o_default.sid_visual)) {
+      a_result.push(cloneSpell(o_default));
+    }
+  }
+  return a_result;
 }
 
 function cloneHeroConfig(o_cfg?: Partial<IHeroEntityConfig>): IHeroEntityConfig | undefined {
@@ -495,10 +521,7 @@ export class MapLayout {
         : [],
       o_objectScales: o_rawSaved.o_objectScales ? { ...o_rawSaved.o_objectScales } : undefined,
       o_heroConfig: cloneHeroConfig(o_rawSaved.o_heroConfig),
-      a_spells:
-        Array.isArray(o_rawSaved.a_spells) && o_rawSaved.a_spells.length > 0
-          ? o_rawSaved.a_spells.map((o_spell) => cloneSpell(o_spell))
-          : O_DEFAULT_SPELLS.map((o_spell) => cloneSpell(o_spell)),
+      a_spells: hydrateSpells(o_rawSaved.a_spells),
     };
 
     if (!has_savedData) {

@@ -151,20 +151,29 @@ export class SpellPreviewCanvas {
     o_ctx.stroke();
   }
 
+  private isFireVisual(): boolean {
+    return this.sid_visual === 'fire_ball' || this.sid_visual === 'fire_comet';
+  }
+
+  private isCometVisual(): boolean {
+    return this.sid_visual === 'fire_comet';
+  }
+
   private updateInspectMode(
     o_ctx: CanvasRenderingContext2D,
     f_dt: number,
     f_w: number,
     f_h: number
   ): void {
-    if (this.sid_visual === 'fire_ball') {
+    if (this.isFireVisual()) {
       const f_cx = f_w * 0.34;
       const f_cy = f_h * 0.62;
       const f_baseRadius = 29 * this.f_scale;
       const f_tailAngle = -0.48;
-      const f_tailLength = f_baseRadius * 4.8;
+      const is_comet = this.isCometVisual();
+      const f_tailLength = f_baseRadius * (is_comet ? 5.6 : 4.8);
 
-      this.emitFireballTrail(f_cx, f_cy, f_baseRadius, f_tailAngle, f_dt, 52);
+      this.emitFireballTrail(f_cx, f_cy, f_baseRadius, f_tailAngle, f_dt, is_comet ? 62 : 52);
       this.advanceParticles(f_dt);
       this.drawSmokeParticles(o_ctx);
       this.o_fireballVfx.render(
@@ -176,7 +185,8 @@ export class SpellPreviewCanvas {
         f_baseRadius,
         f_tailAngle,
         f_tailLength,
-        this.f_time
+        this.f_time,
+        is_comet
       );
       this.drawAdditiveParticles(o_ctx);
       return;
@@ -260,8 +270,9 @@ export class SpellPreviewCanvas {
     const f_projX = f_xStart + (f_xEnd - f_xStart) * this.f_flightProgress;
     const f_projRadius = 18 * this.f_scale;
 
-    if (this.sid_visual === 'fire_ball') {
-      this.emitFireballTrail(f_projX, f_cy, f_projRadius, Math.PI, f_dt, 72);
+    if (this.isFireVisual()) {
+      const is_comet = this.isCometVisual();
+      this.emitFireballTrail(f_projX, f_cy, f_projRadius, Math.PI, f_dt, is_comet ? 84 : 72);
       this.advanceParticles(f_dt);
       this.drawSmokeParticles(o_ctx);
       this.o_fireballVfx.render(
@@ -272,8 +283,9 @@ export class SpellPreviewCanvas {
         f_cy,
         f_projRadius,
         Math.PI,
-        f_projRadius * 4.8,
-        this.f_time
+        f_projRadius * (is_comet ? 5.4 : 4.8),
+        this.f_time,
+        is_comet
       );
       this.drawAdditiveParticles(o_ctx);
       return;
@@ -364,11 +376,12 @@ export class SpellPreviewCanvas {
   }
 
   private spawnImpactBurst(f_x: number, f_y: number): void {
-    const i_count = this.sid_visual === 'fire_ball' ? 28 : 16;
+    const is_fire = this.isFireVisual();
+    const i_count = is_fire ? 28 : 16;
     for (let i_idx = 0; i_idx < i_count; i_idx += 1) {
       const f_ang = (i_idx / i_count) * Math.PI * 2 + Math.random() * 0.25;
       const f_speed = 45 + Math.random() * 85;
-      const is_smoke = this.sid_visual === 'fire_ball' && i_idx % 3 === 0;
+      const is_smoke = is_fire && i_idx % 3 === 0;
       this.a_particles.push({
         sid_kind: is_smoke ? 'smoke' : 'spark',
         f_x,
@@ -391,8 +404,9 @@ export class SpellPreviewCanvas {
   ): void {
     const f_alpha = Math.max(0, 1 - f_t);
     const f_ringRadius = (14 + f_t * 42) * this.f_scale;
+    const is_fire = this.isFireVisual();
     o_ctx.save();
-    if (this.sid_visual === 'fire_ball') {
+    if (is_fire) {
       o_ctx.globalCompositeOperation = 'lighter';
       const o_flash = o_ctx.createRadialGradient(f_x, f_y, 2, f_x, f_y, f_ringRadius);
       o_flash.addColorStop(0, `rgba(255, 240, 180, ${(f_alpha * 0.85).toFixed(2)})`);
@@ -404,7 +418,7 @@ export class SpellPreviewCanvas {
       o_ctx.fill();
     }
     o_ctx.strokeStyle =
-      this.sid_visual === 'fire_ball'
+      is_fire
         ? `rgba(255, 160, 48, ${f_alpha.toFixed(2)})`
         : `rgba(120, 225, 255, ${f_alpha.toFixed(2)})`;
     o_ctx.lineWidth = 3;
@@ -499,7 +513,7 @@ export class SpellPreviewCanvas {
       }
 
       // Bright spark streak aligned with velocity.
-      if (this.sid_visual === 'fire_ball') {
+      if (this.isFireVisual()) {
         o_ctx.strokeStyle = `rgba(255, 205, 85, ${(f_alpha * 0.95).toFixed(3)})`;
         o_ctx.lineWidth = Math.max(1.1, o_p.f_size * 0.65 * f_alpha);
         o_ctx.lineCap = 'round';
