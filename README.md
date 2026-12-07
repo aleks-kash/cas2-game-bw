@@ -11,7 +11,12 @@ A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon
 
 ## 📋 Changelog
 
-### [v0.0.5] — Per-Object Inspector (Current)
+### [v0.0.6] — Entity Editor (Current)
+* Added **Entity Editor** (`Редактор сущностей`) to Developer Mode (`F2`) with breadcrumb navigation and RMB camera panning.
+* Added the **Hero** (`Герой`) accordion with sliders and numeric inputs to adjust height, width, max HP, max mana, and movement speed in real time.
+* Added persistence of hero configuration (`o_heroConfig`) to `map.json` and dynamic display of mana and updated hero stats in the selection panel.
+
+### [v0.0.5] — Per-Object Inspector
 * Added per-object selection in the Object Editor (Trees, Rocks, Towers, Camps, Bases, Grass) with a bright blue highlight and base ring.
 * Added a left-side inspector panel to adjust height and width individually for the selected object, overriding global category settings.
 * Added yellow black-bordered indicator spheres above objects that have personal settings.
