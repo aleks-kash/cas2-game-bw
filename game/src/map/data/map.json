@@ -14707,5 +14707,12 @@
       "f_width": 2,
       "f_height": 2.25
     }
+  },
+  "o_heroConfig": {
+    "f_height": 1,
+    "f_width": 1,
+    "i_maxHp": 500,
+    "i_maxMana": 200,
+    "f_moveSpeed": 9
   }
 }

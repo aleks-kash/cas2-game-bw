@@ -9,11 +9,12 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { HeroController } from '../hero/HeroController';
 import { GroundPicker } from '../input/GroundPicker';
-import { IHeroEntityConfig, IMapPoint, MapLayout } from '../map/MapLayout';
+import { IHeroEntityConfig, IMapPoint, ISpellDefinition, MapLayout } from '../map/MapLayout';
 import { MapLayerKind, MapWorld } from '../map/MapWorld';
 import { StripMeshHelper } from '../map/StripMeshHelper';
 import { DevModeOverlay } from './DevModeOverlay';
 import { EntityEditorOverlay } from './EntityEditorOverlay';
+import { MagicEditorOverlay } from './MagicEditorOverlay';
 import { EditorToolMode, MapEditorOverlay } from './MapEditorOverlay';
 import { ObjectEditorController } from './ObjectEditorController';
 
@@ -71,8 +72,10 @@ export class MapEditorController {
   private readonly o_devModeOverlay: DevModeOverlay;
   private readonly o_objectEditor: ObjectEditorController;
   private readonly o_entityEditorOverlay: EntityEditorOverlay;
+  private readonly o_magicEditorOverlay: MagicEditorOverlay;
   private is_devModeOpen: boolean;
   private is_entityEditorOpen: boolean;
+  private is_magicEditorOpen: boolean;
   private is_open: boolean;
   private is_panning: boolean;
   private is_paintingGrass: boolean;
@@ -342,6 +345,7 @@ export class MapEditorController {
 
     this.is_devModeOpen = false;
     this.is_entityEditorOpen = false;
+    this.is_magicEditorOpen = false;
     this.o_objectEditor = new ObjectEditorController(o_scene, o_hudRoot, o_layout, o_mapWorld, {
       fn_onSave: (): Promise<void> => this.saveToDisk(),
       fn_onBack: (): void => {
@@ -375,6 +379,27 @@ export class MapEditorController {
       },
       this.o_layout.o_data.o_heroConfig
     );
+    this.o_magicEditorOverlay = new MagicEditorOverlay(
+      o_hudRoot,
+      {
+        fn_onSpellsChange: (a_spells: ISpellDefinition[]): void => {
+          this.o_layout.o_data.a_spells = a_spells;
+        },
+        fn_onSave: (): void => {
+          void this.saveToDisk().then(() => {
+            this.o_magicEditorOverlay.setStatus('Сохранено в map.json');
+          });
+        },
+        fn_onBack: (): void => {
+          this.setMagicEditorOpen(false);
+          this.o_devModeOverlay.setMenuVisible(true);
+        },
+        fn_onClose: (): void => {
+          this.setDevModeOpen(false);
+        },
+      },
+      this.o_layout.o_data.a_spells
+    );
     this.o_devModeOverlay = new DevModeOverlay(o_hudRoot, {
       fn_onOpenMapEditor: (): void => {
         this.o_devModeOverlay.setMenuVisible(false);
@@ -388,6 +413,10 @@ export class MapEditorController {
         this.o_devModeOverlay.setMenuVisible(false);
         this.setEntityEditorOpen(true);
       },
+      fn_onOpenMagicEditor: (): void => {
+        this.o_devModeOverlay.setMenuVisible(false);
+        this.setMagicEditorOpen(true);
+      },
     });
 
     this.fn_onKeyDown = (o_event: KeyboardEvent): void => {
@@ -398,7 +427,12 @@ export class MapEditorController {
     };
 
     this.fn_onPointerDown = (o_event: PointerEvent): void => {
-      if (!this.is_open && !this.o_objectEditor.isOpen() && !this.is_entityEditorOpen) {
+      if (
+        !this.is_open &&
+        !this.o_objectEditor.isOpen() &&
+        !this.is_entityEditorOpen &&
+        !this.is_magicEditorOpen
+      ) {
         return;
       }
       if (o_event.button === 2) {
@@ -427,7 +461,12 @@ export class MapEditorController {
     };
 
     this.fn_onPointerMove = (o_event: PointerEvent): void => {
-      if (!this.is_open && !this.o_objectEditor.isOpen() && !this.is_entityEditorOpen) {
+      if (
+        !this.is_open &&
+        !this.o_objectEditor.isOpen() &&
+        !this.is_entityEditorOpen &&
+        !this.is_magicEditorOpen
+      ) {
         return;
       }
       if (this.is_panning) {
@@ -674,6 +713,10 @@ export class MapEditorController {
       this.setDevModeOpen(true);
       this.o_devModeOverlay.setMenuVisible(false);
       this.setEntityEditorOpen(true);
+    } else if (s_savedEditor === 'magic') {
+      this.setDevModeOpen(true);
+      this.o_devModeOverlay.setMenuVisible(false);
+      this.setMagicEditorOpen(true);
     } else if (
       o_params.get('editor') === '1' ||
       s_savedEditor === '1' ||
@@ -686,7 +729,12 @@ export class MapEditorController {
   }
 
   public isActive(): boolean {
-    return this.is_open || this.o_objectEditor.isOpen() || this.is_entityEditorOpen;
+    return (
+      this.is_open ||
+      this.o_objectEditor.isOpen() ||
+      this.is_entityEditorOpen ||
+      this.is_magicEditorOpen
+    );
   }
 
   private clearSelection(): void {
@@ -704,7 +752,21 @@ export class MapEditorController {
       this.o_devModeOverlay.setMenuVisible(false);
       this.setObjectEditorOpen(false);
       this.setEntityEditorOpen(false);
+      this.setMagicEditorOpen(false);
       this.setOpen(false);
+    }
+  }
+
+  private setMagicEditorOpen(is_open: boolean): void {
+    this.is_magicEditorOpen = is_open;
+    this.is_panning = false;
+    document.body.style.cursor = '';
+    this.o_canvas.style.cursor = '';
+    this.o_magicEditorOverlay.setVisible(is_open);
+    if (is_open) {
+      sessionStorage.setItem('cast_run_editor_open', 'magic');
+    } else if (sessionStorage.getItem('cast_run_editor_open') === 'magic') {
+      sessionStorage.removeItem('cast_run_editor_open');
     }
   }
 
@@ -2059,6 +2121,7 @@ export class MapEditorController {
     this.o_devModeOverlay.dispose();
     this.o_objectEditor.dispose();
     this.o_entityEditorOverlay.dispose();
+    this.o_magicEditorOverlay.dispose();
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
     this.o_anchorBubbleMesh.dispose();
