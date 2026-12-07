@@ -154,6 +154,15 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'speed', i_value: 3 },
     ],
   },
+  {
+    sid_id: 'armor_chainmail',
+    text_name: 'Кольчуга',
+    sid_category: 'armor',
+    a_stats: [
+      { sid_key: 'armor', i_value: 18 },
+      { sid_key: 'stamina', i_value: 8 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
