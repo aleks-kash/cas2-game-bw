@@ -97,6 +97,15 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'speed', i_value: 3 },
     ],
   },
+  {
+    sid_id: 'book_apprentice',
+    text_name: 'Книга ученика',
+    sid_category: 'book',
+    a_stats: [
+      { sid_key: 'intelligence', i_value: 6 },
+      { sid_key: 'mana', i_value: 30 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
