@@ -78,6 +78,7 @@ export class PathIndicator {
     this.a_dashMatrices = new Float32Array(this.i_maxDashes * 16);
     this.o_dashMesh.thinInstanceSetBuffer('matrix', this.a_dashMatrices, 16, false);
     this.o_dashMesh.thinInstanceCount = 0;
+    this.o_dashMesh.setEnabled(false);
 
     const o_markerMat = new StandardMaterial('path_marker_mat', o_scene);
     o_markerMat.emissiveColor = new Color3(1.0, 0.68, 0.12);
@@ -115,6 +116,8 @@ export class PathIndicator {
     this.o_crystalMesh.thinInstanceSetBuffer('matrix', this.a_crystalMatrices, 16, false);
     this.o_ringMesh.thinInstanceCount = 0;
     this.o_crystalMesh.thinInstanceCount = 0;
+    this.o_ringMesh.setEnabled(false);
+    this.o_crystalMesh.setEnabled(false);
 
     this.o_glowLayer = new GlowLayer('path_glow', o_scene, {
       mainTextureFixedSize: 256,
@@ -188,8 +191,12 @@ export class PathIndicator {
       if (this.is_lastVisible) {
         this.is_lastVisible = false;
         this.o_dashMesh.thinInstanceCount = 0;
+    this.o_dashMesh.setEnabled(false);
         this.o_ringMesh.thinInstanceCount = 0;
         this.o_crystalMesh.thinInstanceCount = 0;
+        this.o_dashMesh.setEnabled(false);
+        this.o_ringMesh.setEnabled(false);
+        this.o_crystalMesh.setEnabled(false);
       }
       return;
     }
@@ -223,6 +230,7 @@ export class PathIndicator {
       }
 
       this.o_dashMesh.thinInstanceCount = i_dashCount;
+      this.o_dashMesh.setEnabled(i_dashCount > 0);
       if (i_dashCount > 0) {
         this.o_dashMesh.thinInstanceBufferUpdated('matrix');
       }
@@ -253,6 +261,8 @@ export class PathIndicator {
 
     this.o_ringMesh.thinInstanceCount = i_markerCount;
     this.o_crystalMesh.thinInstanceCount = i_markerCount;
+    this.o_ringMesh.setEnabled(i_markerCount > 0);
+    this.o_crystalMesh.setEnabled(i_markerCount > 0);
     if (i_markerCount > 0) {
       this.o_ringMesh.thinInstanceBufferUpdated('matrix');
       this.o_crystalMesh.thinInstanceBufferUpdated('matrix');
