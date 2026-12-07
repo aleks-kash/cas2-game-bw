@@ -1,4 +1,5 @@
 import { ISpellDefinition, SpellVisualKind } from '../map/MapLayout';
+import { CannonShotVfxRenderer } from './CannonShotVfxRenderer';
 import { ElectroFieldVfxRenderer } from './ElectroFieldVfxRenderer';
 import { FireballVfxRenderer } from './FireballVfxRenderer';
 import { IceArrowVfxRenderer } from './IceArrowVfxRenderer';
@@ -41,6 +42,7 @@ export class SpellPreviewCanvas {
   private readonly o_fireballVfx: FireballVfxRenderer;
   private readonly o_iceArrowVfx: IceArrowVfxRenderer;
   private readonly o_electroFieldVfx: ElectroFieldVfxRenderer;
+  private readonly o_cannonShotVfx: CannonShotVfxRenderer;
 
   public constructor(o_canvas: HTMLCanvasElement, sid_mode: SpellPreviewMode) {
     this.o_canvas = o_canvas;
@@ -60,6 +62,7 @@ export class SpellPreviewCanvas {
     this.o_fireballVfx = new FireballVfxRenderer();
     this.o_iceArrowVfx = new IceArrowVfxRenderer();
     this.o_electroFieldVfx = new ElectroFieldVfxRenderer();
+    this.o_cannonShotVfx = new CannonShotVfxRenderer();
   }
 
   public setSpell(o_spell: ISpellDefinition): void {
@@ -237,6 +240,19 @@ export class SpellPreviewCanvas {
       return;
     }
 
+    if (this.sid_visual === 'cannon_shot') {
+      const f_shimmer = 1 + Math.sin(this.f_time * 12) * 0.04;
+      this.o_cannonShotVfx.render(
+        o_ctx,
+        f_w * 0.72,
+        f_h * 0.38,
+        f_w * 0.22,
+        f_h * 0.72,
+        this.f_scale * 1.35 * f_shimmer
+      );
+      return;
+    }
+
     const f_cx = f_w * 0.5;
     const f_cy = f_h * 0.5;
     const f_baseRadius = 38 * this.f_scale;
@@ -288,7 +304,8 @@ export class SpellPreviewCanvas {
     this.drawEndpointMarker(o_ctx, f_xStart, f_cy, 'Точка A', '#7be098');
     this.drawEndpointMarker(o_ctx, f_xEnd, f_cy, 'Точка B', '#ff9b71');
 
-    const f_impactDuration = this.sid_visual === 'electro_field' ? 1.1 : 0.45;
+    const f_impactDuration =
+      this.sid_visual === 'electro_field' ? 1.1 : this.sid_visual === 'cannon_shot' ? 0.38 : 0.45;
     if (this.f_impactTimer > 0) {
       this.f_impactTimer = Math.max(0, this.f_impactTimer - f_dt);
       if (this.sid_visual === 'electro_field') {
@@ -303,6 +320,17 @@ export class SpellPreviewCanvas {
           this.f_time,
           f_fade
         );
+      } else if (this.sid_visual === 'cannon_shot') {
+        const f_t = 1 - this.f_impactTimer / f_impactDuration;
+        const f_fade = Math.max(0, 1 - f_t * 1.4);
+        if (f_fade > 0.02) {
+          o_ctx.save();
+          o_ctx.globalAlpha = f_fade;
+          const f_tailX = Math.max(f_xStart, f_xEnd - (f_xEnd - f_xStart) * 0.82 * (1 - f_t * 0.5));
+          this.o_cannonShotVfx.render(o_ctx, f_xEnd, f_cy, f_tailX, f_cy, this.f_scale);
+          o_ctx.restore();
+        }
+        this.o_cannonShotVfx.renderImpact(o_ctx, f_xEnd, f_cy, f_t, this.f_scale);
       } else {
         this.advanceParticles(f_dt);
         this.drawSmokeParticles(o_ctx);
@@ -331,6 +359,8 @@ export class SpellPreviewCanvas {
           this.f_time,
           1
         );
+      } else if (this.sid_visual === 'cannon_shot') {
+        this.o_cannonShotVfx.renderImpact(o_ctx, f_xEnd, f_cy, 0, this.f_scale);
       } else {
         this.spawnImpactBurst(f_xEnd, f_cy);
         this.advanceParticles(f_dt);
@@ -410,6 +440,12 @@ export class SpellPreviewCanvas {
       o_ctx.arc(f_projX, f_cy, f_orbR, 0, Math.PI * 2);
       o_ctx.fill();
       o_ctx.restore();
+      return;
+    }
+
+    if (this.sid_visual === 'cannon_shot') {
+      const f_tailX = Math.max(f_xStart, f_projX - (f_xEnd - f_xStart) * 0.82);
+      this.o_cannonShotVfx.render(o_ctx, f_projX, f_cy, f_tailX, f_cy, this.f_scale);
       return;
     }
 
