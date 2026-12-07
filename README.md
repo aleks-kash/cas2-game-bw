@@ -11,7 +11,12 @@ A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon
 
 ## 📋 Changelog
 
-### [v0.0.3] — Built-in Dev Map Editor (Current)
+### [v0.0.4] — Developer Mode & Object Editor (Current)
+* Added Developer Mode (`F2`) with a top banner and a root menu to switch between **Map Editor** and **Object Editor**, plus breadcrumb navigation (`Назад -> ...`).
+* Added **Object Editor** with category accordions (Trees, Rocks, Towers, Camps, Bases, Grass), width/height scale sliders applied across all objects of each type, RMB camera panning, and saving scales to `map.json`.
+* Fixed base marker meshes and path indicator meshes rendering at world origin when inactive.
+
+### [v0.0.3] — Built-in Dev Map Editor
 * Added the in-browser dev map editor (`F2` or `?editor=1`) with live save to `map.json` and JSON download.
 * Added placement, moving, and deletion for trees, rocks, towers, camps, lanes, river, and grass brush.
 * Added automatic 3D width arrow handles on lane/river nodes, camp edge sector deformation, and a ruler tool with `Shift` waypoints and lane length labels.
