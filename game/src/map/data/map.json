@@ -1515,7 +1515,11 @@
       "f_z": -58.77,
       "f_scale": 1.03,
       "f_scaleY": 1.04,
-      "f_rotY": 4.83
+      "f_rotY": 4.83,
+      "o_customScale": {
+        "f_width": 1,
+        "f_height": 1.95
+      }
     },
     {
       "f_x": -23.79,
@@ -3933,7 +3937,11 @@
       "f_scaleX": 1.146,
       "f_scaleY": 0.514,
       "f_scaleZ": 1.581,
-      "f_rotY": 5.232
+      "f_rotY": 5.232,
+      "o_customScale": {
+        "f_width": 1.45,
+        "f_height": 1.75
+      }
     },
     {
       "f_x": -45.64,

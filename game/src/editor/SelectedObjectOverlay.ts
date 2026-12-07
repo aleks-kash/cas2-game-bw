@@ -184,3 +184,4 @@ export class SelectedObjectOverlay {
     this.o_modalBackdropEl.style.display = is_visible ? 'flex' : 'none';
   }
 }
+
