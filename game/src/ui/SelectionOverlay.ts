@@ -9,6 +9,7 @@ export class SelectionOverlay {
   private readonly o_nameEl: HTMLDivElement;
   private readonly o_roleEl: HTMLDivElement;
   private readonly o_hpEl: HTMLDivElement;
+  private readonly o_manaEl: HTMLDivElement;
 
   public constructor(o_container: HTMLElement) {
     this.o_boxEl = document.createElement('div');
@@ -28,9 +29,13 @@ export class SelectionOverlay {
     this.o_hpEl = document.createElement('div');
     this.o_hpEl.className = 'selection-meta';
 
+    this.o_manaEl = document.createElement('div');
+    this.o_manaEl.className = 'selection-meta';
+
     this.o_panelEl.appendChild(this.o_nameEl);
     this.o_panelEl.appendChild(this.o_roleEl);
     this.o_panelEl.appendChild(this.o_hpEl);
+    this.o_panelEl.appendChild(this.o_manaEl);
 
     o_container.appendChild(this.o_boxEl);
     o_container.appendChild(this.o_panelEl);
@@ -60,6 +65,7 @@ export class SelectionOverlay {
       this.o_nameEl.textContent = o_first.text_name;
       this.o_roleEl.textContent = o_first.text_role;
       this.o_hpEl.textContent = o_first.text_hp;
+      this.o_manaEl.textContent = o_first.text_mana ?? '';
       return;
     }
 
@@ -67,6 +73,7 @@ export class SelectionOverlay {
     this.o_nameEl.textContent = text_multiName;
     this.o_roleEl.textContent = a_selected.map((o_item) => o_item.text_name).join(', ');
     this.o_hpEl.textContent = '';
+    this.o_manaEl.textContent = '';
   }
 }
 

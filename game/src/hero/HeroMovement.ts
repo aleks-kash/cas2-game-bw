@@ -8,7 +8,7 @@ export class HeroMovement {
   public f_targetZ: number;
   public f_facing: number;
   public is_moving: boolean;
-  public readonly f_moveSpeed: number;
+  public f_moveSpeed: number;
 
   public constructor(f_startX: number, f_startZ: number, f_startFacing: number) {
     this.f_posX = f_startX;
@@ -18,6 +18,10 @@ export class HeroMovement {
     this.f_facing = f_startFacing;
     this.is_moving = false;
     this.f_moveSpeed = 10;
+  }
+
+  public setMoveSpeed(f_speed: number): void {
+    this.f_moveSpeed = Math.max(0.5, f_speed);
   }
 
   public setTarget(f_x: number, f_z: number): void {

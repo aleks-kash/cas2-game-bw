@@ -3,6 +3,7 @@ export interface ISelectableEntity {
   readonly text_name: string;
   readonly text_role: string;
   readonly text_hp: string;
+  readonly text_mana?: string;
   readonly f_pickRadius: number;
   getPosX(): number;
   getPosZ(): number;

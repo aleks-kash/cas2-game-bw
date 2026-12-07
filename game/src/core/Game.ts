@@ -60,7 +60,8 @@ export class Game {
       this.o_scene,
       f_spawnX,
       f_spawnZ,
-      o_blueBase.f_facingAngle
+      o_blueBase.f_facingAngle,
+      o_layout.o_data.o_heroConfig
     );
 
     SceneSetup.finalizeStaticScene(this.o_scene);
@@ -96,12 +97,22 @@ export class Game {
     this.o_loadingScreen = new LoadingScreen();
     this.o_devEditor = null;
 
+    const o_hero = this.o_heroController;
     const o_registry = new SelectableRegistry();
     o_registry.register({
       sid_id: 'player_hero',
       text_name: 'Синий волшебник',
-      text_role: 'Герой · Скорость: 10',
-      text_hp: 'Здоровье: 500 / 500',
+      get text_role(): string {
+        return `Герой · Скорость: ${o_hero.getConfig().f_moveSpeed}`;
+      },
+      get text_hp(): string {
+        const i_hp = o_hero.getConfig().i_maxHp;
+        return `Здоровье: ${i_hp} / ${i_hp}`;
+      },
+      get text_mana(): string {
+        const i_mana = o_hero.getConfig().i_maxMana;
+        return `Мана: ${i_mana} / ${i_mana}`;
+      },
       f_pickRadius: 2.4,
       getPosX: (): number => this.o_heroController.getPosX(),
       getPosZ: (): number => this.o_heroController.getPosZ(),

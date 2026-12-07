@@ -1,4 +1,5 @@
 import { Scene } from '@babylonjs/core/scene';
+import { IHeroEntityConfig, O_DEFAULT_HERO_CONFIG } from '../map/MapLayout';
 import { HeroMovement } from './HeroMovement';
 import { HeroView } from './HeroView';
 import { PathIndicator } from './PathIndicator';
@@ -17,12 +18,31 @@ export class HeroController {
   private readonly o_view: HeroView;
   private readonly o_pathIndicator: PathIndicator;
   private readonly a_orderQueue: IHeroOrder[];
+  private o_config: IHeroEntityConfig;
 
-  public constructor(o_scene: Scene, f_startX: number, f_startZ: number, f_startFacing: number) {
+  public constructor(
+    o_scene: Scene,
+    f_startX: number,
+    f_startZ: number,
+    f_startFacing: number,
+    o_initialConfig?: IHeroEntityConfig
+  ) {
     this.o_movement = new HeroMovement(f_startX, f_startZ, f_startFacing);
     this.o_view = new HeroView(o_scene, f_startX, f_startZ, f_startFacing);
     this.o_pathIndicator = new PathIndicator(o_scene);
     this.a_orderQueue = [];
+    this.o_config = o_initialConfig ? { ...o_initialConfig } : { ...O_DEFAULT_HERO_CONFIG };
+    this.applyConfig(this.o_config);
+  }
+
+  public applyConfig(o_config: IHeroEntityConfig): void {
+    this.o_config = { ...o_config };
+    this.o_view.setScale(o_config.f_width, o_config.f_height);
+    this.o_movement.setMoveSpeed(o_config.f_moveSpeed);
+  }
+
+  public getConfig(): IHeroEntityConfig {
+    return { ...this.o_config };
   }
 
   public commandMove(f_x: number, f_z: number, is_queued: boolean): void {

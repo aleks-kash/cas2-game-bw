@@ -99,6 +99,10 @@ export class HeroView {
     this.f_lastFacing = f_startFacing;
   }
 
+  public setScale(f_width: number, f_height: number): void {
+    this.o_mesh.scaling.set(f_width, f_height, f_width);
+  }
+
   public syncTransform(f_x: number, f_z: number, f_facing: number): void {
     if (f_x !== this.f_lastX) {
       this.o_mesh.position.x = f_x;

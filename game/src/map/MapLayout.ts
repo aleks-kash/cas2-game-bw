@@ -17,6 +17,22 @@ export interface IObjectScaleOverride {
   f_height: number;
 }
 
+export interface IHeroEntityConfig {
+  f_height: number;
+  f_width: number;
+  i_maxHp: number;
+  i_maxMana: number;
+  f_moveSpeed: number;
+}
+
+export const O_DEFAULT_HERO_CONFIG: IHeroEntityConfig = {
+  f_height: 1.0,
+  f_width: 1.0,
+  i_maxHp: 500,
+  i_maxMana: 200,
+  f_moveSpeed: 10,
+};
+
 export interface IBaseDefinition {
   readonly sid_team: string;
   readonly text_name: string;
@@ -105,6 +121,7 @@ export interface IMapSaveData {
   a_rocks: IRockPlacement[];
   a_grass?: IGrassPlacement[];
   o_objectScales?: Record<string, IObjectScaleOverride>;
+  o_heroConfig?: IHeroEntityConfig;
 }
 
 export interface IMapLayoutData {
@@ -125,6 +142,20 @@ export interface IMapLayoutData {
   a_rocks: IRockPlacement[];
   a_grass: IGrassPlacement[];
   o_objectScales?: Record<string, IObjectScaleOverride>;
+  o_heroConfig?: IHeroEntityConfig;
+}
+
+function cloneHeroConfig(o_cfg?: Partial<IHeroEntityConfig>): IHeroEntityConfig | undefined {
+  if (!o_cfg) {
+    return undefined;
+  }
+  return {
+    f_height: Number((o_cfg.f_height ?? O_DEFAULT_HERO_CONFIG.f_height).toFixed(2)),
+    f_width: Number((o_cfg.f_width ?? O_DEFAULT_HERO_CONFIG.f_width).toFixed(2)),
+    i_maxHp: Math.round(o_cfg.i_maxHp ?? O_DEFAULT_HERO_CONFIG.i_maxHp),
+    i_maxMana: Math.round(o_cfg.i_maxMana ?? O_DEFAULT_HERO_CONFIG.i_maxMana),
+    f_moveSpeed: Number((o_cfg.f_moveSpeed ?? O_DEFAULT_HERO_CONFIG.f_moveSpeed).toFixed(2)),
+  };
 }
 
 function cloneScaleOverride(o_scale?: IObjectScaleOverride): IObjectScaleOverride | undefined {
@@ -416,6 +447,7 @@ export class MapLayout {
           }))
         : [],
       o_objectScales: o_rawSaved.o_objectScales ? { ...o_rawSaved.o_objectScales } : undefined,
+      o_heroConfig: cloneHeroConfig(o_rawSaved.o_heroConfig),
     };
 
     if (!has_savedData) {
@@ -622,6 +654,7 @@ export class MapLayout {
         o_customScale: cloneScaleOverride(o_grass.o_customScale),
       })),
       o_objectScales: this.o_data.o_objectScales,
+      o_heroConfig: cloneHeroConfig(this.o_data.o_heroConfig),
     };
   }
 
