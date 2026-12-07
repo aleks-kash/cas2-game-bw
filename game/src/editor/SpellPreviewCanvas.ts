@@ -3,10 +3,11 @@ import { CannonShotVfxRenderer } from './CannonShotVfxRenderer';
 import { ElectroFieldVfxRenderer } from './ElectroFieldVfxRenderer';
 import { FireballVfxRenderer } from './FireballVfxRenderer';
 import { IceArrowVfxRenderer } from './IceArrowVfxRenderer';
+import { PoisonOrbVfxRenderer } from './PoisonOrbVfxRenderer';
 
 export type SpellPreviewMode = 'inspect' | 'flight';
 
-type ParticleKind = 'spark' | 'smoke' | 'flame' | 'shard';
+type ParticleKind = 'spark' | 'smoke' | 'flame' | 'shard' | 'spore';
 
 interface IPreviewParticle {
   sid_kind: ParticleKind;
@@ -43,6 +44,7 @@ export class SpellPreviewCanvas {
   private readonly o_iceArrowVfx: IceArrowVfxRenderer;
   private readonly o_electroFieldVfx: ElectroFieldVfxRenderer;
   private readonly o_cannonShotVfx: CannonShotVfxRenderer;
+  private readonly o_poisonOrbVfx: PoisonOrbVfxRenderer;
 
   public constructor(o_canvas: HTMLCanvasElement, sid_mode: SpellPreviewMode) {
     this.o_canvas = o_canvas;
@@ -63,6 +65,7 @@ export class SpellPreviewCanvas {
     this.o_iceArrowVfx = new IceArrowVfxRenderer();
     this.o_electroFieldVfx = new ElectroFieldVfxRenderer();
     this.o_cannonShotVfx = new CannonShotVfxRenderer();
+    this.o_poisonOrbVfx = new PoisonOrbVfxRenderer();
   }
 
   public setSpell(o_spell: ISpellDefinition): void {
@@ -253,6 +256,28 @@ export class SpellPreviewCanvas {
       return;
     }
 
+    if (this.sid_visual === 'poison_orb') {
+      const f_cx = f_w * 0.62;
+      const f_cy = f_h * 0.62;
+      const f_radius = 22 * this.f_scale;
+      const f_tailAngle = -2.45;
+      const f_tailLength = f_radius * 4.8;
+
+      this.emitPoisonSpores(f_cx, f_cy, f_radius, f_tailAngle, f_dt, 10);
+      this.advanceParticles(f_dt);
+      this.o_poisonOrbVfx.render(
+        o_ctx,
+        f_cx,
+        f_cy,
+        f_radius,
+        f_tailAngle,
+        f_tailLength,
+        this.f_time
+      );
+      this.drawAdditiveParticles(o_ctx);
+      return;
+    }
+
     const f_cx = f_w * 0.5;
     const f_cy = f_h * 0.5;
     const f_baseRadius = 38 * this.f_scale;
@@ -331,6 +356,11 @@ export class SpellPreviewCanvas {
           o_ctx.restore();
         }
         this.o_cannonShotVfx.renderImpact(o_ctx, f_xEnd, f_cy, f_t, this.f_scale);
+      } else if (this.sid_visual === 'poison_orb') {
+        const f_t = 1 - this.f_impactTimer / f_impactDuration;
+        this.advanceParticles(f_dt);
+        this.o_poisonOrbVfx.renderImpact(o_ctx, f_xEnd, f_cy, f_t, this.f_scale);
+        this.drawAdditiveParticles(o_ctx);
       } else {
         this.advanceParticles(f_dt);
         this.drawSmokeParticles(o_ctx);
@@ -361,6 +391,11 @@ export class SpellPreviewCanvas {
         );
       } else if (this.sid_visual === 'cannon_shot') {
         this.o_cannonShotVfx.renderImpact(o_ctx, f_xEnd, f_cy, 0, this.f_scale);
+      } else if (this.sid_visual === 'poison_orb') {
+        this.spawnPoisonImpactBurst(f_xEnd, f_cy);
+        this.advanceParticles(f_dt);
+        this.o_poisonOrbVfx.renderImpact(o_ctx, f_xEnd, f_cy, 0, this.f_scale);
+        this.drawAdditiveParticles(o_ctx);
       } else {
         this.spawnImpactBurst(f_xEnd, f_cy);
         this.advanceParticles(f_dt);
@@ -446,6 +481,24 @@ export class SpellPreviewCanvas {
     if (this.sid_visual === 'cannon_shot') {
       const f_tailX = Math.max(f_xStart, f_projX - (f_xEnd - f_xStart) * 0.82);
       this.o_cannonShotVfx.render(o_ctx, f_projX, f_cy, f_tailX, f_cy, this.f_scale);
+      return;
+    }
+
+    if (this.sid_visual === 'poison_orb') {
+      const f_orbR = 12 * this.f_scale;
+      const f_tailLen = Math.min(f_orbR * 5.2, Math.max(24, f_projX - f_xStart));
+      this.emitPoisonSpores(f_projX, f_cy, f_orbR, Math.PI, f_dt, 14);
+      this.advanceParticles(f_dt);
+      this.o_poisonOrbVfx.render(
+        o_ctx,
+        f_projX,
+        f_cy,
+        f_orbR,
+        Math.PI,
+        f_tailLen,
+        this.f_time
+      );
+      this.drawAdditiveParticles(o_ctx);
       return;
     }
 
@@ -566,6 +619,57 @@ export class SpellPreviewCanvas {
         f_size: is_shard ? 3.5 + Math.random() * 4.6 : 1.3 + Math.random() * 2.1,
         f_growRate: 0,
         f_rot: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  private emitPoisonSpores(
+    f_cx: number,
+    f_cy: number,
+    f_radius: number,
+    f_tailAngle: number,
+    f_dt: number,
+    f_rate: number
+  ): void {
+    const f_dirX = Math.cos(f_tailAngle);
+    const f_dirY = Math.sin(f_tailAngle);
+    const f_perpX = -f_dirY;
+    const f_perpY = f_dirX;
+
+    this.f_spawnAccum += f_dt * f_rate;
+    while (this.f_spawnAccum >= 1) {
+      this.f_spawnAccum -= 1;
+      const f_along = f_radius * (0.4 + Math.random() * 2.8);
+      const f_spread = (Math.random() - 0.5) * f_radius * 2.2;
+      const f_speed = 25 + Math.random() * 40;
+      this.a_particles.push({
+        sid_kind: 'spore',
+        f_x: f_cx + f_dirX * f_along + f_perpX * f_spread,
+        f_y: f_cy + f_dirY * f_along + f_perpY * f_spread,
+        f_vx: f_dirX * f_speed + f_perpX * (Math.random() - 0.5) * 20,
+        f_vy: f_dirY * f_speed + f_perpY * (Math.random() - 0.5) * 20,
+        f_life: 0,
+        f_maxLife: 0.45 + Math.random() * 0.4,
+        f_size: 1.4 + Math.random() * 1.6,
+        f_growRate: 0,
+      });
+    }
+  }
+
+  private spawnPoisonImpactBurst(f_x: number, f_y: number): void {
+    for (let i_idx = 0; i_idx < 14; i_idx += 1) {
+      const f_ang = (i_idx / 14) * Math.PI * 2 + Math.random() * 0.3;
+      const f_speed = 35 + Math.random() * 55;
+      this.a_particles.push({
+        sid_kind: 'spore',
+        f_x,
+        f_y,
+        f_vx: Math.cos(f_ang) * f_speed,
+        f_vy: Math.sin(f_ang) * f_speed,
+        f_life: 0,
+        f_maxLife: 0.45,
+        f_size: 1.8 + Math.random() * 1.8,
+        f_growRate: 0,
       });
     }
   }
@@ -709,6 +813,25 @@ export class SpellPreviewCanvas {
         o_ctx.fillStyle = o_grad;
         o_ctx.beginPath();
         o_ctx.arc(o_p.f_x, o_p.f_y, o_p.f_size, 0, Math.PI * 2);
+        o_ctx.fill();
+        continue;
+      }
+
+      if (o_p.sid_kind === 'spore') {
+        const o_grad = o_ctx.createRadialGradient(
+          o_p.f_x,
+          o_p.f_y,
+          0,
+          o_p.f_x,
+          o_p.f_y,
+          o_p.f_size * 2.2
+        );
+        o_grad.addColorStop(0, `rgba(220, 255, 130, ${f_alpha.toFixed(2)})`);
+        o_grad.addColorStop(0.5, `rgba(120, 235, 55, ${(f_alpha * 0.55).toFixed(2)})`);
+        o_grad.addColorStop(1, 'rgba(60, 180, 20, 0)');
+        o_ctx.fillStyle = o_grad;
+        o_ctx.beginPath();
+        o_ctx.arc(o_p.f_x, o_p.f_y, o_p.f_size * 2.2, 0, Math.PI * 2);
         o_ctx.fill();
         continue;
       }

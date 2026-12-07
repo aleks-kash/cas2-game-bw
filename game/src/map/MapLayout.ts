@@ -31,7 +31,8 @@ export type SpellVisualKind =
   | 'ice_shard'
   | 'ice_arrow'
   | 'electro_field'
-  | 'cannon_shot';
+  | 'cannon_shot'
+  | 'poison_orb';
 
 export interface ISpellDefinition {
   sid_id: string;
@@ -97,6 +98,15 @@ export const O_DEFAULT_SPELLS: readonly ISpellDefinition[] = [
     f_projectileSpeed: 36,
     f_scale: 1.0,
     i_manaCost: 15,
+  },
+  {
+    sid_id: 'poison_orb',
+    text_name: 'Ядовитый шар',
+    sid_visual: 'poison_orb',
+    i_damage: 60,
+    f_projectileSpeed: 20,
+    f_scale: 1.0,
+    i_manaCost: 30,
   },
 ];
 
@@ -231,6 +241,7 @@ function cloneSpell(o_spell: ISpellDefinition): ISpellDefinition {
       o_spell.sid_visual === 'ice_arrow' ||
       o_spell.sid_visual === 'electro_field' ||
       o_spell.sid_visual === 'cannon_shot' ||
+      o_spell.sid_visual === 'poison_orb' ||
       o_spell.sid_visual === 'fire_comet'
         ? o_spell.sid_visual
         : 'fire_ball',
