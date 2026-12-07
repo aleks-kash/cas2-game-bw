@@ -752,16 +752,6 @@ export class MapEditorController {
     const o_data = this.o_layout.o_data;
 
     o_data.a_camps.forEach((o_camp, i_idx) => {
-      a_handles.push({
-        sid_kind: 'width_handle',
-        sid_widthOwner: 'camp_radius',
-        i_index: i_idx,
-        i_subIndex: 0,
-        o_point: {
-          f_x: o_camp.o_position.f_x + 2.4,
-          f_z: o_camp.o_position.f_z,
-        },
-      });
       const a_sectors = o_camp.a_edgeSectors ?? [];
       a_sectors.forEach((o_sec, i_secIdx) => {
         let f_delta = o_sec.f_angleB - o_sec.f_angleA;
