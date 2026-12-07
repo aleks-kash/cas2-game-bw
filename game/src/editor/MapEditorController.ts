@@ -142,6 +142,7 @@ export class MapEditorController {
     this.a_nodeMatrices = new Float32Array(this.i_maxNodes * 16);
     this.o_nodeMarkerMesh.thinInstanceSetBuffer('matrix', this.a_nodeMatrices, 16, false);
     this.o_nodeMarkerMesh.thinInstanceCount = 0;
+    this.o_nodeMarkerMesh.setEnabled(false);
 
     const o_selectedNodeMat = new StandardMaterial('editor_selected_node_mat', o_scene);
     o_selectedNodeMat.emissiveColor = new Color3(0.08, 0.52, 1.0);
@@ -178,6 +179,7 @@ export class MapEditorController {
     const a_anchorInit = new Float32Array(16 * 10);
     this.o_anchorNodeMesh.thinInstanceSetBuffer('matrix', a_anchorInit, 16, false);
     this.o_anchorNodeMesh.thinInstanceCount = 0;
+    this.o_anchorNodeMesh.setEnabled(false);
 
     const o_bubbleMat = new StandardMaterial('editor_anchor_bubble_mat', o_scene);
     o_bubbleMat.emissiveColor = new Color3(0.88, 0.96, 0.90);
@@ -198,6 +200,7 @@ export class MapEditorController {
     const a_bubbleInit = new Float32Array(16 * 10);
     this.o_anchorBubbleMesh.thinInstanceSetBuffer('matrix', a_bubbleInit, 16, false);
     this.o_anchorBubbleMesh.thinInstanceCount = 0;
+    this.o_anchorBubbleMesh.setEnabled(false);
 
     const o_campCenterMat = new StandardMaterial('editor_camp_center_mat', o_scene);
     o_campCenterMat.emissiveColor = new Color3(1.0, 0.85, 0.15);
@@ -217,6 +220,7 @@ export class MapEditorController {
     const a_campCenterInit = new Float32Array(16 * 32);
     this.o_campCenterNodeMesh.thinInstanceSetBuffer('matrix', a_campCenterInit, 16, false);
     this.o_campCenterNodeMesh.thinInstanceCount = 0;
+    this.o_campCenterNodeMesh.setEnabled(false);
 
     const o_widthMat = new StandardMaterial('editor_width_node_mat', o_scene);
     o_widthMat.emissiveColor = new Color3(0.78, 0.25, 0.95);
@@ -258,6 +262,7 @@ export class MapEditorController {
     const a_widthInit = new Float32Array(16 * this.i_maxNodes);
     this.o_widthNodeMesh.thinInstanceSetBuffer('matrix', a_widthInit, 16, false);
     this.o_widthNodeMesh.thinInstanceCount = 0;
+    this.o_widthNodeMesh.setEnabled(false);
 
     const o_previewMat = new StandardMaterial('editor_drag_preview_mat', o_scene);
     o_previewMat.emissiveColor = new Color3(0.4, 1.0, 0.55);
@@ -722,7 +727,9 @@ export class MapEditorController {
   private refreshAnchorMarkers(): void {
     if (!this.is_open) {
       this.o_anchorNodeMesh.thinInstanceCount = 0;
+    this.o_anchorNodeMesh.setEnabled(false);
       this.o_anchorBubbleMesh.thinInstanceCount = 0;
+    this.o_anchorBubbleMesh.setEnabled(false);
       this.o_anchorNodeMesh.setEnabled(false);
       this.o_anchorBubbleMesh.setEnabled(false);
       return;
@@ -830,6 +837,7 @@ export class MapEditorController {
   private refreshWidthMarkers(): void {
     if (!this.is_open) {
       this.o_widthNodeMesh.thinInstanceCount = 0;
+    this.o_widthNodeMesh.setEnabled(false);
       this.o_widthNodeMesh.setEnabled(false);
       return;
     }
@@ -950,7 +958,9 @@ export class MapEditorController {
   private refreshNodeMarkers(): void {
     if (!this.is_open) {
       this.o_nodeMarkerMesh.thinInstanceCount = 0;
+    this.o_nodeMarkerMesh.setEnabled(false);
       this.o_campCenterNodeMesh.thinInstanceCount = 0;
+    this.o_campCenterNodeMesh.setEnabled(false);
       this.o_nodeMarkerMesh.setEnabled(false);
       this.o_campCenterNodeMesh.setEnabled(false);
       this.refreshWidthMarkers();
