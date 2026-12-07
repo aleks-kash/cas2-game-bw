@@ -87,6 +87,16 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'mana', i_value: 60 },
     ],
   },
+  {
+    sid_id: 'staff_shadow',
+    text_name: 'Теневой посох',
+    sid_category: 'staff',
+    a_stats: [
+      { sid_key: 'damage', i_value: 26 },
+      { sid_key: 'crit_chance', i_value: 10 },
+      { sid_key: 'speed', i_value: 3 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
