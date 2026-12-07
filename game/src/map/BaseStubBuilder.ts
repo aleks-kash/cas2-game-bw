@@ -66,8 +66,13 @@ export class BaseStubBuilder {
       Color3.Black()
     );
 
+    const f_w = o_layout.o_objectScales?.bases?.f_width ?? 1.0;
+    const f_h = o_layout.o_objectScales?.bases?.f_height ?? 1.0;
+    const is_scaled = f_w !== 1.0 || f_h !== 1.0;
+
     for (const o_base of o_layout.a_bases) {
       const a_teamParts: Mesh[] = [];
+      const i_stoneStartIdx = a_stoneParts.length;
 
       // Base platform disc.
       const o_pad = MeshBuilder.CreateCylinder(
@@ -159,6 +164,18 @@ export class BaseStubBuilder {
         o_scene
       );
       transformAndCollect(o_mine, 0, 1.1, -6.8, 0, o_base, a_teamParts);
+
+      if (is_scaled) {
+        const o_scaleAroundBase = Matrix.Translation(-o_base.o_position.f_x, 0, -o_base.o_position.f_z)
+          .multiply(Matrix.Scaling(f_w, f_h, f_w))
+          .multiply(Matrix.Translation(o_base.o_position.f_x, 0, o_base.o_position.f_z));
+        for (const o_part of a_teamParts) {
+          o_part.bakeTransformIntoVertices(o_scaleAroundBase);
+        }
+        for (let i_idx = i_stoneStartIdx; i_idx < a_stoneParts.length; i_idx += 1) {
+          a_stoneParts[i_idx].bakeTransformIntoVertices(o_scaleAroundBase);
+        }
+      }
 
       const o_teamMerged = Mesh.MergeMeshes(a_teamParts, true, true, undefined, false, false);
       if (o_teamMerged) {

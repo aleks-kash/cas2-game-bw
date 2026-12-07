@@ -88,6 +88,7 @@ export interface IMapSaveData {
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
   a_grass?: IGrassPlacement[];
+  o_objectScales?: Record<string, { f_width: number; f_height: number }>;
 }
 
 export interface IMapLayoutData {
@@ -107,6 +108,7 @@ export interface IMapLayoutData {
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
   a_grass: IGrassPlacement[];
+  o_objectScales?: Record<string, { f_width: number; f_height: number }>;
 }
 
 function pointOnCircle(f_radius: number, f_angleDeg: number): IMapPoint {
@@ -372,6 +374,7 @@ export class MapLayout {
       a_grass: Array.isArray(o_rawSaved.a_grass)
         ? o_rawSaved.a_grass.map((o_grass) => ({ ...o_grass }))
         : [],
+      o_objectScales: o_rawSaved.o_objectScales ? { ...o_rawSaved.o_objectScales } : undefined,
     };
 
     if (!has_savedData) {
@@ -566,6 +569,7 @@ export class MapLayout {
         f_heightScale: Number(o_grass.f_heightScale.toFixed(3)),
         f_rotY: Number(o_grass.f_rotY.toFixed(3)),
       })),
+      o_objectScales: this.o_data.o_objectScales,
     };
   }
 

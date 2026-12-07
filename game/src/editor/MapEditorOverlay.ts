@@ -20,6 +20,7 @@ export interface IEditorOverlayCallbacks {
   fn_onBrushDensityChange: (i_density: number) => void;
   fn_onSave: () => void;
   fn_onDownload: () => void;
+  fn_onBack: () => void;
   fn_onClose: () => void;
 }
 
@@ -42,8 +43,26 @@ export class MapEditorOverlay {
     this.o_panelEl.style.display = 'none';
 
     const o_headerEl = document.createElement('div');
-    o_headerEl.className = 'editor-title';
-    o_headerEl.textContent = 'Редактор карты (F2)';
+    o_headerEl.className = 'editor-title editor-breadcrumbs';
+
+    const o_backBtn = document.createElement('button');
+    o_backBtn.type = 'button';
+    o_backBtn.className = 'editor-breadcrumb-back';
+    o_backBtn.textContent = 'Назад';
+    o_backBtn.addEventListener('click', () => {
+      o_callbacks.fn_onBack();
+    });
+    o_headerEl.appendChild(o_backBtn);
+
+    const o_sepEl = document.createElement('span');
+    o_sepEl.className = 'editor-breadcrumb-sep';
+    o_sepEl.textContent = ' -> ';
+    o_headerEl.appendChild(o_sepEl);
+
+    const o_currentEl = document.createElement('span');
+    o_currentEl.textContent = 'Редактор карты';
+    o_headerEl.appendChild(o_currentEl);
+
     this.o_panelEl.appendChild(o_headerEl);
 
     const o_toolsRow = document.createElement('div');

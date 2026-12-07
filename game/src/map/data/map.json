@@ -14693,5 +14693,11 @@
       "f_heightScale": 1.06,
       "f_rotY": 3.884
     }
-  ]
+  ],
+  "o_objectScales": {
+    "towers": {
+      "f_width": 2,
+      "f_height": 2.25
+    }
+  }
 }

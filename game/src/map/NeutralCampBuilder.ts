@@ -32,27 +32,30 @@ export class NeutralCampBuilder {
       return a_created;
     }
 
+    const f_w = o_layout.o_objectScales?.camps?.f_width ?? 1.0;
+    const f_h = o_layout.o_objectScales?.camps?.f_height ?? 1.0;
     const a_pads: Mesh[] = [];
     const a_markers: Mesh[] = [];
 
     for (const o_camp of o_layout.a_camps) {
       const o_pad = NeutralCampBuilder.createCampPadMesh(o_camp, o_scene);
+      o_pad.scaling.set(f_w, f_h, f_w);
       a_pads.push(o_pad);
 
       for (let i_marker = 0; i_marker < 3; i_marker++) {
         const f_angle = (i_marker / 3) * Math.PI * 2 + 0.4;
-        const f_mx = o_camp.o_position.f_x + Math.cos(f_angle) * (o_camp.f_radius * 0.55);
-        const f_mz = o_camp.o_position.f_z + Math.sin(f_angle) * (o_camp.f_radius * 0.55);
+        const f_mx = o_camp.o_position.f_x + Math.cos(f_angle) * (o_camp.f_radius * 0.55 * f_w);
+        const f_mz = o_camp.o_position.f_z + Math.sin(f_angle) * (o_camp.f_radius * 0.55 * f_w);
 
         const o_tent = MeshBuilder.CreateCylinder(
           `${o_camp.sid_camp}_tent_${i_marker}`,
           { diameterTop: 0.15, diameterBottom: 2.0, height: 1.5, tessellation: 4 },
           o_scene
         );
-        o_tent.position.set(f_mx, 0.75, f_mz);
+        o_tent.position.set(f_mx, 0.75 * f_h, f_mz);
         o_tent.rotation.y = f_angle;
         o_tent.bakeTransformIntoVertices(
-          Matrix.Compose(Vector3.One(), o_tent.rotation.toQuaternion(), o_tent.position)
+          Matrix.Compose(new Vector3(f_w, f_h, f_w), o_tent.rotation.toQuaternion(), o_tent.position)
         );
         o_tent.position.set(0, 0, 0);
         o_tent.rotation.set(0, 0, 0);
