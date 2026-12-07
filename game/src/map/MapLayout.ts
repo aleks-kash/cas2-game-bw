@@ -1,4 +1,5 @@
 import { SeededRandom } from '../core/SeededRandom';
+import { IItemDefinition, cloneItem, hydrateItems } from '../editor/ItemTypes';
 import o_savedMap from './data/map.json';
 
 export interface IMapPoint {
@@ -218,6 +219,7 @@ export interface IMapSaveData {
   o_objectScales?: Record<string, IObjectScaleOverride>;
   o_heroConfig?: IHeroEntityConfig;
   a_spells?: ISpellDefinition[];
+  a_items?: IItemDefinition[];
 }
 
 export interface IMapLayoutData {
@@ -240,6 +242,7 @@ export interface IMapLayoutData {
   o_objectScales?: Record<string, IObjectScaleOverride>;
   o_heroConfig?: IHeroEntityConfig;
   a_spells: ISpellDefinition[];
+  a_items: IItemDefinition[];
 }
 
 function cloneSpell(o_spell: ISpellDefinition): ISpellDefinition {
@@ -581,6 +584,7 @@ export class MapLayout {
       o_objectScales: o_rawSaved.o_objectScales ? { ...o_rawSaved.o_objectScales } : undefined,
       o_heroConfig: cloneHeroConfig(o_rawSaved.o_heroConfig),
       a_spells: hydrateSpells(o_rawSaved.a_spells),
+      a_items: hydrateItems(o_rawSaved.a_items),
     };
 
     if (!has_savedData) {
@@ -789,6 +793,7 @@ export class MapLayout {
       o_objectScales: this.o_data.o_objectScales,
       o_heroConfig: cloneHeroConfig(this.o_data.o_heroConfig),
       a_spells: this.o_data.a_spells.map((o_spell) => cloneSpell(o_spell)),
+      a_items: this.o_data.a_items.map((o_item) => cloneItem(o_item)),
     };
   }
 
