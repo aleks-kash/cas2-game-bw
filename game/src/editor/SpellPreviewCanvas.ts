@@ -1,4 +1,5 @@
 import { ISpellDefinition, SpellVisualKind } from '../map/MapLayout';
+import { FireballVfxRenderer } from './FireballVfxRenderer';
 
 export type SpellPreviewMode = 'inspect' | 'flight';
 
@@ -34,6 +35,7 @@ export class SpellPreviewCanvas {
   private f_impactTimer: number;
   private f_spawnAccum: number;
   private readonly a_particles: IPreviewParticle[];
+  private readonly o_fireballVfx: FireballVfxRenderer;
 
   public constructor(o_canvas: HTMLCanvasElement, sid_mode: SpellPreviewMode) {
     this.o_canvas = o_canvas;
@@ -50,6 +52,7 @@ export class SpellPreviewCanvas {
     this.f_impactTimer = 0;
     this.f_spawnAccum = 0;
     this.a_particles = [];
+    this.o_fireballVfx = new FireballVfxRenderer();
   }
 
   public setSpell(o_spell: ISpellDefinition): void {
@@ -161,10 +164,20 @@ export class SpellPreviewCanvas {
       const f_tailAngle = -0.48;
       const f_tailLength = f_baseRadius * 4.8;
 
-      this.emitFireballTrail(f_cx, f_cy, f_baseRadius, f_tailAngle, f_dt, 44);
+      this.emitFireballTrail(f_cx, f_cy, f_baseRadius, f_tailAngle, f_dt, 52);
       this.advanceParticles(f_dt);
       this.drawSmokeParticles(o_ctx);
-      this.drawFireball(o_ctx, f_cx, f_cy, f_baseRadius, f_tailAngle, f_tailLength);
+      this.o_fireballVfx.render(
+        o_ctx,
+        f_w,
+        f_h,
+        f_cx,
+        f_cy,
+        f_baseRadius,
+        f_tailAngle,
+        f_tailLength,
+        this.f_time
+      );
       this.drawAdditiveParticles(o_ctx);
       return;
     }
@@ -248,10 +261,20 @@ export class SpellPreviewCanvas {
     const f_projRadius = 18 * this.f_scale;
 
     if (this.sid_visual === 'fire_ball') {
-      this.emitFireballTrail(f_projX, f_cy, f_projRadius, Math.PI, f_dt, 64);
+      this.emitFireballTrail(f_projX, f_cy, f_projRadius, Math.PI, f_dt, 72);
       this.advanceParticles(f_dt);
       this.drawSmokeParticles(o_ctx);
-      this.drawFireball(o_ctx, f_projX, f_cy, f_projRadius, Math.PI, f_projRadius * 4.2);
+      this.o_fireballVfx.render(
+        o_ctx,
+        f_w,
+        f_h,
+        f_projX,
+        f_cy,
+        f_projRadius,
+        Math.PI,
+        f_projRadius * 4.8,
+        this.f_time
+      );
       this.drawAdditiveParticles(o_ctx);
       return;
     }
@@ -491,203 +514,6 @@ export class SpellPreviewCanvas {
         o_ctx.fill();
       }
     }
-    o_ctx.restore();
-  }
-
-  private drawFireball(
-    o_ctx: CanvasRenderingContext2D,
-    f_cx: number,
-    f_cy: number,
-    f_radius: number,
-    f_tailAngle: number,
-    f_tailLength: number
-  ): void {
-    const f_pulse = 1 + Math.sin(this.f_time * 9.5) * 0.045;
-    const f_outerGlow = f_radius * 2.15 * f_pulse;
-
-    // 1. Ambient outer glow.
-    o_ctx.save();
-    o_ctx.globalCompositeOperation = 'lighter';
-    const o_ambient = o_ctx.createRadialGradient(f_cx, f_cy, f_radius * 0.2, f_cx, f_cy, f_outerGlow);
-    o_ambient.addColorStop(0, 'rgba(255, 200, 90, 0.55)');
-    o_ambient.addColorStop(0.45, 'rgba(255, 95, 20, 0.34)');
-    o_ambient.addColorStop(1, 'rgba(180, 20, 5, 0)');
-    o_ctx.fillStyle = o_ambient;
-    o_ctx.beginPath();
-    o_ctx.arc(f_cx, f_cy, f_outerGlow, 0, Math.PI * 2);
-    o_ctx.fill();
-
-    // 2. Turbulent swirling flame tail ribbons.
-    this.drawFlameTailRibbons(o_ctx, f_cx, f_cy, f_radius, f_tailAngle, f_tailLength);
-    o_ctx.restore();
-
-    // 3. Boiling magma/plasma sphere core.
-    this.drawBoilingCore(o_ctx, f_cx, f_cy, f_radius, f_tailAngle);
-  }
-
-  private drawFlameTailRibbons(
-    o_ctx: CanvasRenderingContext2D,
-    f_cx: number,
-    f_cy: number,
-    f_radius: number,
-    f_tailAngle: number,
-    f_tailLength: number
-  ): void {
-    const f_dirX = Math.cos(f_tailAngle);
-    const f_dirY = Math.sin(f_tailAngle);
-    const f_perpX = -f_dirY;
-    const f_perpY = f_dirX;
-
-    const i_ribbons = 5;
-    const i_segments = 16;
-
-    for (let i_ribbon = 0; i_ribbon < i_ribbons; i_ribbon += 1) {
-      const f_phase = i_ribbon * 1.37;
-      const f_lateralBias = ((i_ribbon / (i_ribbons - 1)) - 0.5) * f_radius * 0.85;
-      const f_ribbonLen = f_tailLength * (0.76 + (i_ribbon % 2) * 0.24);
-
-      const a_upperX: number[] = [];
-      const a_upperY: number[] = [];
-      const a_lowerX: number[] = [];
-      const a_lowerY: number[] = [];
-
-      for (let i_seg = 0; i_seg <= i_segments; i_seg += 1) {
-        const f_t = i_seg / i_segments;
-        const f_dist = f_t * f_ribbonLen;
-        const f_wave =
-          Math.sin(f_t * 6.5 - this.f_time * (8.5 + i_ribbon * 0.7) + f_phase) *
-          f_radius *
-          (0.18 + f_t * 0.55);
-        const f_curl =
-          Math.cos(f_t * 4.2 - this.f_time * 5.2 + f_phase) * f_radius * f_t * 0.22;
-
-        const f_centerX = f_cx + f_dirX * f_dist + f_perpX * (f_lateralBias * (1 - f_t * 0.6) + f_wave + f_curl);
-        const f_centerY = f_cy + f_dirY * f_dist + f_perpY * (f_lateralBias * (1 - f_t * 0.6) + f_wave + f_curl);
-
-        const f_halfWidth =
-          f_radius * (0.85 - i_ribbon * 0.08) * Math.pow(Math.max(0, 1 - f_t), 0.72) *
-          (0.85 + 0.2 * Math.sin(f_t * 9 - this.f_time * 11 + f_phase));
-
-        a_upperX.push(f_centerX + f_perpX * f_halfWidth);
-        a_upperY.push(f_centerY + f_perpY * f_halfWidth);
-        a_lowerX.push(f_centerX - f_perpX * f_halfWidth);
-        a_lowerY.push(f_centerY - f_perpY * f_halfWidth);
-      }
-
-      const o_tailGrad = o_ctx.createLinearGradient(
-        f_cx,
-        f_cy,
-        f_cx + f_dirX * f_ribbonLen,
-        f_cy + f_dirY * f_ribbonLen
-      );
-      o_tailGrad.addColorStop(0, 'rgba(255, 224, 118, 0.56)');
-      o_tailGrad.addColorStop(0.35, 'rgba(255, 130, 28, 0.42)');
-      o_tailGrad.addColorStop(0.75, 'rgba(220, 48, 12, 0.22)');
-      o_tailGrad.addColorStop(1, 'rgba(140, 16, 4, 0)');
-
-      o_ctx.fillStyle = o_tailGrad;
-      o_ctx.beginPath();
-      o_ctx.moveTo(a_upperX[0], a_upperY[0]);
-      for (let i_seg = 1; i_seg <= i_segments; i_seg += 1) {
-        o_ctx.lineTo(a_upperX[i_seg], a_upperY[i_seg]);
-      }
-      for (let i_seg = i_segments; i_seg >= 0; i_seg -= 1) {
-        o_ctx.lineTo(a_lowerX[i_seg], a_lowerY[i_seg]);
-      }
-      o_ctx.closePath();
-      o_ctx.fill();
-    }
-  }
-
-  private drawBoilingCore(
-    o_ctx: CanvasRenderingContext2D,
-    f_cx: number,
-    f_cy: number,
-    f_radius: number,
-    f_tailAngle: number
-  ): void {
-    const f_leadX = -Math.cos(f_tailAngle);
-    const f_leadY = -Math.sin(f_tailAngle);
-
-    o_ctx.save();
-    o_ctx.beginPath();
-    o_ctx.arc(f_cx, f_cy, f_radius, 0, Math.PI * 2);
-    o_ctx.clip();
-
-    // Base molten radial gradient.
-    const o_baseGrad = o_ctx.createRadialGradient(
-      f_cx + f_leadX * f_radius * 0.25,
-      f_cy + f_leadY * f_radius * 0.25,
-      f_radius * 0.08,
-      f_cx,
-      f_cy,
-      f_radius
-    );
-    o_baseGrad.addColorStop(0, '#fffce3');
-    o_baseGrad.addColorStop(0.35, '#ffbe38');
-    o_baseGrad.addColorStop(0.75, '#dc3c10');
-    o_baseGrad.addColorStop(1, '#610d05');
-    o_ctx.fillStyle = o_baseGrad;
-    o_ctx.fillRect(f_cx - f_radius, f_cy - f_radius, f_radius * 2, f_radius * 2);
-
-    // Dark magma veins drifting across the sphere.
-    const i_veins = 5;
-    for (let i_idx = 0; i_idx < i_veins; i_idx += 1) {
-      const f_ang = i_idx * 1.25 + this.f_time * (1.8 + i_idx * 0.25);
-      const f_dist = f_radius * (0.28 + 0.32 * Math.sin(this.f_time * 2.1 + i_idx));
-      const f_px = f_cx + Math.cos(f_ang) * f_dist;
-      const f_py = f_cy + Math.sin(f_ang) * f_dist;
-      const f_patchR = f_radius * (0.34 + 0.08 * Math.cos(this.f_time * 3 + i_idx));
-
-      const o_patch = o_ctx.createRadialGradient(f_px, f_py, 1, f_px, f_py, f_patchR);
-      o_patch.addColorStop(0, 'rgba(95, 14, 6, 0.72)');
-      o_patch.addColorStop(0.6, 'rgba(165, 32, 10, 0.35)');
-      o_patch.addColorStop(1, 'rgba(165, 32, 10, 0)');
-      o_ctx.fillStyle = o_patch;
-      o_ctx.beginPath();
-      o_ctx.arc(f_px, f_py, f_patchR, 0, Math.PI * 2);
-      o_ctx.fill();
-    }
-
-    // Bright boiling plasma swirls and hotspot flare.
-    o_ctx.globalCompositeOperation = 'lighter';
-    const i_swirls = 4;
-    for (let i_idx = 0; i_idx < i_swirls; i_idx += 1) {
-      const f_ang = -this.f_time * 2.7 + i_idx * 1.57;
-      const f_px = f_cx + Math.cos(f_ang) * f_radius * 0.34;
-      const f_py = f_cy + Math.sin(f_ang) * f_radius * 0.34;
-      const f_swirlR = f_radius * 0.45;
-      const o_swirl = o_ctx.createRadialGradient(f_px, f_py, 1, f_px, f_py, f_swirlR);
-      o_swirl.addColorStop(0, 'rgba(255, 250, 200, 0.78)');
-      o_swirl.addColorStop(0.5, 'rgba(255, 165, 45, 0.36)');
-      o_swirl.addColorStop(1, 'rgba(255, 90, 15, 0)');
-      o_ctx.fillStyle = o_swirl;
-      o_ctx.beginPath();
-      o_ctx.arc(f_px, f_py, f_swirlR, 0, Math.PI * 2);
-      o_ctx.fill();
-    }
-
-    const f_hotX = f_cx + f_leadX * f_radius * 0.28;
-    const f_hotY = f_cy + f_leadY * f_radius * 0.28;
-    const o_hotspot = o_ctx.createRadialGradient(f_hotX, f_hotY, 1, f_hotX, f_hotY, f_radius * 0.58);
-    o_hotspot.addColorStop(0, 'rgba(255, 255, 245, 0.95)');
-    o_hotspot.addColorStop(0.4, 'rgba(255, 215, 110, 0.55)');
-    o_hotspot.addColorStop(1, 'rgba(255, 120, 20, 0)');
-    o_ctx.fillStyle = o_hotspot;
-    o_ctx.beginPath();
-    o_ctx.arc(f_hotX, f_hotY, f_radius * 0.58, 0, Math.PI * 2);
-    o_ctx.fill();
-
-    o_ctx.restore();
-
-    // Glowing fiery rim around the core.
-    o_ctx.save();
-    o_ctx.globalCompositeOperation = 'lighter';
-    o_ctx.strokeStyle = 'rgba(255, 185, 70, 0.7)';
-    o_ctx.lineWidth = Math.max(1.5, f_radius * 0.08);
-    o_ctx.beginPath();
-    o_ctx.arc(f_cx, f_cy, f_radius, 0, Math.PI * 2);
-    o_ctx.stroke();
     o_ctx.restore();
   }
 
