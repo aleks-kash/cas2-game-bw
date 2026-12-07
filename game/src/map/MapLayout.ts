@@ -25,7 +25,7 @@ export interface IHeroEntityConfig {
   f_moveSpeed: number;
 }
 
-export type SpellVisualKind = 'fire_ball' | 'fire_comet' | 'ice_shard';
+export type SpellVisualKind = 'fire_ball' | 'fire_comet' | 'ice_shard' | 'ice_arrow';
 
 export interface ISpellDefinition {
   sid_id: string;
@@ -64,6 +64,15 @@ export const O_DEFAULT_SPELLS: readonly ISpellDefinition[] = [
     f_projectileSpeed: 24,
     f_scale: 1.0,
     i_manaCost: 25,
+  },
+  {
+    sid_id: 'ice_arrow',
+    text_name: 'Ледяная стрела',
+    sid_visual: 'ice_arrow',
+    i_damage: 70,
+    f_projectileSpeed: 28,
+    f_scale: 1.0,
+    i_manaCost: 35,
   },
 ];
 
@@ -194,7 +203,9 @@ function cloneSpell(o_spell: ISpellDefinition): ISpellDefinition {
     sid_id: o_spell.sid_id,
     text_name: o_spell.text_name,
     sid_visual:
-      o_spell.sid_visual === 'ice_shard' || o_spell.sid_visual === 'fire_comet'
+      o_spell.sid_visual === 'ice_shard' ||
+      o_spell.sid_visual === 'ice_arrow' ||
+      o_spell.sid_visual === 'fire_comet'
         ? o_spell.sid_visual
         : 'fire_ball',
     i_damage: Math.max(0, Math.round(o_spell.i_damage)),

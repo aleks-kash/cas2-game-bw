@@ -1,9 +1,10 @@
 import { ISpellDefinition, SpellVisualKind } from '../map/MapLayout';
 import { FireballVfxRenderer } from './FireballVfxRenderer';
+import { IceArrowVfxRenderer } from './IceArrowVfxRenderer';
 
 export type SpellPreviewMode = 'inspect' | 'flight';
 
-type ParticleKind = 'spark' | 'smoke' | 'flame';
+type ParticleKind = 'spark' | 'smoke' | 'flame' | 'shard';
 
 interface IPreviewParticle {
   sid_kind: ParticleKind;
@@ -15,6 +16,7 @@ interface IPreviewParticle {
   f_maxLife: number;
   f_size: number;
   f_growRate: number;
+  f_rot?: number;
 }
 
 /**
@@ -36,6 +38,7 @@ export class SpellPreviewCanvas {
   private f_spawnAccum: number;
   private readonly a_particles: IPreviewParticle[];
   private readonly o_fireballVfx: FireballVfxRenderer;
+  private readonly o_iceArrowVfx: IceArrowVfxRenderer;
 
   public constructor(o_canvas: HTMLCanvasElement, sid_mode: SpellPreviewMode) {
     this.o_canvas = o_canvas;
@@ -53,6 +56,7 @@ export class SpellPreviewCanvas {
     this.f_spawnAccum = 0;
     this.a_particles = [];
     this.o_fireballVfx = new FireballVfxRenderer();
+    this.o_iceArrowVfx = new IceArrowVfxRenderer();
   }
 
   public setSpell(o_spell: ISpellDefinition): void {
@@ -192,6 +196,30 @@ export class SpellPreviewCanvas {
       return;
     }
 
+    if (this.sid_visual === 'ice_arrow') {
+      const f_cx = f_w * 0.58;
+      const f_cy = f_h * 0.46;
+      const f_baseRadius = 32 * this.f_scale;
+      const f_angle = -0.32;
+      const f_tailLength = f_baseRadius * 4.8;
+
+      this.emitIceArrowTrail(f_cx, f_cy, f_baseRadius, f_angle + Math.PI, f_dt, 42);
+      this.advanceParticles(f_dt);
+      this.o_iceArrowVfx.render(
+        o_ctx,
+        f_w,
+        f_h,
+        f_cx,
+        f_cy,
+        f_baseRadius,
+        f_angle,
+        f_tailLength,
+        this.f_time
+      );
+      this.drawAdditiveParticles(o_ctx);
+      return;
+    }
+
     const f_cx = f_w * 0.5;
     const f_cy = f_h * 0.5;
     const f_baseRadius = 38 * this.f_scale;
@@ -291,6 +319,24 @@ export class SpellPreviewCanvas {
       return;
     }
 
+    if (this.sid_visual === 'ice_arrow') {
+      this.emitIceArrowTrail(f_projX, f_cy, f_projRadius * 1.1, Math.PI, f_dt, 58);
+      this.advanceParticles(f_dt);
+      this.o_iceArrowVfx.render(
+        o_ctx,
+        f_w,
+        f_h,
+        f_projX,
+        f_cy,
+        f_projRadius * 1.1,
+        0,
+        f_projRadius * 4.6,
+        this.f_time
+      );
+      this.drawAdditiveParticles(o_ctx);
+      return;
+    }
+
     this.f_spawnAccum += f_dt * 45;
     while (this.f_spawnAccum >= 1) {
       this.f_spawnAccum -= 1;
@@ -375,23 +421,61 @@ export class SpellPreviewCanvas {
     }
   }
 
+  private emitIceArrowTrail(
+    f_cx: number,
+    f_cy: number,
+    f_radius: number,
+    f_backAngle: number,
+    f_dt: number,
+    f_rate: number
+  ): void {
+    const f_dirX = Math.cos(f_backAngle);
+    const f_dirY = Math.sin(f_backAngle);
+    const f_perpX = -f_dirY;
+    const f_perpY = f_dirX;
+
+    this.f_spawnAccum += f_dt * f_rate;
+    while (this.f_spawnAccum >= 1) {
+      this.f_spawnAccum -= 1;
+      const f_roll = Math.random();
+      const f_spread = (Math.random() - 0.5) * f_radius * 2.1;
+      const f_speed = 45 + Math.random() * 85;
+      const is_shard = f_roll < 0.34;
+      this.a_particles.push({
+        sid_kind: is_shard ? 'shard' : 'spark',
+        f_x: f_cx + f_dirX * f_radius * (0.2 + Math.random() * 0.9) + f_perpX * f_spread,
+        f_y: f_cy + f_dirY * f_radius * (0.2 + Math.random() * 0.9) + f_perpY * f_spread,
+        f_vx: f_dirX * f_speed + f_perpX * (Math.random() - 0.5) * 42,
+        f_vy: f_dirY * f_speed + f_perpY * (Math.random() - 0.5) * 42,
+        f_life: 0,
+        f_maxLife: is_shard ? 0.5 + Math.random() * 0.35 : 0.35 + Math.random() * 0.3,
+        f_size: is_shard ? 3.8 + Math.random() * 4.2 : 1.6 + Math.random() * 2.2,
+        f_growRate: 0,
+        f_rot: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
   private spawnImpactBurst(f_x: number, f_y: number): void {
     const is_fire = this.isFireVisual();
-    const i_count = is_fire ? 28 : 16;
+    const is_arrow = this.sid_visual === 'ice_arrow';
+    const i_count = is_fire || is_arrow ? 28 : 16;
     for (let i_idx = 0; i_idx < i_count; i_idx += 1) {
       const f_ang = (i_idx / i_count) * Math.PI * 2 + Math.random() * 0.25;
       const f_speed = 45 + Math.random() * 85;
       const is_smoke = is_fire && i_idx % 3 === 0;
+      const is_shard = is_arrow && i_idx % 2 === 0;
       this.a_particles.push({
-        sid_kind: is_smoke ? 'smoke' : 'spark',
+        sid_kind: is_smoke ? 'smoke' : is_shard ? 'shard' : 'spark',
         f_x,
         f_y,
         f_vx: Math.cos(f_ang) * (is_smoke ? f_speed * 0.45 : f_speed),
         f_vy: Math.sin(f_ang) * (is_smoke ? f_speed * 0.45 : f_speed) - (is_smoke ? 16 : 0),
         f_life: 0,
-        f_maxLife: is_smoke ? 0.6 : 0.42,
-        f_size: is_smoke ? 10 * this.f_scale : 2.6 + Math.random() * 3.0,
+        f_maxLife: is_smoke ? 0.6 : 0.45,
+        f_size: is_smoke ? 10 * this.f_scale : is_shard ? 4.5 + Math.random() * 3.5 : 2.6 + Math.random() * 3.0,
         f_growRate: is_smoke ? 22 * this.f_scale : 0,
+        f_rot: Math.random() * Math.PI * 2,
       });
     }
   }
@@ -459,6 +543,9 @@ export class SpellPreviewCanvas {
       o_p.f_x += o_p.f_vx * f_dt;
       o_p.f_y += o_p.f_vy * f_dt;
       o_p.f_size = Math.max(0.5, o_p.f_size + o_p.f_growRate * f_dt);
+      if (o_p.f_rot !== undefined) {
+        o_p.f_rot += 4.2 * f_dt;
+      }
     }
   }
 
@@ -509,6 +596,26 @@ export class SpellPreviewCanvas {
         o_ctx.beginPath();
         o_ctx.arc(o_p.f_x, o_p.f_y, o_p.f_size, 0, Math.PI * 2);
         o_ctx.fill();
+        continue;
+      }
+
+      if (o_p.sid_kind === 'shard') {
+        o_ctx.save();
+        o_ctx.translate(o_p.f_x, o_p.f_y);
+        o_ctx.rotate(o_p.f_rot ?? 0);
+        const f_s = o_p.f_size;
+        o_ctx.fillStyle = `rgba(135, 228, 255, ${(f_alpha * 0.88).toFixed(2)})`;
+        o_ctx.strokeStyle = `rgba(235, 252, 255, ${(f_alpha * 0.95).toFixed(2)})`;
+        o_ctx.lineWidth = 1;
+        o_ctx.beginPath();
+        o_ctx.moveTo(f_s, 0);
+        o_ctx.lineTo(0, -f_s * 0.38);
+        o_ctx.lineTo(-f_s * 0.8, 0);
+        o_ctx.lineTo(0, f_s * 0.38);
+        o_ctx.closePath();
+        o_ctx.fill();
+        o_ctx.stroke();
+        o_ctx.restore();
         continue;
       }
 
