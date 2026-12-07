@@ -12,6 +12,11 @@ export interface IRgbColor {
   readonly f_b: number;
 }
 
+export interface IObjectScaleOverride {
+  f_width: number;
+  f_height: number;
+}
+
 export interface IBaseDefinition {
   readonly sid_team: string;
   readonly text_name: string;
@@ -19,6 +24,7 @@ export interface IBaseDefinition {
   readonly o_color: IRgbColor;
   f_facingAngle: number;
   a_anchorAngles: number[];
+  o_customScale?: IObjectScaleOverride;
 }
 
 export interface ISideWidths {
@@ -37,6 +43,7 @@ export interface ITowerDefinition {
   sid_team: string;
   o_position: IMapPoint;
   o_color: IRgbColor;
+  o_customScale?: IObjectScaleOverride;
 }
 
 export interface ICampEdgeSector {
@@ -50,6 +57,7 @@ export interface ICampDefinition {
   o_position: IMapPoint;
   f_radius: number;
   a_edgeSectors?: ICampEdgeSector[];
+  o_customScale?: IObjectScaleOverride;
 }
 
 export interface ITreePlacement {
@@ -58,6 +66,7 @@ export interface ITreePlacement {
   f_scale: number;
   f_scaleY: number;
   f_rotY: number;
+  o_customScale?: IObjectScaleOverride;
 }
 
 export interface IRockPlacement {
@@ -67,6 +76,7 @@ export interface IRockPlacement {
   f_scaleY: number;
   f_scaleZ: number;
   f_rotY: number;
+  o_customScale?: IObjectScaleOverride;
 }
 
 export interface IGrassPlacement {
@@ -75,20 +85,26 @@ export interface IGrassPlacement {
   f_widthScale: number;
   f_heightScale: number;
   f_rotY: number;
+  o_customScale?: IObjectScaleOverride;
 }
 
 export interface IMapSaveData {
   o_centerPosition?: IMapPoint;
-  a_bases?: { sid_team: string; o_position: IMapPoint; a_anchorAngles?: number[] }[];
+  a_bases?: {
+    sid_team: string;
+    o_position: IMapPoint;
+    a_anchorAngles?: number[];
+    o_customScale?: IObjectScaleOverride;
+  }[];
   a_lanes: ILaneDefinition[];
   a_riverPoints: IMapPoint[];
   a_riverSideWidths?: ISideWidths[];
-  a_towers: { sid_team: string; o_position: IMapPoint }[];
+  a_towers: { sid_team: string; o_position: IMapPoint; o_customScale?: IObjectScaleOverride }[];
   a_camps: ICampDefinition[];
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
   a_grass?: IGrassPlacement[];
-  o_objectScales?: Record<string, { f_width: number; f_height: number }>;
+  o_objectScales?: Record<string, IObjectScaleOverride>;
 }
 
 export interface IMapLayoutData {
@@ -108,7 +124,17 @@ export interface IMapLayoutData {
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
   a_grass: IGrassPlacement[];
-  o_objectScales?: Record<string, { f_width: number; f_height: number }>;
+  o_objectScales?: Record<string, IObjectScaleOverride>;
+}
+
+function cloneScaleOverride(o_scale?: IObjectScaleOverride): IObjectScaleOverride | undefined {
+  if (!o_scale) {
+    return undefined;
+  }
+  return {
+    f_width: Number(o_scale.f_width.toFixed(2)),
+    f_height: Number(o_scale.f_height.toFixed(2)),
+  };
 }
 
 function pointOnCircle(f_radius: number, f_angleDeg: number): IMapPoint {
@@ -336,6 +362,7 @@ export class MapLayout {
           if (Array.isArray(o_savedBase.a_anchorAngles) && o_savedBase.a_anchorAngles.length === 3) {
             o_target.a_anchorAngles = [...o_savedBase.a_anchorAngles];
           }
+          o_target.o_customScale = cloneScaleOverride(o_savedBase.o_customScale);
         }
       }
     }
@@ -367,12 +394,26 @@ export class MapLayout {
             a_edgeSectors: Array.isArray(o_camp.a_edgeSectors)
               ? o_camp.a_edgeSectors.map((o_sec) => ({ ...o_sec }))
               : undefined,
+            o_customScale: cloneScaleOverride(o_camp.o_customScale),
           }))
         : a_defaultCamps,
-      a_trees: has_savedData ? o_rawSaved.a_trees!.map((o_tree) => ({ ...o_tree })) : [],
-      a_rocks: has_savedData ? o_rawSaved.a_rocks!.map((o_rock) => ({ ...o_rock })) : [],
+      a_trees: has_savedData
+        ? o_rawSaved.a_trees!.map((o_tree) => ({
+            ...o_tree,
+            o_customScale: cloneScaleOverride(o_tree.o_customScale),
+          }))
+        : [],
+      a_rocks: has_savedData
+        ? o_rawSaved.a_rocks!.map((o_rock) => ({
+            ...o_rock,
+            o_customScale: cloneScaleOverride(o_rock.o_customScale),
+          }))
+        : [],
       a_grass: Array.isArray(o_rawSaved.a_grass)
-        ? o_rawSaved.a_grass.map((o_grass) => ({ ...o_grass }))
+        ? o_rawSaved.a_grass.map((o_grass) => ({
+            ...o_grass,
+            o_customScale: cloneScaleOverride(o_grass.o_customScale),
+          }))
         : [],
       o_objectScales: o_rawSaved.o_objectScales ? { ...o_rawSaved.o_objectScales } : undefined,
     };
@@ -395,13 +436,18 @@ export class MapLayout {
   }
 
   private hydrateTowers(
-    a_savedTowers: readonly { sid_team: string; o_position: IMapPoint }[],
+    a_savedTowers: readonly {
+      sid_team: string;
+      o_position: IMapPoint;
+      o_customScale?: IObjectScaleOverride;
+    }[],
     a_bases: readonly IBaseDefinition[]
   ): ITowerDefinition[] {
     return a_savedTowers.map((o_tower) => ({
       sid_team: o_tower.sid_team,
       o_position: { f_x: o_tower.o_position.f_x, f_z: o_tower.o_position.f_z },
       o_color: this.getTeamColor(o_tower.sid_team, a_bases),
+      o_customScale: cloneScaleOverride(o_tower.o_customScale),
     }));
   }
 
@@ -513,6 +559,7 @@ export class MapLayout {
           f_z: Number(o_base.o_position.f_z.toFixed(2)),
         },
         a_anchorAngles: o_base.a_anchorAngles.map((f_ang) => Number(f_ang.toFixed(4))),
+        o_customScale: cloneScaleOverride(o_base.o_customScale),
       })),
       a_lanes: this.cloneLanes(this.o_data.a_lanes),
       a_riverPoints: this.o_data.a_riverPoints.map((o_pt) => ({
@@ -531,6 +578,7 @@ export class MapLayout {
           f_x: Number(o_tower.o_position.f_x.toFixed(2)),
           f_z: Number(o_tower.o_position.f_z.toFixed(2)),
         },
+        o_customScale: cloneScaleOverride(o_tower.o_customScale),
       })),
       a_camps: this.o_data.a_camps.map((o_camp) => ({
         sid_camp: o_camp.sid_camp,
@@ -546,6 +594,7 @@ export class MapLayout {
               f_radius: Number(o_sec.f_radius.toFixed(2)),
             }))
           : undefined,
+        o_customScale: cloneScaleOverride(o_camp.o_customScale),
       })),
       a_trees: this.o_data.a_trees.map((o_tree) => ({
         f_x: Number(o_tree.f_x.toFixed(2)),
@@ -553,6 +602,7 @@ export class MapLayout {
         f_scale: Number(o_tree.f_scale.toFixed(3)),
         f_scaleY: Number(o_tree.f_scaleY.toFixed(3)),
         f_rotY: Number(o_tree.f_rotY.toFixed(3)),
+        o_customScale: cloneScaleOverride(o_tree.o_customScale),
       })),
       a_rocks: this.o_data.a_rocks.map((o_rock) => ({
         f_x: Number(o_rock.f_x.toFixed(2)),
@@ -561,6 +611,7 @@ export class MapLayout {
         f_scaleY: Number(o_rock.f_scaleY.toFixed(3)),
         f_scaleZ: Number(o_rock.f_scaleZ.toFixed(3)),
         f_rotY: Number(o_rock.f_rotY.toFixed(3)),
+        o_customScale: cloneScaleOverride(o_rock.o_customScale),
       })),
       a_grass: this.o_data.a_grass.map((o_grass) => ({
         f_x: Number(o_grass.f_x.toFixed(2)),
@@ -568,6 +619,7 @@ export class MapLayout {
         f_widthScale: Number(o_grass.f_widthScale.toFixed(3)),
         f_heightScale: Number(o_grass.f_heightScale.toFixed(3)),
         f_rotY: Number(o_grass.f_rotY.toFixed(3)),
+        o_customScale: cloneScaleOverride(o_grass.o_customScale),
       })),
       o_objectScales: this.o_data.o_objectScales,
     };

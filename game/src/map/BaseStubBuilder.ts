@@ -66,11 +66,13 @@ export class BaseStubBuilder {
       Color3.Black()
     );
 
-    const f_w = o_layout.o_objectScales?.bases?.f_width ?? 1.0;
-    const f_h = o_layout.o_objectScales?.bases?.f_height ?? 1.0;
-    const is_scaled = f_w !== 1.0 || f_h !== 1.0;
+    const f_catW = o_layout.o_objectScales?.bases?.f_width ?? 1.0;
+    const f_catH = o_layout.o_objectScales?.bases?.f_height ?? 1.0;
 
     for (const o_base of o_layout.a_bases) {
+      const f_w = o_base.o_customScale?.f_width ?? f_catW;
+      const f_h = o_base.o_customScale?.f_height ?? f_catH;
+      const is_scaled = f_w !== 1.0 || f_h !== 1.0;
       const a_teamParts: Mesh[] = [];
       const i_stoneStartIdx = a_stoneParts.length;
 

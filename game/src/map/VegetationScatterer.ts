@@ -71,8 +71,14 @@ export class VegetationScatterer {
     const a_trees = o_layoutData.a_trees;
     if (a_trees.length === 0) {
       o_treeMesh.thinInstanceCount = 0;
+      o_treeMesh.setEnabled(false);
       return;
     }
+    o_treeMesh.setEnabled(true);
+
+    const o_catScale = o_layoutData.o_objectScales?.trees;
+    const f_catW = o_catScale?.f_width ?? 1.0;
+    const f_catH = o_catScale?.f_height ?? 1.0;
 
     const a_matrices = new Float32Array(a_trees.length * 16);
     const o_scale = new Vector3();
@@ -82,7 +88,9 @@ export class VegetationScatterer {
 
     for (let i_idx = 0; i_idx < a_trees.length; i_idx++) {
       const o_tree = a_trees[i_idx];
-      o_scale.set(o_tree.f_scale, o_tree.f_scaleY, o_tree.f_scale);
+      const f_w = o_tree.o_customScale?.f_width ?? f_catW;
+      const f_h = o_tree.o_customScale?.f_height ?? f_catH;
+      o_scale.set(o_tree.f_scale * f_w, o_tree.f_scaleY * f_h, o_tree.f_scale * f_w);
       Quaternion.RotationYawPitchRollToRef(o_tree.f_rotY, 0, 0, o_rot);
       o_pos.set(o_tree.f_x, 0, o_tree.f_z);
       Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
@@ -118,8 +126,14 @@ export class VegetationScatterer {
     const a_rocks = o_layoutData.a_rocks;
     if (a_rocks.length === 0) {
       o_rockMesh.thinInstanceCount = 0;
+      o_rockMesh.setEnabled(false);
       return;
     }
+    o_rockMesh.setEnabled(true);
+
+    const o_catScale = o_layoutData.o_objectScales?.rocks;
+    const f_catW = o_catScale?.f_width ?? 1.0;
+    const f_catH = o_catScale?.f_height ?? 1.0;
 
     const a_matrices = new Float32Array(a_rocks.length * 16);
     const o_scale = new Vector3();
@@ -129,9 +143,11 @@ export class VegetationScatterer {
 
     for (let i_idx = 0; i_idx < a_rocks.length; i_idx++) {
       const o_rock = a_rocks[i_idx];
-      o_scale.set(o_rock.f_scaleX, o_rock.f_scaleY, o_rock.f_scaleZ);
+      const f_w = o_rock.o_customScale?.f_width ?? f_catW;
+      const f_h = o_rock.o_customScale?.f_height ?? f_catH;
+      o_scale.set(o_rock.f_scaleX * f_w, o_rock.f_scaleY * f_h, o_rock.f_scaleZ * f_w);
       Quaternion.RotationYawPitchRollToRef(o_rock.f_rotY, 0, 0, o_rot);
-      o_pos.set(o_rock.f_x, o_rock.f_scaleY * 0.28, o_rock.f_z);
+      o_pos.set(o_rock.f_x, o_rock.f_scaleY * f_h * 0.28, o_rock.f_z);
       Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
       o_matrix.copyToArray(a_matrices, i_idx * 16);
     }
@@ -175,8 +191,14 @@ export class VegetationScatterer {
     const a_grass = o_layoutData.a_grass;
     if (a_grass.length === 0) {
       o_grassMesh.thinInstanceCount = 0;
+      o_grassMesh.setEnabled(false);
       return;
     }
+    o_grassMesh.setEnabled(true);
+
+    const o_catScale = o_layoutData.o_objectScales?.grass;
+    const f_catW = o_catScale?.f_width ?? 1.0;
+    const f_catH = o_catScale?.f_height ?? 1.0;
 
     const a_matrices = new Float32Array(a_grass.length * 16);
     const o_scale = new Vector3();
@@ -186,7 +208,9 @@ export class VegetationScatterer {
 
     for (let i_idx = 0; i_idx < a_grass.length; i_idx++) {
       const o_grass = a_grass[i_idx];
-      o_scale.set(o_grass.f_widthScale, o_grass.f_heightScale, o_grass.f_widthScale);
+      const f_w = o_grass.o_customScale?.f_width ?? f_catW;
+      const f_h = o_grass.o_customScale?.f_height ?? f_catH;
+      o_scale.set(o_grass.f_widthScale * f_w, o_grass.f_heightScale * f_h, o_grass.f_widthScale * f_w);
       Quaternion.RotationYawPitchRollToRef(o_grass.f_rotY, 0, 0, o_rot);
       o_pos.set(o_grass.f_x, 0, o_grass.f_z);
       Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);

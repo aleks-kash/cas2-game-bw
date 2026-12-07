@@ -1,7 +1,7 @@
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Matrix } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
@@ -55,16 +55,29 @@ export class TowerBuilder {
     const a_towers = o_layout.a_towers;
     if (a_towers.length === 0) {
       o_towerMesh.thinInstanceCount = 0;
+      o_towerMesh.setEnabled(false);
       return;
     }
+    o_towerMesh.setEnabled(true);
+
+    const o_catScale = o_layout.o_objectScales?.towers;
+    const f_catW = o_catScale?.f_width ?? 1.0;
+    const f_catH = o_catScale?.f_height ?? 1.0;
 
     const a_matrices = new Float32Array(a_towers.length * 16);
     const a_colors = new Float32Array(a_towers.length * 4);
+    const o_scale = new Vector3();
+    const o_rot = Quaternion.Identity();
+    const o_pos = new Vector3();
     const o_matrix = new Matrix();
 
     for (let i_idx = 0; i_idx < a_towers.length; i_idx++) {
       const o_tower = a_towers[i_idx];
-      Matrix.TranslationToRef(o_tower.o_position.f_x, 0, o_tower.o_position.f_z, o_matrix);
+      const f_w = o_tower.o_customScale?.f_width ?? f_catW;
+      const f_h = o_tower.o_customScale?.f_height ?? f_catH;
+      o_scale.set(f_w, f_h, f_w);
+      o_pos.set(o_tower.o_position.f_x, 0, o_tower.o_position.f_z);
+      Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
       o_matrix.copyToArray(a_matrices, i_idx * 16);
 
       const i_colorOffset = i_idx * 4;

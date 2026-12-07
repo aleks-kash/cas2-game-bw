@@ -32,12 +32,14 @@ export class NeutralCampBuilder {
       return a_created;
     }
 
-    const f_w = o_layout.o_objectScales?.camps?.f_width ?? 1.0;
-    const f_h = o_layout.o_objectScales?.camps?.f_height ?? 1.0;
+    const f_catW = o_layout.o_objectScales?.camps?.f_width ?? 1.0;
+    const f_catH = o_layout.o_objectScales?.camps?.f_height ?? 1.0;
     const a_pads: Mesh[] = [];
     const a_markers: Mesh[] = [];
 
     for (const o_camp of o_layout.a_camps) {
+      const f_w = o_camp.o_customScale?.f_width ?? f_catW;
+      const f_h = o_camp.o_customScale?.f_height ?? f_catH;
       const o_pad = NeutralCampBuilder.createCampPadMesh(o_camp, o_scene);
       if (f_w !== 1.0 || f_h !== 1.0) {
         const o_scaleAroundCamp = Matrix.Translation(-o_camp.o_position.f_x, 0, -o_camp.o_position.f_z)
