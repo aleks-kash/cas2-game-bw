@@ -1,4 +1,5 @@
 import { ISpellDefinition, SpellVisualKind } from '../map/MapLayout';
+import { AcidOrbVfxRenderer } from './AcidOrbVfxRenderer';
 import { CannonShotVfxRenderer } from './CannonShotVfxRenderer';
 import { ElectroFieldVfxRenderer } from './ElectroFieldVfxRenderer';
 import { FireballVfxRenderer } from './FireballVfxRenderer';
@@ -45,6 +46,7 @@ export class SpellPreviewCanvas {
   private readonly o_electroFieldVfx: ElectroFieldVfxRenderer;
   private readonly o_cannonShotVfx: CannonShotVfxRenderer;
   private readonly o_poisonOrbVfx: PoisonOrbVfxRenderer;
+  private readonly o_acidOrbVfx: AcidOrbVfxRenderer;
 
   public constructor(o_canvas: HTMLCanvasElement, sid_mode: SpellPreviewMode) {
     this.o_canvas = o_canvas;
@@ -66,6 +68,7 @@ export class SpellPreviewCanvas {
     this.o_electroFieldVfx = new ElectroFieldVfxRenderer();
     this.o_cannonShotVfx = new CannonShotVfxRenderer();
     this.o_poisonOrbVfx = new PoisonOrbVfxRenderer();
+    this.o_acidOrbVfx = new AcidOrbVfxRenderer();
   }
 
   public setSpell(o_spell: ISpellDefinition): void {
@@ -278,6 +281,20 @@ export class SpellPreviewCanvas {
       return;
     }
 
+    if (this.sid_visual === 'acid_orb') {
+      const f_radius = 19 * this.f_scale;
+      this.o_acidOrbVfx.render(
+        o_ctx,
+        f_w * 0.62,
+        f_h * 0.62,
+        f_radius,
+        -2.42,
+        f_radius * 5.2,
+        this.f_time
+      );
+      return;
+    }
+
     const f_cx = f_w * 0.5;
     const f_cy = f_h * 0.5;
     const f_baseRadius = 38 * this.f_scale;
@@ -361,6 +378,9 @@ export class SpellPreviewCanvas {
         this.advanceParticles(f_dt);
         this.o_poisonOrbVfx.renderImpact(o_ctx, f_xEnd, f_cy, f_t, this.f_scale);
         this.drawAdditiveParticles(o_ctx);
+      } else if (this.sid_visual === 'acid_orb') {
+        const f_t = 1 - this.f_impactTimer / f_impactDuration;
+        this.o_acidOrbVfx.renderImpact(o_ctx, f_xEnd, f_cy, f_t, this.f_scale);
       } else {
         this.advanceParticles(f_dt);
         this.drawSmokeParticles(o_ctx);
@@ -396,6 +416,8 @@ export class SpellPreviewCanvas {
         this.advanceParticles(f_dt);
         this.o_poisonOrbVfx.renderImpact(o_ctx, f_xEnd, f_cy, 0, this.f_scale);
         this.drawAdditiveParticles(o_ctx);
+      } else if (this.sid_visual === 'acid_orb') {
+        this.o_acidOrbVfx.renderImpact(o_ctx, f_xEnd, f_cy, 0, this.f_scale);
       } else {
         this.spawnImpactBurst(f_xEnd, f_cy);
         this.advanceParticles(f_dt);
@@ -499,6 +521,13 @@ export class SpellPreviewCanvas {
         this.f_time
       );
       this.drawAdditiveParticles(o_ctx);
+      return;
+    }
+
+    if (this.sid_visual === 'acid_orb') {
+      const f_orbR = 11 * this.f_scale;
+      const f_tailLen = Math.min(f_orbR * 5.2, Math.max(22, f_projX - f_xStart));
+      this.o_acidOrbVfx.render(o_ctx, f_projX, f_cy, f_orbR, Math.PI, f_tailLen, this.f_time);
       return;
     }
 
