@@ -197,13 +197,13 @@ export class SpellPreviewCanvas {
     }
 
     if (this.sid_visual === 'ice_arrow') {
-      const f_cx = f_w * 0.58;
-      const f_cy = f_h * 0.46;
-      const f_baseRadius = 32 * this.f_scale;
-      const f_angle = -0.32;
-      const f_tailLength = f_baseRadius * 4.8;
+      const f_cx = f_w * 0.56;
+      const f_cy = f_h * 0.48;
+      const f_baseRadius = 33 * this.f_scale;
+      const f_angle = -0.28;
+      const f_tailLength = f_baseRadius * 4.2;
 
-      this.emitIceArrowTrail(f_cx, f_cy, f_baseRadius, f_angle + Math.PI, f_dt, 42);
+      this.emitIceArrowTrail(f_cx, f_cy, f_baseRadius, f_angle + Math.PI, f_dt, 56);
       this.advanceParticles(f_dt);
       this.o_iceArrowVfx.render(
         o_ctx,
@@ -438,18 +438,20 @@ export class SpellPreviewCanvas {
     while (this.f_spawnAccum >= 1) {
       this.f_spawnAccum -= 1;
       const f_roll = Math.random();
-      const f_spread = (Math.random() - 0.5) * f_radius * 2.1;
-      const f_speed = 45 + Math.random() * 85;
-      const is_shard = f_roll < 0.34;
+      const f_spread = (Math.random() - 0.5) * f_radius * 2.5;
+      const f_speed = 48 + Math.random() * 92;
+      const is_shard = f_roll < 0.36;
+      const f_vortexBias = f_roll < 0.5 ? 1.4 + Math.random() * 1.3 : -0.2 + Math.random() * 1.1;
+      const f_swirlTangential = (Math.random() - 0.5) * 65;
       this.a_particles.push({
         sid_kind: is_shard ? 'shard' : 'spark',
-        f_x: f_cx + f_dirX * f_radius * (0.2 + Math.random() * 0.9) + f_perpX * f_spread,
-        f_y: f_cy + f_dirY * f_radius * (0.2 + Math.random() * 0.9) + f_perpY * f_spread,
-        f_vx: f_dirX * f_speed + f_perpX * (Math.random() - 0.5) * 42,
-        f_vy: f_dirY * f_speed + f_perpY * (Math.random() - 0.5) * 42,
+        f_x: f_cx + f_dirX * f_radius * f_vortexBias + f_perpX * f_spread,
+        f_y: f_cy + f_dirY * f_radius * f_vortexBias + f_perpY * f_spread,
+        f_vx: f_dirX * f_speed + f_perpX * f_swirlTangential,
+        f_vy: f_dirY * f_speed + f_perpY * f_swirlTangential,
         f_life: 0,
-        f_maxLife: is_shard ? 0.5 + Math.random() * 0.35 : 0.35 + Math.random() * 0.3,
-        f_size: is_shard ? 3.8 + Math.random() * 4.2 : 1.6 + Math.random() * 2.2,
+        f_maxLife: is_shard ? 0.55 + Math.random() * 0.38 : 0.38 + Math.random() * 0.32,
+        f_size: is_shard ? 3.5 + Math.random() * 4.6 : 1.3 + Math.random() * 2.1,
         f_growRate: 0,
         f_rot: Math.random() * Math.PI * 2,
       });
