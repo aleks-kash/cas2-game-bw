@@ -115,14 +115,17 @@ export class MapWorld {
     }
 
     if ((sid_layer === 'all' || sid_layer === 'towers') && this.o_towerMesh) {
+      this.a_baseMatricesCache.delete(this.o_towerMesh);
       TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
     }
 
     if ((sid_layer === 'all' || sid_layer === 'trees') && this.o_treeMesh) {
+      this.a_baseMatricesCache.delete(this.o_treeMesh);
       VegetationScatterer.updateTrees(this.o_treeMesh, this.o_layout.o_data);
     }
 
     if ((sid_layer === 'all' || sid_layer === 'rocks') && this.o_rockMesh) {
+      this.a_baseMatricesCache.delete(this.o_rockMesh);
       VegetationScatterer.updateRocks(this.o_rockMesh, this.o_layout.o_data);
     }
 
@@ -140,12 +143,14 @@ export class MapWorld {
     }
 
     if ((sid_layer === 'all' || sid_layer === 'grass') && this.o_grassMesh) {
+      this.a_baseMatricesCache.delete(this.o_grassMesh);
       VegetationScatterer.updateGrass(this.o_grassMesh, this.o_layout.o_data);
     }
 
     if (sid_layer === 'all') {
       this.a_baseMatricesCache.clear();
     }
+    this.applySavedObjectScales();
   }
 
   public setLayerScale(
