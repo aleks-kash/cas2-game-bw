@@ -77,6 +77,16 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'intelligence', i_value: 7 },
     ],
   },
+  {
+    sid_id: 'staff_arcane',
+    text_name: 'Арканный посох',
+    sid_category: 'staff',
+    a_stats: [
+      { sid_key: 'damage', i_value: 20 },
+      { sid_key: 'intelligence', i_value: 12 },
+      { sid_key: 'mana', i_value: 60 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
