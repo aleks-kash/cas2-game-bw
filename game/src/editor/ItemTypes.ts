@@ -183,6 +183,17 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'mana', i_value: 80 },
     ],
   },
+  {
+    sid_id: 'armor_dragon',
+    text_name: 'Драконья броня',
+    sid_category: 'armor',
+    a_stats: [
+      { sid_key: 'armor', i_value: 45 },
+      { sid_key: 'strength', i_value: 16 },
+      { sid_key: 'stamina', i_value: 20 },
+      { sid_key: 'crit_chance', i_value: 5 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
