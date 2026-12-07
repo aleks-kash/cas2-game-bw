@@ -39,7 +39,12 @@ export class NeutralCampBuilder {
 
     for (const o_camp of o_layout.a_camps) {
       const o_pad = NeutralCampBuilder.createCampPadMesh(o_camp, o_scene);
-      o_pad.scaling.set(f_w, f_h, f_w);
+      if (f_w !== 1.0 || f_h !== 1.0) {
+        const o_scaleAroundCamp = Matrix.Translation(-o_camp.o_position.f_x, 0, -o_camp.o_position.f_z)
+          .multiply(Matrix.Scaling(f_w, f_h, f_w))
+          .multiply(Matrix.Translation(o_camp.o_position.f_x, 0, o_camp.o_position.f_z));
+        o_pad.bakeTransformIntoVertices(o_scaleAroundCamp);
+      }
       a_pads.push(o_pad);
 
       for (let i_marker = 0; i_marker < 3; i_marker++) {
