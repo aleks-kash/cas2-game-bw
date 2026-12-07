@@ -106,6 +106,16 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'mana', i_value: 30 },
     ],
   },
+  {
+    sid_id: 'book_pyromancy',
+    text_name: 'Том пиромантии',
+    sid_category: 'book',
+    a_stats: [
+      { sid_key: 'damage', i_value: 15 },
+      { sid_key: 'intelligence', i_value: 9 },
+      { sid_key: 'crit_chance', i_value: 5 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
