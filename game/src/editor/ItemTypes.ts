@@ -1,0 +1,85 @@
+export type TItemCategory = 'staff' | 'book' | 'armor';
+
+export type TItemStatKey =
+  | 'strength'
+  | 'stamina'
+  | 'damage'
+  | 'intelligence'
+  | 'armor'
+  | 'mana'
+  | 'speed'
+  | 'crit_chance';
+
+export interface IItemStatDefinition {
+  sid_key: TItemStatKey;
+  text_name: string;
+  i_defaultValue: number;
+  i_min: number;
+  i_max: number;
+}
+
+export interface IItemStatEntry {
+  sid_key: TItemStatKey;
+  i_value: number;
+}
+
+export interface IItemDefinition {
+  sid_id: string;
+  text_name: string;
+  sid_category: TItemCategory;
+  a_stats: IItemStatEntry[];
+}
+
+export const A_ITEM_CATEGORIES: Array<{ sid_category: TItemCategory; text_name: string }> = [
+  { sid_category: 'staff', text_name: 'Посох' },
+  { sid_category: 'book', text_name: 'Книга' },
+  { sid_category: 'armor', text_name: 'Броня' },
+];
+
+export const A_AVAILABLE_ITEM_STATS: IItemStatDefinition[] = [
+  { sid_key: 'strength', text_name: 'Сила', i_defaultValue: 5, i_min: 0, i_max: 200 },
+  { sid_key: 'stamina', text_name: 'Выносливость', i_defaultValue: 5, i_min: 0, i_max: 200 },
+  { sid_key: 'damage', text_name: 'Урон', i_defaultValue: 10, i_min: 0, i_max: 500 },
+  { sid_key: 'intelligence', text_name: 'Интеллект', i_defaultValue: 5, i_min: 0, i_max: 200 },
+  { sid_key: 'armor', text_name: 'Броня', i_defaultValue: 8, i_min: 0, i_max: 300 },
+  { sid_key: 'mana', text_name: 'Мана', i_defaultValue: 25, i_min: 0, i_max: 1000 },
+  { sid_key: 'speed', text_name: 'Скорость', i_defaultValue: 2, i_min: 0, i_max: 100 },
+  { sid_key: 'crit_chance', text_name: 'Крит. шанс (%)', i_defaultValue: 5, i_min: 0, i_max: 100 },
+];
+
+export const A_DEFAULT_ITEMS: IItemDefinition[] = [];
+
+export function cloneItem(o_item: IItemDefinition): IItemDefinition {
+  return {
+    sid_id: o_item.sid_id,
+    text_name: o_item.text_name,
+    sid_category: o_item.sid_category,
+    a_stats: o_item.a_stats.map((o_stat) => ({ ...o_stat })),
+  };
+}
+
+export function hydrateItems(a_raw?: IItemDefinition[]): IItemDefinition[] {
+  if (!Array.isArray(a_raw) || a_raw.length === 0) {
+    return A_DEFAULT_ITEMS.map((o_item) => cloneItem(o_item));
+  }
+  const a_byId = new Map<string, IItemDefinition>();
+  for (const o_raw of a_raw) {
+    if (o_raw && typeof o_raw.sid_id === 'string') {
+      a_byId.set(o_raw.sid_id, cloneItem(o_raw));
+    }
+  }
+  const a_result: IItemDefinition[] = [];
+  for (const o_default of A_DEFAULT_ITEMS) {
+    const o_saved = a_byId.get(o_default.sid_id);
+    if (o_saved) {
+      a_result.push(o_saved);
+      a_byId.delete(o_default.sid_id);
+    } else {
+      a_result.push(cloneItem(o_default));
+    }
+  }
+  for (const o_extra of a_byId.values()) {
+    a_result.push(o_extra);
+  }
+  return a_result;
+}
