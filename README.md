@@ -11,7 +11,14 @@ A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon
 
 ## 📋 Changelog
 
-### [v0.0.4] — Developer Mode & Object Editor (Current)
+### [v0.0.5] — Per-Object Inspector (Current)
+* Added per-object selection in the Object Editor (Trees, Rocks, Towers, Camps, Bases, Grass) with a bright blue highlight and base ring.
+* Added a left-side inspector panel to adjust height and width individually for the selected object, overriding global category settings.
+* Added yellow black-bordered indicator spheres above objects that have personal settings.
+* Added a **Reset Settings** button with a confirmation dialog (`Подтвердить` / `Отмена`) to restore category defaults and remove the indicator sphere.
+* Fixed page reload after saving in the Object Editor to reopen the Object Editor directly.
+
+### [v0.0.4] — Developer Mode & Object Editor
 * Added Developer Mode (`F2`) with a top banner and a root menu to switch between **Map Editor** and **Object Editor**, plus breadcrumb navigation (`Назад -> ...`).
 * Added **Object Editor** with category accordions (Trees, Rocks, Towers, Camps, Bases, Grass), width/height scale sliders applied across all objects of each type, RMB camera panning, and saving scales to `map.json`.
 * Fixed base marker meshes and path indicator meshes rendering at world origin when inactive.
