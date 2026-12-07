@@ -629,7 +629,16 @@ export class MapEditorController {
     window.addEventListener('pointerup', this.fn_onPointerUp);
 
     const o_params = new URLSearchParams(window.location.search);
-    if (o_params.get('editor') === '1' || sessionStorage.getItem('cast_run_editor_open') === '1') {
+    const s_savedEditor = sessionStorage.getItem('cast_run_editor_open');
+    if (s_savedEditor === 'objects') {
+      this.setDevModeOpen(true);
+      this.o_devModeOverlay.setMenuVisible(false);
+      this.setObjectEditorOpen(true);
+    } else if (
+      o_params.get('editor') === '1' ||
+      s_savedEditor === '1' ||
+      s_savedEditor === 'map'
+    ) {
       this.setDevModeOpen(true);
       this.o_devModeOverlay.setMenuVisible(false);
       this.setOpen(true);
@@ -663,6 +672,11 @@ export class MapEditorController {
     document.body.style.cursor = '';
     this.o_canvas.style.cursor = '';
     this.o_objectEditor.setOpen(is_open);
+    if (is_open) {
+      sessionStorage.setItem('cast_run_editor_open', 'objects');
+    } else if (sessionStorage.getItem('cast_run_editor_open') === 'objects') {
+      sessionStorage.removeItem('cast_run_editor_open');
+    }
   }
 
   private setOpen(is_open: boolean): void {
@@ -677,8 +691,8 @@ export class MapEditorController {
     this.clearSelection();
     this.o_overlay.setVisible(is_open);
     if (is_open) {
-      sessionStorage.setItem('cast_run_editor_open', '1');
-    } else {
+      sessionStorage.setItem('cast_run_editor_open', 'map');
+    } else if (sessionStorage.getItem('cast_run_editor_open') !== 'objects') {
       sessionStorage.removeItem('cast_run_editor_open');
     }
     this.refreshNodeMarkers();
