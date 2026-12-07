@@ -8,7 +8,15 @@ export interface IItemVisualStyle {
   sid_shape: string;
 }
 
-const O_ITEM_STYLES: Record<string, IItemVisualStyle> = {};
+const O_ITEM_STYLES: Record<string, IItemVisualStyle> = {
+  staff_oak: {
+    s_primary: '#6b4226',
+    s_secondary: '#b07d4f',
+    s_accent: '#84cc16',
+    s_glow: 'rgba(132, 204, 22, 0.45)',
+    sid_shape: 'orb',
+  },
+};
 
 export function registerItemVisualStyle(sid_id: string, o_style: IItemVisualStyle): void {
   O_ITEM_STYLES[sid_id] = o_style;

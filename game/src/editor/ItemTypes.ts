@@ -47,7 +47,17 @@ export const A_AVAILABLE_ITEM_STATS: IItemStatDefinition[] = [
   { sid_key: 'crit_chance', text_name: 'Крит. шанс (%)', i_defaultValue: 5, i_min: 0, i_max: 100 },
 ];
 
-export const A_DEFAULT_ITEMS: IItemDefinition[] = [];
+export const A_DEFAULT_ITEMS: IItemDefinition[] = [
+  {
+    sid_id: 'staff_oak',
+    text_name: 'Дубовый посох',
+    sid_category: 'staff',
+    a_stats: [
+      { sid_key: 'damage', i_value: 12 },
+      { sid_key: 'intelligence', i_value: 4 },
+    ],
+  },
+];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
   return {
