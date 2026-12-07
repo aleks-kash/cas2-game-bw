@@ -116,6 +116,15 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'crit_chance', i_value: 5 },
     ],
   },
+  {
+    sid_id: 'book_cryomancy',
+    text_name: 'Гримуар льда',
+    sid_category: 'book',
+    a_stats: [
+      { sid_key: 'mana', i_value: 75 },
+      { sid_key: 'intelligence', i_value: 10 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
