@@ -123,18 +123,18 @@ export class IceArrowVfxRenderer {
           );
 
           if (f_vortexDensity > 0.015) {
-            const f_clampedV = Math.min(1.15, f_vortexDensity * 1.35);
-            f_vortexAlpha = Math.min(0.92, f_clampedV);
-            if (f_clampedV < 0.42) {
-              const f_t = f_clampedV / 0.42;
-              f_vortexR = 13 + f_t * 55;
-              f_vortexG = 86 + f_t * 98;
-              f_vortexB = 153 + f_t * 89;
+            const f_clampedV = Math.min(1.25, f_vortexDensity * 1.55);
+            f_vortexAlpha = Math.min(0.95, f_clampedV);
+            if (f_clampedV < 0.36) {
+              const f_t = f_clampedV / 0.36;
+              f_vortexR = 8 + f_t * 52;
+              f_vortexG = 72 + f_t * 110;
+              f_vortexB = 145 + f_t * 100;
             } else {
-              const f_t = Math.min(1, (f_clampedV - 0.42) / 0.73);
-              f_vortexR = 68 + f_t * 158;
-              f_vortexG = 184 + f_t * 62;
-              f_vortexB = 242 + f_t * 13;
+              const f_t = Math.min(1, (f_clampedV - 0.36) / 0.89);
+              f_vortexR = 60 + f_t * 180;
+              f_vortexG = 182 + f_t * 70;
+              f_vortexB = 245 + f_t * 10;
             }
           }
         }
@@ -177,10 +177,10 @@ export class IceArrowVfxRenderer {
           // Bright icy rim at silhouette edges and spikes.
           const f_rim = Math.max(0, 1 - Math.abs(f_iceDist) * 10) * 0.62;
 
-          const f_baseShade = 0.25 + f_lightDot * 0.65 + f_hCenter * 0.32;
-          f_iceR = 7 + f_baseShade * 24 + f_subsurface * 38 + (f_spec + f_cracks + f_rim) * 210;
-          f_iceG = 28 + f_baseShade * 88 + f_subsurface * 165 + (f_spec + f_cracks + f_rim) * 215;
-          f_iceB = 51 + f_baseShade * 135 + f_subsurface * 185 + (f_spec + f_cracks + f_rim) * 185;
+          const f_baseShade = Math.pow(Math.max(0, 0.16 + f_lightDot * 0.72 + f_hCenter * 0.28), 1.35);
+          f_iceR = 3 + f_baseShade * 28 + f_subsurface * 46 + (f_spec + f_cracks + f_rim) * 235;
+          f_iceG = 14 + f_baseShade * 96 + f_subsurface * 185 + (f_spec + f_cracks + f_rim) * 238;
+          f_iceB = 28 + f_baseShade * 148 + f_subsurface * 210 + (f_spec + f_cracks + f_rim) * 205;
         }
 
         // 3. Composite ice arrow over vortex, letting foreground mist partially wrap the rear shaft.
@@ -229,6 +229,103 @@ export class IceArrowVfxRenderer {
     o_ctx.imageSmoothingEnabled = true;
     o_ctx.imageSmoothingQuality = 'high';
     o_ctx.drawImage(this.o_offCanvas, 0, 0, f_viewW, f_viewH);
+    o_ctx.restore();
+
+    this.drawHiResIceDetails(o_ctx, f_cx, f_cy, f_radius, f_angle, f_time);
+  }
+
+  private drawHiResIceDetails(
+    o_ctx: CanvasRenderingContext2D,
+    f_cx: number,
+    f_cy: number,
+    f_radius: number,
+    f_angle: number,
+    f_time: number
+  ): void {
+    o_ctx.save();
+    o_ctx.translate(f_cx, f_cy);
+    o_ctx.rotate(f_angle);
+
+    // 1. Crisp 3D crystal crown spikes along upper/lower flanks and base collar.
+    const a_spikes: [number, number, number, number, number][] = [
+      [f_radius * 0.95, -f_radius * 0.26, f_radius * 0.55, -f_radius * 0.56, f_radius * 0.14],
+      [f_radius * 0.52, -f_radius * 0.38, f_radius * 0.08, -f_radius * 0.78, f_radius * 0.18],
+      [-f_radius * 0.08, -f_radius * 0.45, -f_radius * 0.48, -f_radius * 0.92, f_radius * 0.2],
+      [-f_radius * 0.48, -f_radius * 0.3, -f_radius * 0.78, -f_radius * 0.54, f_radius * 0.14],
+      [f_radius * 0.92, f_radius * 0.24, f_radius * 0.48, f_radius * 0.52, f_radius * 0.13],
+      [f_radius * 0.45, f_radius * 0.36, -f_radius * 0.02, f_radius * 0.76, f_radius * 0.17],
+      [-f_radius * 0.12, f_radius * 0.42, -f_radius * 0.52, f_radius * 0.88, f_radius * 0.19],
+      [-f_radius * 0.48, f_radius * 0.28, -f_radius * 0.76, f_radius * 0.48, f_radius * 0.13],
+    ];
+
+    for (const [f_bx, f_by, f_tx, f_ty, f_w] of a_spikes) {
+      // Dark shadow half of the crystal spike.
+      o_ctx.fillStyle = 'rgba(7, 28, 56, 0.78)';
+      o_ctx.beginPath();
+      o_ctx.moveTo(f_tx, f_ty);
+      o_ctx.lineTo(f_bx + f_w * 0.7, f_by);
+      o_ctx.lineTo(f_bx, f_by);
+      o_ctx.closePath();
+      o_ctx.fill();
+
+      // Bright lit crystal facet.
+      o_ctx.fillStyle = 'rgba(135, 224, 255, 0.52)';
+      o_ctx.beginPath();
+      o_ctx.moveTo(f_tx, f_ty);
+      o_ctx.lineTo(f_bx - f_w * 0.7, f_by);
+      o_ctx.lineTo(f_bx, f_by);
+      o_ctx.closePath();
+      o_ctx.fill();
+
+      // Razor-sharp specular edge.
+      o_ctx.strokeStyle = 'rgba(232, 252, 255, 0.88)';
+      o_ctx.lineWidth = 1.05;
+      o_ctx.beginPath();
+      o_ctx.moveTo(f_bx - f_w * 0.7, f_by);
+      o_ctx.lineTo(f_tx, f_ty);
+      o_ctx.stroke();
+    }
+
+    // 2. Fine internal fracture webbing and bright spine glint.
+    o_ctx.strokeStyle = 'rgba(225, 249, 255, 0.55)';
+    o_ctx.lineWidth = 0.85;
+    const a_web: [number, number, number, number][] = [
+      [f_radius * 1.7, 0, f_radius * 0.45, -f_radius * 0.08],
+      [f_radius * 1.35, -f_radius * 0.04, f_radius * 0.72, -f_radius * 0.36],
+      [f_radius * 1.1, f_radius * 0.06, f_radius * 0.32, f_radius * 0.34],
+      [f_radius * 0.65, -f_radius * 0.14, -f_radius * 0.25, -f_radius * 0.46],
+      [f_radius * 0.42, f_radius * 0.1, -f_radius * 0.35, f_radius * 0.32],
+      [f_radius * 0.05, -f_radius * 0.22, -f_radius * 0.65, -f_radius * 0.05],
+      [-f_radius * 0.2, f_radius * 0.14, -f_radius * 1.35, f_radius * 0.04],
+    ];
+    o_ctx.beginPath();
+    for (const [f_ax, f_ay, f_bx, f_by] of a_web) {
+      o_ctx.moveTo(f_ax, f_ay);
+      o_ctx.lineTo(f_bx, f_by);
+    }
+    o_ctx.stroke();
+
+    // Specular spine highlight toward the tip.
+    o_ctx.globalCompositeOperation = 'lighter';
+    o_ctx.strokeStyle = 'rgba(240, 253, 255, 0.85)';
+    o_ctx.lineWidth = 1.6;
+    o_ctx.beginPath();
+    o_ctx.moveTo(f_radius * 1.72, 0);
+    o_ctx.lineTo(f_radius * 0.55, -f_radius * 0.18);
+    o_ctx.stroke();
+
+    // 3. Swirling translucent frost arcs wrapping the rear shaft.
+    for (let i_arc = 0; i_arc < 3; i_arc += 1) {
+      const f_arcX = -f_radius * (1.35 + i_arc * 0.55);
+      const f_arcR = f_radius * (0.65 + i_arc * 0.28);
+      const f_rot = f_time * (2.6 + i_arc * 0.4) + i_arc * 1.8;
+      o_ctx.strokeStyle = `rgba(180, 240, 255, ${(0.34 - i_arc * 0.07).toFixed(2)})`;
+      o_ctx.lineWidth = 1.8 - i_arc * 0.3;
+      o_ctx.beginPath();
+      o_ctx.ellipse(f_arcX, 0, f_arcR * 0.45, f_arcR, 0, f_rot, f_rot + Math.PI * 1.15);
+      o_ctx.stroke();
+    }
+
     o_ctx.restore();
   }
 

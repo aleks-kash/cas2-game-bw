@@ -25,7 +25,12 @@ export interface IHeroEntityConfig {
   f_moveSpeed: number;
 }
 
-export type SpellVisualKind = 'fire_ball' | 'fire_comet' | 'ice_shard' | 'ice_arrow';
+export type SpellVisualKind =
+  | 'fire_ball'
+  | 'fire_comet'
+  | 'ice_shard'
+  | 'ice_arrow'
+  | 'electro_field';
 
 export interface ISpellDefinition {
   sid_id: string;
@@ -73,6 +78,15 @@ export const O_DEFAULT_SPELLS: readonly ISpellDefinition[] = [
     f_projectileSpeed: 28,
     f_scale: 1.0,
     i_manaCost: 35,
+  },
+  {
+    sid_id: 'electro_field',
+    text_name: 'Область электрошока',
+    sid_visual: 'electro_field',
+    i_damage: 110,
+    f_projectileSpeed: 26,
+    f_scale: 1.0,
+    i_manaCost: 55,
   },
 ];
 
@@ -205,6 +219,7 @@ function cloneSpell(o_spell: ISpellDefinition): ISpellDefinition {
     sid_visual:
       o_spell.sid_visual === 'ice_shard' ||
       o_spell.sid_visual === 'ice_arrow' ||
+      o_spell.sid_visual === 'electro_field' ||
       o_spell.sid_visual === 'fire_comet'
         ? o_spell.sid_visual
         : 'fire_ball',

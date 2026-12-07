@@ -1,4 +1,5 @@
 import { ISpellDefinition, SpellVisualKind } from '../map/MapLayout';
+import { ElectroFieldVfxRenderer } from './ElectroFieldVfxRenderer';
 import { FireballVfxRenderer } from './FireballVfxRenderer';
 import { IceArrowVfxRenderer } from './IceArrowVfxRenderer';
 
@@ -39,6 +40,7 @@ export class SpellPreviewCanvas {
   private readonly a_particles: IPreviewParticle[];
   private readonly o_fireballVfx: FireballVfxRenderer;
   private readonly o_iceArrowVfx: IceArrowVfxRenderer;
+  private readonly o_electroFieldVfx: ElectroFieldVfxRenderer;
 
   public constructor(o_canvas: HTMLCanvasElement, sid_mode: SpellPreviewMode) {
     this.o_canvas = o_canvas;
@@ -57,6 +59,7 @@ export class SpellPreviewCanvas {
     this.a_particles = [];
     this.o_fireballVfx = new FireballVfxRenderer();
     this.o_iceArrowVfx = new IceArrowVfxRenderer();
+    this.o_electroFieldVfx = new ElectroFieldVfxRenderer();
   }
 
   public setSpell(o_spell: ISpellDefinition): void {
@@ -220,6 +223,20 @@ export class SpellPreviewCanvas {
       return;
     }
 
+    if (this.sid_visual === 'electro_field') {
+      this.o_electroFieldVfx.render(
+        o_ctx,
+        f_w * 0.5,
+        f_h * 0.68,
+        88 * this.f_scale,
+        38 * this.f_scale,
+        0,
+        this.f_time,
+        1
+      );
+      return;
+    }
+
     const f_cx = f_w * 0.5;
     const f_cy = f_h * 0.5;
     const f_baseRadius = 38 * this.f_scale;
@@ -271,12 +288,27 @@ export class SpellPreviewCanvas {
     this.drawEndpointMarker(o_ctx, f_xStart, f_cy, 'Точка A', '#7be098');
     this.drawEndpointMarker(o_ctx, f_xEnd, f_cy, 'Точка B', '#ff9b71');
 
+    const f_impactDuration = this.sid_visual === 'electro_field' ? 1.1 : 0.45;
     if (this.f_impactTimer > 0) {
       this.f_impactTimer = Math.max(0, this.f_impactTimer - f_dt);
-      this.advanceParticles(f_dt);
-      this.drawSmokeParticles(o_ctx);
-      this.drawImpactRing(o_ctx, f_xEnd, f_cy, 1 - this.f_impactTimer / 0.45);
-      this.drawAdditiveParticles(o_ctx);
+      if (this.sid_visual === 'electro_field') {
+        const f_fade = Math.min(1, this.f_impactTimer / 0.25);
+        this.o_electroFieldVfx.render(
+          o_ctx,
+          f_xEnd,
+          f_cy,
+          52 * this.f_scale,
+          24 * this.f_scale,
+          0,
+          this.f_time,
+          f_fade
+        );
+      } else {
+        this.advanceParticles(f_dt);
+        this.drawSmokeParticles(o_ctx);
+        this.drawImpactRing(o_ctx, f_xEnd, f_cy, 1 - this.f_impactTimer / f_impactDuration);
+        this.drawAdditiveParticles(o_ctx);
+      }
       if (this.f_impactTimer === 0) {
         this.f_flightProgress = 0;
       }
@@ -287,11 +319,24 @@ export class SpellPreviewCanvas {
     this.f_flightProgress += f_travelRate * f_dt;
     if (this.f_flightProgress >= 1) {
       this.f_flightProgress = 1;
-      this.f_impactTimer = 0.45;
-      this.spawnImpactBurst(f_xEnd, f_cy);
-      this.advanceParticles(f_dt);
-      this.drawSmokeParticles(o_ctx);
-      this.drawAdditiveParticles(o_ctx);
+      this.f_impactTimer = f_impactDuration;
+      if (this.sid_visual === 'electro_field') {
+        this.o_electroFieldVfx.render(
+          o_ctx,
+          f_xEnd,
+          f_cy,
+          52 * this.f_scale,
+          24 * this.f_scale,
+          0,
+          this.f_time,
+          1
+        );
+      } else {
+        this.spawnImpactBurst(f_xEnd, f_cy);
+        this.advanceParticles(f_dt);
+        this.drawSmokeParticles(o_ctx);
+        this.drawAdditiveParticles(o_ctx);
+      }
       return;
     }
 
@@ -334,6 +379,34 @@ export class SpellPreviewCanvas {
         this.f_time
       );
       this.drawAdditiveParticles(o_ctx);
+      return;
+    }
+
+    if (this.sid_visual === 'electro_field') {
+      const f_tailStart = Math.max(f_xStart, f_projX - 52 * this.f_scale);
+      this.o_electroFieldVfx.drawJaggedBolt(
+        o_ctx,
+        f_tailStart,
+        f_cy,
+        f_projX,
+        f_cy,
+        7,
+        10 * this.f_scale,
+        Math.floor(this.f_time * 18),
+        0.95
+      );
+      o_ctx.save();
+      o_ctx.globalCompositeOperation = 'lighter';
+      const f_orbR = 14 * this.f_scale;
+      const o_orb = o_ctx.createRadialGradient(f_projX, f_cy, 1, f_projX, f_cy, f_orbR);
+      o_orb.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      o_orb.addColorStop(0.45, 'rgba(110, 200, 255, 0.65)');
+      o_orb.addColorStop(1, 'rgba(40, 115, 255, 0)');
+      o_ctx.fillStyle = o_orb;
+      o_ctx.beginPath();
+      o_ctx.arc(f_projX, f_cy, f_orbR, 0, Math.PI * 2);
+      o_ctx.fill();
+      o_ctx.restore();
       return;
     }
 
