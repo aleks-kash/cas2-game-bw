@@ -204,7 +204,7 @@ export class SpellPreviewCanvas {
       const f_cy = f_h * 0.48;
       const f_baseRadius = 33 * this.f_scale;
       const f_angle = -0.28;
-      const f_tailLength = f_baseRadius * 4.2;
+      const f_tailLength = f_baseRadius * 5.2;
 
       this.emitIceArrowTrail(f_cx, f_cy, f_baseRadius, f_angle + Math.PI, f_dt, 56);
       this.advanceParticles(f_dt);
@@ -365,7 +365,10 @@ export class SpellPreviewCanvas {
     }
 
     if (this.sid_visual === 'ice_arrow') {
-      this.emitIceArrowTrail(f_projX, f_cy, f_projRadius * 1.1, Math.PI, f_dt, 58);
+      const f_arrowRadius = f_projRadius * 1.1;
+      const f_maxTrail = Math.max(f_arrowRadius * 2.5, f_projX - f_xStart);
+      const f_tailLength = Math.min(f_arrowRadius * 8.5, f_maxTrail);
+      this.emitIceArrowTrail(f_projX, f_cy, f_arrowRadius, Math.PI, f_dt, 58);
       this.advanceParticles(f_dt);
       this.o_iceArrowVfx.render(
         o_ctx,
@@ -373,9 +376,9 @@ export class SpellPreviewCanvas {
         f_h,
         f_projX,
         f_cy,
-        f_projRadius * 1.1,
+        f_arrowRadius,
         0,
-        f_projRadius * 4.6,
+        f_tailLength,
         this.f_time
       );
       this.drawAdditiveParticles(o_ctx);

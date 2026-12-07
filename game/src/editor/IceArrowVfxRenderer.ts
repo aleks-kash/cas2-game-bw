@@ -58,11 +58,10 @@ export class IceArrowVfxRenderer {
     const f_invRadius = 1 / f_radius;
     const f_invTailLen = 1 / Math.max(1, f_tailLength);
     const f_minAlong = -f_radius * 2.15;
-    const f_maxAlong = f_tailLength * 1.15;
-    const f_maxPerp = f_radius * 2.55;
+    const f_maxAlong = f_tailLength * 1.12;
+    const f_maxPerp = f_radius * 2.35;
 
-    const f_vortexCenter = 2.15;
-    const f_flow = f_time * 3.4;
+    const f_flow = f_time * 4.2;
 
     for (let i_py = 0; i_py < i_h; i_py += 1) {
       const f_vy = (i_py + 0.5) * f_scaleY;
@@ -88,42 +87,43 @@ export class IceArrowVfxRenderer {
         const f_normPerp = f_perp * f_invRadius;
         const f_tailT = Math.max(0, Math.min(1.2, f_along * f_invTailLen));
 
-        // 1. Spiral frost vortex & icy mist around rear shaft.
+        // 1. Trailing helical frost vortex wake behind the arrow.
         let f_vortexAlpha = 0;
         let f_vortexR = 0;
         let f_vortexG = 0;
         let f_vortexB = 0;
 
-        if (f_normAlong > -0.35) {
-          const f_relX = (f_normAlong - f_vortexCenter) * 1.38;
-          const f_relY = f_normPerp;
-          const f_vRad = Math.hypot(f_relX, f_relY);
-          const f_theta = Math.atan2(f_relY, f_relX);
+        if (f_normAlong > -0.25 && f_tailT < 1.08) {
+          const f_warp = this.fbm(f_normAlong * 0.85 - f_flow * 0.65, f_normPerp * 1.1 + 2.7);
+          const f_helixAmp = 0.22 + f_tailT * 0.72;
+          const f_helixPhase = f_normAlong * 2.3 - f_flow + (f_warp - 0.5) * 1.4;
+          const f_helixA = Math.sin(f_helixPhase) * f_helixAmp;
+          const f_helixB = -f_helixA;
 
-          const f_warp = this.fbm(f_normAlong * 0.95 - f_flow * 0.55, f_normPerp * 1.1 + 2.7);
-          const f_spiralWave =
-            0.5 +
-            0.5 * Math.sin(f_theta * 3 + f_vRad * 4.4 - f_time * 3.6 + (f_warp - 0.5) * 4.2);
-          const f_ringMask =
-            Math.exp(-Math.pow((f_vRad - 1.15) * 1.15, 2)) +
-            0.65 * Math.exp(-Math.pow((f_vRad - 0.58) * 1.5, 2));
+          const f_bandWidth = 0.34 + f_tailT * 0.42;
+          const f_bandA = Math.exp(-Math.pow((f_normPerp - f_helixA) / f_bandWidth, 2) * 1.5);
+          const f_bandB = Math.exp(-Math.pow((f_normPerp - f_helixB) / f_bandWidth, 2) * 1.5);
+          const f_coreWake =
+            Math.exp(-Math.pow(f_normPerp / (0.48 + f_tailT * 0.75), 2) * 1.65) * 0.65;
+
           const f_mistNoise = this.fbm(
-            f_normAlong * 1.35 - f_flow * 0.8 + (f_warp - 0.5) * 2.1,
-            f_normPerp * 1.45 + (f_warp - 0.5) * 1.7
+            f_normAlong * 1.15 - f_flow * 0.85 + (f_warp - 0.5) * 1.9,
+            f_normPerp * 1.35 + (f_warp - 0.5) * 1.6
           );
-          const f_shaftStream =
-            Math.exp(-Math.pow(f_normPerp / (0.65 + f_tailT * 0.85), 2) * 1.8) *
-            Math.max(0, 1 - f_tailT * 0.82) *
-            Math.min(1, (f_normAlong + 0.35) * 0.9);
+          const f_entryFade = Math.min(1, (f_normAlong + 0.25) * 1.15);
+          const f_lengthFade = Math.pow(Math.max(0, 1 - f_tailT * 0.92), 1.05);
 
           const f_vortexDensity = Math.max(
             0,
-            (f_mistNoise * 0.72 + f_spiralWave * 0.42 - 0.28) *
-              (f_ringMask * 0.85 + f_shaftStream * 0.85)
+            (f_mistNoise * 0.88 + 0.22) *
+              (f_bandA * 0.78 + f_bandB * 0.68 + f_coreWake) *
+              f_entryFade *
+              f_lengthFade -
+              0.14
           );
 
           if (f_vortexDensity > 0.015) {
-            const f_clampedV = Math.min(1.25, f_vortexDensity * 1.55);
+            const f_clampedV = Math.min(1.25, f_vortexDensity * 1.65);
             f_vortexAlpha = Math.min(0.95, f_clampedV);
             if (f_clampedV < 0.36) {
               const f_t = f_clampedV / 0.36;
@@ -231,7 +231,7 @@ export class IceArrowVfxRenderer {
     o_ctx.drawImage(this.o_offCanvas, 0, 0, f_viewW, f_viewH);
     o_ctx.restore();
 
-    this.drawHiResIceDetails(o_ctx, f_cx, f_cy, f_radius, f_angle, f_time);
+    this.drawHiResIceDetails(o_ctx, f_cx, f_cy, f_radius, f_angle, f_tailLength, f_time);
   }
 
   private drawHiResIceDetails(
@@ -240,6 +240,7 @@ export class IceArrowVfxRenderer {
     f_cy: number,
     f_radius: number,
     f_angle: number,
+    f_tailLength: number,
     f_time: number
   ): void {
     o_ctx.save();
@@ -314,15 +315,31 @@ export class IceArrowVfxRenderer {
     o_ctx.lineTo(f_radius * 0.55, -f_radius * 0.18);
     o_ctx.stroke();
 
-    // 3. Swirling translucent frost arcs wrapping the rear shaft.
-    for (let i_arc = 0; i_arc < 3; i_arc += 1) {
-      const f_arcX = -f_radius * (1.35 + i_arc * 0.55);
-      const f_arcR = f_radius * (0.65 + i_arc * 0.28);
-      const f_rot = f_time * (2.6 + i_arc * 0.4) + i_arc * 1.8;
-      o_ctx.strokeStyle = `rgba(180, 240, 255, ${(0.34 - i_arc * 0.07).toFixed(2)})`;
-      o_ctx.lineWidth = 1.8 - i_arc * 0.3;
+    // 3. Trailing helical frost ribbons streaming behind the arrow.
+    const i_ribbons = 3;
+    const i_steps = 20;
+    const f_ribbonLen = Math.max(f_radius * 2.4, f_tailLength * 0.92);
+    for (let i_rib = 0; i_rib < i_ribbons; i_rib += 1) {
+      const f_phaseOffset = (i_rib / i_ribbons) * Math.PI * 2;
+      const o_grad = o_ctx.createLinearGradient(0, 0, -f_ribbonLen, 0);
+      o_grad.addColorStop(0, 'rgba(205, 246, 255, 0.48)');
+      o_grad.addColorStop(0.45, 'rgba(95, 205, 255, 0.28)');
+      o_grad.addColorStop(1, 'rgba(40, 140, 230, 0)');
+
+      o_ctx.strokeStyle = o_grad;
+      o_ctx.lineWidth = 2.0 - i_rib * 0.35;
       o_ctx.beginPath();
-      o_ctx.ellipse(f_arcX, 0, f_arcR * 0.45, f_arcR, 0, f_rot, f_rot + Math.PI * 1.15);
+      for (let i_step = 0; i_step <= i_steps; i_step += 1) {
+        const f_t = i_step / i_steps;
+        const f_rx = -f_radius * 0.15 - f_t * f_ribbonLen;
+        const f_amp = f_radius * (0.24 + f_t * 0.65);
+        const f_ry = Math.sin(f_t * 7.2 + f_time * 5.2 + f_phaseOffset) * f_amp;
+        if (i_step === 0) {
+          o_ctx.moveTo(f_rx, f_ry);
+        } else {
+          o_ctx.lineTo(f_rx, f_ry);
+        }
+      }
       o_ctx.stroke();
     }
 
