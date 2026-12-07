@@ -151,7 +151,8 @@ export class Game {
           o_groundPicker,
           (f_deltaX: number, f_deltaY: number): void => {
             this.o_cameraController.panByScreenDelta(f_deltaX, f_deltaY);
-          }
+          },
+          this.o_heroController
         );
       });
     }
