@@ -125,6 +125,16 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'intelligence', i_value: 10 },
     ],
   },
+  {
+    sid_id: 'book_necromancy',
+    text_name: 'Некрономикон',
+    sid_category: 'book',
+    a_stats: [
+      { sid_key: 'damage', i_value: 20 },
+      { sid_key: 'stamina', i_value: 12 },
+      { sid_key: 'crit_chance', i_value: 8 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {

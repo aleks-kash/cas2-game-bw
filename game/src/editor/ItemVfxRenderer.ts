@@ -65,6 +65,13 @@ const O_ITEM_STYLES: Record<string, IItemVisualStyle> = {
     s_glow: 'rgba(34, 211, 238, 0.5)',
     sid_shape: 'tome',
   },
+  book_necromancy: {
+    s_primary: '#3f6212',
+    s_secondary: '#bef264',
+    s_accent: '#84cc16',
+    s_glow: 'rgba(132, 204, 22, 0.5)',
+    sid_shape: 'star',
+  },
 };
 
 export function registerItemVisualStyle(sid_id: string, o_style: IItemVisualStyle): void {
