@@ -278,3 +278,4 @@ export class ElectroFieldVfxRenderer {
     return f_s - Math.floor(f_s);
   }
 }
+

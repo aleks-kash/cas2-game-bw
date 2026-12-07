@@ -11,7 +11,13 @@ A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon
 
 ## 📋 Changelog
 
-### [v0.0.6] — Entity Editor (Current)
+### [v0.0.7] — Magic Editor & Spell VFX Previews (Current)
+* Added **Magic Editor** (`Редактор магии`) to Developer Mode (`F2`) with right-side spell selector, breadcrumb navigation, and saving spells to `map.json`.
+* Added a central **Spell Inspector** panel with string spell ID (`sid_id`), manual damage input (`i_damage`), mana cost (`i_manaCost`), projectile speed (`f_projectileSpeed`), and scale (`f_scale`).
+* Added dual live animated preview canvases (`SpellPreviewCanvas`) showing a close-up inspection view alongside a Point A → Point B flight simulation.
+* Added 8 procedural spell VFX renderers: `fire_ball` (Фаербол), `fire_comet` (Огненная комета), `ice_shard` (Ледяной осколок), `ice_arrow` (Ледяная стрела), `electro_field` (Область электрошока), `cannon_shot` (Ядро), `poison_orb` (Ядовитый шар), and `acid_orb` (Кислотный шар).
+
+### [v0.0.6] — Entity Editor
 * Added **Entity Editor** (`Редактор сущностей`) to Developer Mode (`F2`) with breadcrumb navigation and RMB camera panning.
 * Added the **Hero** (`Герой`) accordion with sliders and numeric inputs to adjust height, width, max HP, max mana, and movement speed in real time.
 * Added persistence of hero configuration (`o_heroConfig`) to `map.json` and dynamic display of mana and updated hero stats in the selection panel.

@@ -424,3 +424,4 @@ export class MagicEditorOverlay {
     this.o_callbacks.fn_onSpellsChange(this.a_spells.map((o_item) => ({ ...o_item })));
   }
 }
+
