@@ -173,6 +173,16 @@ export const A_DEFAULT_ITEMS: IItemDefinition[] = [
       { sid_key: 'stamina', i_value: 14 },
     ],
   },
+  {
+    sid_id: 'armor_mage_robe',
+    text_name: 'Мантия мага',
+    sid_category: 'armor',
+    a_stats: [
+      { sid_key: 'armor', i_value: 12 },
+      { sid_key: 'intelligence', i_value: 12 },
+      { sid_key: 'mana', i_value: 80 },
+    ],
+  },
 ];
 
 export function cloneItem(o_item: IItemDefinition): IItemDefinition {
