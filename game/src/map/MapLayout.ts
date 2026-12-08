@@ -818,7 +818,12 @@ export class MapLayout {
     const collect = (
       sid_cat: string,
       f_baseRadius: number,
-      a_items: readonly { o_position: IMapPoint; o_customScale?: IObjectScaleOverride }[]
+      a_items: readonly {
+        f_x?: number;
+        f_z?: number;
+        o_position?: IMapPoint;
+        o_customScale?: IObjectScaleOverride;
+      }[]
     ): void => {
       const o_cat = o_scales?.[sid_cat];
       const f_catW = o_cat?.f_width ?? 1.0;
@@ -829,10 +834,15 @@ export class MapLayout {
         if (!is_impassable) {
           continue;
         }
+        const f_x = o_item.o_position?.f_x ?? o_item.f_x;
+        const f_z = o_item.o_position?.f_z ?? o_item.f_z;
+        if (f_x === undefined || f_z === undefined) {
+          continue;
+        }
         const f_w = o_item.o_customScale?.f_width ?? f_catW;
         a_obstacles.push({
-          f_x: o_item.o_position.f_x,
-          f_z: o_item.o_position.f_z,
+          f_x,
+          f_z,
           f_radius: f_baseRadius * f_w,
         });
       }
