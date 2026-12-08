@@ -118,6 +118,17 @@ export class EntityEditorOverlay {
     for (const o_field of this.getHeroFieldSpecs()) {
       o_fieldsGrid.appendChild(this.createStatControl(o_field, o_callbacks));
     }
+    o_fieldsGrid.appendChild(
+      this.createCheckboxControl(
+        'Сталкивается с препятствиями',
+        this.o_config.is_blockedByObstacles ?? true,
+        (is_checked: boolean) => {
+          this.o_config.is_blockedByObstacles = is_checked;
+          o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
+          this.setStatus('Изменено (не забудьте сохранить)');
+        }
+      )
+    );
     this.o_centerPanelEl.appendChild(o_fieldsGrid);
 
     const o_previewCard = document.createElement('div');
@@ -256,6 +267,35 @@ export class EntityEditorOverlay {
         },
       },
     ];
+  }
+
+  private createCheckboxControl(
+    text_label: string,
+    is_initial: boolean,
+    fn_onChange: (is_checked: boolean) => void
+  ): HTMLLabelElement {
+    const o_label = document.createElement('label');
+    o_label.className = 'editor-checkbox-row';
+    o_label.style.display = 'flex';
+    o_label.style.alignItems = 'center';
+    o_label.style.gap = '8px';
+    o_label.style.cursor = 'pointer';
+    o_label.style.fontSize = '13px';
+    o_label.style.gridColumn = '1 / -1';
+
+    const o_input = document.createElement('input');
+    o_input.type = 'checkbox';
+    o_input.checked = is_initial;
+    o_input.addEventListener('change', () => {
+      fn_onChange(o_input.checked);
+    });
+
+    const o_text = document.createElement('span');
+    o_text.textContent = text_label;
+
+    o_label.appendChild(o_input);
+    o_label.appendChild(o_text);
+    return o_label;
   }
 
   private createStatControl(

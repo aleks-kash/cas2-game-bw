@@ -25,6 +25,7 @@ export interface IHeroEntityConfig {
   i_maxHp: number;
   i_maxMana: number;
   f_moveSpeed: number;
+  is_blockedByObstacles?: boolean;
 }
 
 export type SpellVisualKind =
@@ -128,6 +129,7 @@ export const O_DEFAULT_HERO_CONFIG: IHeroEntityConfig = {
   i_maxHp: 500,
   i_maxMana: 200,
   f_moveSpeed: 10,
+  is_blockedByObstacles: true,
 };
 
 export interface IBaseDefinition {
@@ -291,6 +293,7 @@ function cloneHeroConfig(o_cfg?: Partial<IHeroEntityConfig>): IHeroEntityConfig 
     i_maxHp: Math.round(o_cfg.i_maxHp ?? O_DEFAULT_HERO_CONFIG.i_maxHp),
     i_maxMana: Math.round(o_cfg.i_maxMana ?? O_DEFAULT_HERO_CONFIG.i_maxMana),
     f_moveSpeed: Number((o_cfg.f_moveSpeed ?? O_DEFAULT_HERO_CONFIG.f_moveSpeed).toFixed(2)),
+    is_blockedByObstacles: o_cfg.is_blockedByObstacles ?? O_DEFAULT_HERO_CONFIG.is_blockedByObstacles,
   };
 }
 
