@@ -90,7 +90,12 @@ export class Game {
       o_canvas,
       o_groundPicker,
       (f_x: number, f_z: number, is_queued: boolean): void => {
-        this.o_heroController.commandMove(f_x, f_z, is_queued);
+        this.o_heroController.commandMove(
+          f_x,
+          f_z,
+          is_queued,
+          this.o_layout.getImpassableObstacles()
+        );
       },
       (): boolean => this.o_devEditor?.isActive() ?? false
     );
