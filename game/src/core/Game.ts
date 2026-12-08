@@ -186,7 +186,7 @@ export class Game {
         );
       }
       this.o_cameraController.update(f_deltaSeconds);
-      this.o_heroController.update(f_deltaSeconds, this.o_mapLayout.getImpassableObstacles());
+      this.o_heroController.update(f_deltaSeconds, o_layout.getImpassableObstacles());
       this.o_scene.render();
       this.o_hud.update(f_deltaMs, this.o_engine.getFps());
     });
