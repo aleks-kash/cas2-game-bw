@@ -7,6 +7,13 @@ A browser-based 3-team MOBA / real-time strategy (RTS) game built with **Babylon
 * TypeScript
 * Vite
 
+## 🚀 Run
+```bash
+cd game
+npm run dev
+```
+Then open `http://localhost:5173/` in your browser.
+
 ---
 
 ## 📋 Changelog
