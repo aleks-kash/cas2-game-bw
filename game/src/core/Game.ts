@@ -34,6 +34,7 @@ export class Game {
   private readonly o_mouseCommandInput: MouseCommandInput;
   private readonly o_selectionInput: SelectionInput;
   private readonly o_heroController: HeroController;
+  private readonly o_layout: MapLayout;
   private readonly o_hud: HudOverlay;
   private readonly o_loadingScreen: LoadingScreen;
   private readonly fn_onResize: () => void;
@@ -48,6 +49,7 @@ export class Game {
     SceneSetup.configureScene(this.o_scene);
 
     const o_layout = new MapLayout(o_rng);
+    this.o_layout = o_layout;
     const o_mapWorld = new MapWorld(this.o_scene, o_layout);
     o_mapWorld.buildInitial(o_rng);
 
@@ -186,7 +188,7 @@ export class Game {
         );
       }
       this.o_cameraController.update(f_deltaSeconds);
-      this.o_heroController.update(f_deltaSeconds, o_layout.getImpassableObstacles());
+      this.o_heroController.update(f_deltaSeconds, this.o_layout.getImpassableObstacles());
       this.o_scene.render();
       this.o_hud.update(f_deltaMs, this.o_engine.getFps());
     });
