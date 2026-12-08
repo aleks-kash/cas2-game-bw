@@ -18,7 +18,12 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.8] — Item Editor & 15 Procedural Items (Current)
+### [v0.0.9] — Entity & Item Editor Polish (Current)
+* Refactored **Entity Editor** (`Редактор сущностей`) to a right-side entity list with a centered inspector modal and a static `EntityPreviewCanvas` showing the hero with live height/width scaling.
+* Fixed **Item Editor** (`Редактор предметов`) panel overlap, collapsed category accordions by default, and placed large/small item previews side by side.
+* Disabled item preview animations, added square slot frames for all items (for shop & backpack), and adjusted staff tilt.
+
+### [v0.0.8] — Item Editor & 15 Procedural Items
 * Added **Item Editor** (`Редактор предметов`) to Developer Mode (`F2`) with a right-side category accordion (`Посох`, `Книга`, `Броня`), breadcrumb navigation, and saving items to `map.json`.
 * Added a centered **Item Inspector** panel displaying the string item ID (`sid_id`) and dynamic stat management (`+ Добавить` dropdown that hides already-assigned stats and restores them on removal).
 * Added dual live animated preview canvases (`ItemPreviewCanvas`) for large (`Большой вариант`) and small (`Небольшой вариант`) item variants.
