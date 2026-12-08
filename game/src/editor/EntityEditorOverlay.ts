@@ -118,18 +118,12 @@ export class EntityEditorOverlay {
     for (const o_field of this.getHeroFieldSpecs()) {
       o_fieldsGrid.appendChild(this.createStatControl(o_field, o_callbacks));
     }
-    o_fieldsGrid.appendChild(
-      this.createCheckboxControl(
-        'Сталкивается с препятствиями',
-        this.o_config.is_blockedByObstacles ?? true,
-        (is_checked: boolean) => {
-          this.o_config.is_blockedByObstacles = is_checked;
-          o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
-          this.setStatus('Изменено (не забудьте сохранить)');
-        }
-      )
-    );
     this.o_centerPanelEl.appendChild(o_fieldsGrid);
+
+    const o_bottomRow = document.createElement('div');
+    o_bottomRow.style.display = 'flex';
+    o_bottomRow.style.gap = '16px';
+    o_bottomRow.style.alignItems = 'flex-start';
 
     const o_previewCard = document.createElement('div');
     o_previewCard.className = 'magic-preview-card';
@@ -142,7 +136,26 @@ export class EntityEditorOverlay {
     o_previewCard.appendChild(o_previewTitle);
 
     this.o_previewCanvas = new EntityPreviewCanvas(o_previewCard, 340, 220, this.o_config);
-    this.o_centerPanelEl.appendChild(o_previewCard);
+    o_bottomRow.appendChild(o_previewCard);
+
+    const o_rightOptions = document.createElement('div');
+    o_rightOptions.style.flex = '1';
+    o_rightOptions.style.display = 'flex';
+    o_rightOptions.style.flexDirection = 'column';
+    o_rightOptions.style.gap = '8px';
+    o_rightOptions.appendChild(
+      this.createCheckboxControl(
+        'Сталкивается с препятствиями',
+        this.o_config.is_blockedByObstacles ?? true,
+        (is_checked: boolean) => {
+          this.o_config.is_blockedByObstacles = is_checked;
+          o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
+          this.setStatus('Изменено (не забудьте сохранить)');
+        }
+      )
+    );
+    o_bottomRow.appendChild(o_rightOptions);
+    this.o_centerPanelEl.appendChild(o_bottomRow);
 
     o_container.appendChild(this.o_rightPanelEl);
     o_container.appendChild(this.o_centerPanelEl);
