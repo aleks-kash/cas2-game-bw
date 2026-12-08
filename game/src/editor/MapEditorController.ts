@@ -9,7 +9,13 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { HeroController } from '../hero/HeroController';
 import { GroundPicker } from '../input/GroundPicker';
-import { IHeroEntityConfig, IMapPoint, ISpellDefinition, MapLayout } from '../map/MapLayout';
+import {
+  IFootmanEntityConfig,
+  IHeroEntityConfig,
+  IMapPoint,
+  ISpellDefinition,
+  MapLayout,
+} from '../map/MapLayout';
 import { MapLayerKind, MapWorld } from '../map/MapWorld';
 import { StripMeshHelper } from '../map/StripMeshHelper';
 import { DevModeOverlay } from './DevModeOverlay';
@@ -367,6 +373,10 @@ export class MapEditorController {
           o_heroController.applyConfig(o_config);
           this.o_entityEditorOverlay.setStatus('Изменено (не забудьте сохранить)');
         },
+        fn_onFootmanConfigChange: (o_config: IFootmanEntityConfig): void => {
+          this.o_layout.o_data.o_footmanConfig = { ...o_config };
+          this.o_entityEditorOverlay.setStatus('Изменено (не забудьте сохранить)');
+        },
         fn_onSave: (): void => {
           void this.saveToDisk().then(() => {
             this.o_entityEditorOverlay.setStatus('Сохранено в map.json');
@@ -380,7 +390,8 @@ export class MapEditorController {
           this.setDevModeOpen(false);
         },
       },
-      this.o_layout.o_data.o_heroConfig
+      this.o_layout.o_data.o_heroConfig,
+      this.o_layout.o_data.o_footmanConfig
     );
     this.o_magicEditorOverlay = new MagicEditorOverlay(
       o_hudRoot,

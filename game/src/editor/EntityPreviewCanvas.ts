@@ -1,20 +1,22 @@
-import { IHeroEntityConfig, O_DEFAULT_HERO_CONFIG } from '../map/MapLayout';
+import { IHeroEntityConfig, IFootmanEntityConfig, O_DEFAULT_HERO_CONFIG } from '../map/MapLayout';
+
+export type EntityPreviewKind = 'hero' | 'footman';
 
 /**
- * Animated 2D preview canvas for an entity (e.g., Hero) with live height/width scaling.
+ * Animated 2D preview canvas for an entity (Hero or Footman) with live height/width scaling.
  */
 export class EntityPreviewCanvas {
   private readonly o_canvas: HTMLCanvasElement;
   private readonly o_ctx: CanvasRenderingContext2D;
-  private o_config: IHeroEntityConfig;
+  private o_config: { f_height: number; f_width: number };
+  private sid_kind: EntityPreviewKind = 'hero';
   private i_rafId: number | null = null;
-  private f_startMs: number = performance.now();
 
   public constructor(
     o_parent: HTMLElement,
     i_width: number,
     i_height: number,
-    o_initialConfig?: IHeroEntityConfig
+    o_initialConfig?: IHeroEntityConfig | IFootmanEntityConfig
   ) {
     this.o_config = o_initialConfig ? { ...o_initialConfig } : { ...O_DEFAULT_HERO_CONFIG };
 
@@ -32,13 +34,16 @@ export class EntityPreviewCanvas {
     this.start();
   }
 
-  public setConfig(o_config: IHeroEntityConfig): void {
-    this.o_config = { ...o_config };
-    this.renderFrame(0);
+  public setConfig(o_config: { f_height: number; f_width: number }, sid_kind?: EntityPreviewKind): void {
+    this.o_config = { f_height: o_config.f_height, f_width: o_config.f_width };
+    if (sid_kind) {
+      this.sid_kind = sid_kind;
+    }
+    this.renderFrame();
   }
 
   public start(): void {
-    this.renderFrame(0);
+    this.renderFrame();
   }
 
   public stop(): void {
@@ -53,7 +58,7 @@ export class EntityPreviewCanvas {
     this.o_canvas.remove();
   }
 
-  private renderFrame(f_timeSec: number): void {
+  private renderFrame(): void {
     const i_w = this.o_canvas.width;
     const i_h = this.o_canvas.height;
     const o_ctx = this.o_ctx;
@@ -63,7 +68,11 @@ export class EntityPreviewCanvas {
     o_ctx.fillRect(0, 0, i_w, i_h);
 
     this.drawGrid(o_ctx, i_w, i_h);
-    this.drawHero(o_ctx, i_w, i_h, f_timeSec);
+    if (this.sid_kind === 'footman') {
+      this.drawFootman(o_ctx, i_w, i_h);
+    } else {
+      this.drawHero(o_ctx, i_w, i_h);
+    }
   }
 
   private drawGrid(o_ctx: CanvasRenderingContext2D, i_w: number, i_h: number): void {
@@ -89,8 +98,7 @@ export class EntityPreviewCanvas {
   private drawHero(
     o_ctx: CanvasRenderingContext2D,
     i_w: number,
-    i_h: number,
-    f_timeSec: number
+    i_h: number
   ): void {
     const f_baseScale = 34;
     const f_scaleX = this.o_config.f_width * f_baseScale;
@@ -185,6 +193,76 @@ export class EntityPreviewCanvas {
     o_ctx.lineTo(0, -f_scaleY * 3.48);
     o_ctx.closePath();
     o_ctx.fill();
+
+    o_ctx.restore();
+  }
+
+  private drawFootman(
+    o_ctx: CanvasRenderingContext2D,
+    i_w: number,
+    i_h: number
+  ): void {
+    const f_baseScale = 34;
+    const f_scaleX = this.o_config.f_width * f_baseScale;
+    const f_scaleY = this.o_config.f_height * f_baseScale;
+    const f_centerX = i_w * 0.5;
+    const f_groundY = i_h * 0.82;
+
+    // Ground shadow
+    o_ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    o_ctx.beginPath();
+    o_ctx.ellipse(f_centerX, f_groundY, Math.max(12, f_scaleX * 0.78), 6, 0, 0, Math.PI * 2);
+    o_ctx.fill();
+
+    o_ctx.save();
+    o_ctx.translate(f_centerX, f_groundY);
+
+    // Legs
+    o_ctx.fillStyle = '#3b4252';
+    o_ctx.fillRect(-f_scaleX * 0.32, -f_scaleY * 0.65, f_scaleX * 0.24, f_scaleY * 0.65);
+    o_ctx.fillRect(f_scaleX * 0.08, -f_scaleY * 0.65, f_scaleX * 0.24, f_scaleY * 0.65);
+
+    // Armored torso
+    o_ctx.fillStyle = '#6c7a89';
+    o_ctx.beginPath();
+    o_ctx.moveTo(-f_scaleX * 0.48, -f_scaleY * 0.65);
+    o_ctx.lineTo(f_scaleX * 0.48, -f_scaleY * 0.65);
+    o_ctx.lineTo(f_scaleX * 0.40, -f_scaleY * 1.75);
+    o_ctx.lineTo(-f_scaleX * 0.40, -f_scaleY * 1.75);
+    o_ctx.closePath();
+    o_ctx.fill();
+
+    // Chest plate accent
+    o_ctx.fillStyle = '#8fa1b3';
+    o_ctx.fillRect(-f_scaleX * 0.26, -f_scaleY * 1.62, f_scaleX * 0.52, f_scaleY * 0.65);
+
+    // Head
+    o_ctx.fillStyle = '#ebbfa0';
+    o_ctx.beginPath();
+    o_ctx.ellipse(0, -f_scaleY * 2.02, Math.max(5, f_scaleX * 0.28), Math.max(5, f_scaleY * 0.28), 0, 0, Math.PI * 2);
+    o_ctx.fill();
+
+    // Steel helmet
+    o_ctx.fillStyle = '#4e5b68';
+    o_ctx.beginPath();
+    o_ctx.arc(0, -f_scaleY * 2.08, Math.max(6, f_scaleX * 0.34), Math.PI, 0);
+    o_ctx.closePath();
+    o_ctx.fill();
+
+    // Shield (left side)
+    o_ctx.fillStyle = '#2e5c9a';
+    o_ctx.strokeStyle = '#b8c4d0';
+    o_ctx.lineWidth = 2;
+    o_ctx.beginPath();
+    o_ctx.roundRect(-f_scaleX * 0.72, -f_scaleY * 1.65, f_scaleX * 0.34, f_scaleY * 0.85, 4);
+    o_ctx.fill();
+    o_ctx.stroke();
+
+    // Sword (right side)
+    o_ctx.fillStyle = '#cfd8dc';
+    o_ctx.fillRect(f_scaleX * 0.46, -f_scaleY * 2.25, Math.max(3, f_scaleX * 0.1), f_scaleY * 1.05);
+    o_ctx.fillStyle = '#8d6e63';
+    o_ctx.fillRect(f_scaleX * 0.38, -f_scaleY * 1.25, f_scaleX * 0.26, Math.max(3, f_scaleY * 0.1));
 
     o_ctx.restore();
   }

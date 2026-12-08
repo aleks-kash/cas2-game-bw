@@ -1,0 +1,104 @@
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { MeshColorHelper } from '../map/MeshColorHelper';
+
+/**
+ * Low-poly footman mob stub mesh with armor, helmet, shield, and sword.
+ */
+export class FootmanView {
+  private readonly o_mesh: Mesh;
+
+  public constructor(o_scene: Scene, f_startX: number, f_startZ: number, f_startFacing: number) {
+    const o_torso = MeshBuilder.CreateBox(
+      'footman_torso',
+      { width: 0.72, height: 1.05, depth: 0.45 },
+      o_scene
+    );
+    o_torso.position.y = 1.05;
+    o_torso.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_torso, 0.42, 0.48, 0.54);
+
+    const o_legs = MeshBuilder.CreateBox(
+      'footman_legs',
+      { width: 0.56, height: 0.55, depth: 0.36 },
+      o_scene
+    );
+    o_legs.position.y = 0.275;
+    o_legs.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_legs, 0.23, 0.26, 0.32);
+
+    const o_head = MeshBuilder.CreateSphere(
+      'footman_head',
+      { diameter: 0.52, segments: 6 },
+      o_scene
+    );
+    o_head.position.y = 1.85;
+    o_head.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_head, 0.92, 0.75, 0.63);
+
+    const o_helmet = MeshBuilder.CreateCylinder(
+      'footman_helmet',
+      { diameterTop: 0.42, diameterBottom: 0.62, height: 0.36, tessellation: 8 },
+      o_scene
+    );
+    o_helmet.position.y = 2.02;
+    o_helmet.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_helmet, 0.31, 0.36, 0.41);
+
+    const o_shield = MeshBuilder.CreateBox(
+      'footman_shield',
+      { width: 0.14, height: 0.85, depth: 0.58 },
+      o_scene
+    );
+    o_shield.position.set(-0.48, 1.08, 0.14);
+    o_shield.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_shield, 0.18, 0.36, 0.60);
+
+    const o_swordBlade = MeshBuilder.CreateBox(
+      'footman_sword_blade',
+      { width: 0.08, height: 0.95, depth: 0.14 },
+      o_scene
+    );
+    o_swordBlade.position.set(0.48, 1.52, 0.22);
+    o_swordBlade.bakeCurrentTransformIntoVertices();
+    MeshColorHelper.paintUniformColor(o_swordBlade, 0.81, 0.85, 0.86);
+
+    const o_merged = Mesh.MergeMeshes(
+      [o_torso, o_legs, o_head, o_helmet, o_shield, o_swordBlade],
+      true,
+      true,
+      undefined,
+      false,
+      false
+    );
+
+    if (!o_merged) {
+      throw new Error('Не удалось собрать меш пехотинца');
+    }
+
+    const o_mat = new StandardMaterial('footman_mat', o_scene);
+    o_mat.diffuseColor = Color3.White();
+    o_mat.specularColor = new Color3(0.2, 0.2, 0.2);
+    o_mat.freeze();
+
+    o_merged.name = 'mob_footman';
+    o_merged.material = o_mat;
+    o_merged.isPickable = false;
+    o_merged.position.set(f_startX, 0, f_startZ);
+    o_merged.rotation.y = f_startFacing;
+
+    this.o_mesh = o_merged;
+  }
+
+  public setScale(f_width: number, f_height: number): void {
+    this.o_mesh.scaling.set(f_width, f_height, f_width);
+  }
+
+  public dispose(): void {
+    this.o_mesh.dispose(false, true);
+  }
+}
+

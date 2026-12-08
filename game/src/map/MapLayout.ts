@@ -34,6 +34,16 @@ export interface IHeroEntityConfig {
   is_blockedByObstacles?: boolean;
 }
 
+export interface IFootmanEntityConfig {
+  f_height: number;
+  f_width: number;
+  i_maxHp: number;
+  i_damage: number;
+  f_attackCooldown: number;
+  f_moveSpeed: number;
+  is_blockedByObstacles?: boolean;
+}
+
 export type SpellVisualKind =
   | 'fire_ball'
   | 'fire_comet'
@@ -138,6 +148,16 @@ export const O_DEFAULT_HERO_CONFIG: IHeroEntityConfig = {
   is_blockedByObstacles: true,
 };
 
+export const O_DEFAULT_FOOTMAN_CONFIG: IFootmanEntityConfig = {
+  f_height: 0.85,
+  f_width: 0.9,
+  i_maxHp: 220,
+  i_damage: 18,
+  f_attackCooldown: 1.1,
+  f_moveSpeed: 6.5,
+  is_blockedByObstacles: true,
+};
+
 export interface IBaseDefinition {
   readonly sid_team: string;
   readonly text_name: string;
@@ -227,6 +247,7 @@ export interface IMapSaveData {
   a_grass?: IGrassPlacement[];
   o_objectScales?: Record<string, IObjectScaleOverride>;
   o_heroConfig?: IHeroEntityConfig;
+  o_footmanConfig?: IFootmanEntityConfig;
   a_spells?: ISpellDefinition[];
   a_items?: IItemDefinition[];
 }
@@ -250,6 +271,7 @@ export interface IMapLayoutData {
   a_grass: IGrassPlacement[];
   o_objectScales?: Record<string, IObjectScaleOverride>;
   o_heroConfig?: IHeroEntityConfig;
+  o_footmanConfig?: IFootmanEntityConfig;
   a_spells: ISpellDefinition[];
   a_items: IItemDefinition[];
 }
@@ -300,6 +322,21 @@ function cloneHeroConfig(o_cfg?: Partial<IHeroEntityConfig>): IHeroEntityConfig 
     i_maxMana: Math.round(o_cfg.i_maxMana ?? O_DEFAULT_HERO_CONFIG.i_maxMana),
     f_moveSpeed: Number((o_cfg.f_moveSpeed ?? O_DEFAULT_HERO_CONFIG.f_moveSpeed).toFixed(2)),
     is_blockedByObstacles: o_cfg.is_blockedByObstacles ?? O_DEFAULT_HERO_CONFIG.is_blockedByObstacles,
+  };
+}
+
+function cloneFootmanConfig(o_cfg?: Partial<IFootmanEntityConfig>): IFootmanEntityConfig | undefined {
+  if (!o_cfg) {
+    return undefined;
+  }
+  return {
+    f_height: Number((o_cfg.f_height ?? O_DEFAULT_FOOTMAN_CONFIG.f_height).toFixed(2)),
+    f_width: Number((o_cfg.f_width ?? O_DEFAULT_FOOTMAN_CONFIG.f_width).toFixed(2)),
+    i_maxHp: Math.round(o_cfg.i_maxHp ?? O_DEFAULT_FOOTMAN_CONFIG.i_maxHp),
+    i_damage: Math.round(o_cfg.i_damage ?? O_DEFAULT_FOOTMAN_CONFIG.i_damage),
+    f_attackCooldown: Number((o_cfg.f_attackCooldown ?? O_DEFAULT_FOOTMAN_CONFIG.f_attackCooldown).toFixed(2)),
+    f_moveSpeed: Number((o_cfg.f_moveSpeed ?? O_DEFAULT_FOOTMAN_CONFIG.f_moveSpeed).toFixed(2)),
+    is_blockedByObstacles: o_cfg.is_blockedByObstacles ?? O_DEFAULT_FOOTMAN_CONFIG.is_blockedByObstacles,
   };
 }
 
@@ -597,6 +634,7 @@ export class MapLayout {
         : [],
       o_objectScales: o_rawSaved.o_objectScales ? { ...o_rawSaved.o_objectScales } : undefined,
       o_heroConfig: cloneHeroConfig(o_rawSaved.o_heroConfig),
+      o_footmanConfig: cloneFootmanConfig(o_rawSaved.o_footmanConfig),
       a_spells: hydrateSpells(o_rawSaved.a_spells),
       a_items: hydrateItems(o_rawSaved.a_items),
     };
@@ -806,6 +844,7 @@ export class MapLayout {
       })),
       o_objectScales: this.o_data.o_objectScales,
       o_heroConfig: cloneHeroConfig(this.o_data.o_heroConfig),
+      o_footmanConfig: cloneFootmanConfig(this.o_data.o_footmanConfig),
       a_spells: this.o_data.a_spells.map((o_spell) => cloneSpell(o_spell)),
       a_items: this.o_data.a_items.map((o_item) => cloneItem(o_item)),
     };

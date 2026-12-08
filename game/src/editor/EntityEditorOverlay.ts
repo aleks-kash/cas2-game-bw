@@ -1,21 +1,27 @@
-import { IHeroEntityConfig, O_DEFAULT_HERO_CONFIG } from '../map/MapLayout';
-import { EntityPreviewCanvas } from './EntityPreviewCanvas';
+import {
+  IFootmanEntityConfig,
+  IHeroEntityConfig,
+  O_DEFAULT_FOOTMAN_CONFIG,
+  O_DEFAULT_HERO_CONFIG,
+} from '../map/MapLayout';
+import { EntityPreviewCanvas, EntityPreviewKind } from './EntityPreviewCanvas';
 
 export interface IEntityEditorOverlayCallbacks {
   fn_onHeroConfigChange: (o_config: IHeroEntityConfig) => void;
+  fn_onFootmanConfigChange: (o_config: IFootmanEntityConfig) => void;
   fn_onSave: () => void;
   fn_onBack: () => void;
   fn_onClose: () => void;
 }
 
-interface IStatFieldSpec {
+interface IStatFieldSpec<TConfig> {
   text_label: string;
   f_min: number;
   f_max: number;
   f_step: number;
   is_integer: boolean;
-  fn_getValue: (o_cfg: IHeroEntityConfig) => number;
-  fn_setValue: (o_cfg: IHeroEntityConfig, f_val: number) => void;
+  fn_getValue: (o_cfg: TConfig) => number;
+  fn_setValue: (o_cfg: TConfig, f_val: number) => void;
 }
 
 /**
@@ -25,21 +31,31 @@ export class EntityEditorOverlay {
   private readonly o_rightPanelEl: HTMLDivElement;
   private readonly o_centerPanelEl: HTMLDivElement;
   private readonly o_centerTitleEl: HTMLDivElement;
+  private readonly o_fieldsGridEl: HTMLDivElement;
+  private readonly o_rightOptionsEl: HTMLDivElement;
   private readonly o_statusEl: HTMLDivElement;
   private readonly o_heroBtnEl: HTMLButtonElement;
+  private readonly o_footmanBtnEl: HTMLButtonElement;
   private readonly o_previewCanvas: EntityPreviewCanvas;
+  private readonly o_callbacks: IEntityEditorOverlayCallbacks;
   private readonly o_config: IHeroEntityConfig;
-  private is_heroSelected: boolean;
+  private readonly o_footmanConfig: IFootmanEntityConfig;
+  private sid_selectedEntity: EntityPreviewKind | null;
 
   public constructor(
     o_container: HTMLElement,
     o_callbacks: IEntityEditorOverlayCallbacks,
-    o_initialHeroConfig?: IHeroEntityConfig
+    o_initialHeroConfig?: IHeroEntityConfig,
+    o_initialFootmanConfig?: IFootmanEntityConfig
   ) {
+    this.o_callbacks = o_callbacks;
     this.o_config = o_initialHeroConfig
       ? { ...o_initialHeroConfig }
       : { ...O_DEFAULT_HERO_CONFIG };
-    this.is_heroSelected = false;
+    this.o_footmanConfig = o_initialFootmanConfig
+      ? { ...o_initialFootmanConfig }
+      : { ...O_DEFAULT_FOOTMAN_CONFIG };
+    this.sid_selectedEntity = null;
 
     this.o_rightPanelEl = document.createElement('div');
     this.o_rightPanelEl.id = 'entity_editor_panel';
@@ -59,6 +75,16 @@ export class EntityEditorOverlay {
       this.selectHero();
     });
     o_listEl.appendChild(this.o_heroBtnEl);
+
+    this.o_footmanBtnEl = document.createElement('button');
+    this.o_footmanBtnEl.type = 'button';
+    this.o_footmanBtnEl.className = 'editor-btn';
+    this.o_footmanBtnEl.textContent = 'Пехотинец';
+    this.o_footmanBtnEl.addEventListener('click', () => {
+      this.selectFootman();
+    });
+    o_listEl.appendChild(this.o_footmanBtnEl);
+
     this.o_rightPanelEl.appendChild(o_listEl);
 
     const o_actions = document.createElement('div');
@@ -113,12 +139,9 @@ export class EntityEditorOverlay {
     o_centerHeader.appendChild(o_hideCenterBtn);
     this.o_centerPanelEl.appendChild(o_centerHeader);
 
-    const o_fieldsGrid = document.createElement('div');
-    o_fieldsGrid.className = 'magic-fields-grid';
-    for (const o_field of this.getHeroFieldSpecs()) {
-      o_fieldsGrid.appendChild(this.createStatControl(o_field, o_callbacks));
-    }
-    this.o_centerPanelEl.appendChild(o_fieldsGrid);
+    this.o_fieldsGridEl = document.createElement('div');
+    this.o_fieldsGridEl.className = 'magic-fields-grid';
+    this.o_centerPanelEl.appendChild(this.o_fieldsGridEl);
 
     const o_bottomRow = document.createElement('div');
     o_bottomRow.style.display = 'flex';
@@ -138,23 +161,12 @@ export class EntityEditorOverlay {
     this.o_previewCanvas = new EntityPreviewCanvas(o_previewCard, 340, 220, this.o_config);
     o_bottomRow.appendChild(o_previewCard);
 
-    const o_rightOptions = document.createElement('div');
-    o_rightOptions.style.flex = '1';
-    o_rightOptions.style.display = 'flex';
-    o_rightOptions.style.flexDirection = 'column';
-    o_rightOptions.style.gap = '8px';
-    o_rightOptions.appendChild(
-      this.createCheckboxControl(
-        'Сталкивается с препятствиями',
-        this.o_config.is_blockedByObstacles ?? true,
-        (is_checked: boolean) => {
-          this.o_config.is_blockedByObstacles = is_checked;
-          o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
-          this.setStatus('Изменено (не забудьте сохранить)');
-        }
-      )
-    );
-    o_bottomRow.appendChild(o_rightOptions);
+    this.o_rightOptionsEl = document.createElement('div');
+    this.o_rightOptionsEl.style.flex = '1';
+    this.o_rightOptionsEl.style.display = 'flex';
+    this.o_rightOptionsEl.style.flexDirection = 'column';
+    this.o_rightOptionsEl.style.gap = '8px';
+    o_bottomRow.appendChild(this.o_rightOptionsEl);
     this.o_centerPanelEl.appendChild(o_bottomRow);
 
     o_container.appendChild(this.o_rightPanelEl);
@@ -179,20 +191,76 @@ export class EntityEditorOverlay {
   }
 
   private selectHero(): void {
-    this.is_heroSelected = true;
+    this.sid_selectedEntity = 'hero';
     this.o_heroBtnEl.classList.add('active');
+    this.o_footmanBtnEl.classList.remove('active');
     this.o_centerTitleEl.textContent = 'Герой';
     this.o_centerPanelEl.style.display = 'flex';
-    this.o_previewCanvas.setConfig(this.o_config);
+
+    this.o_fieldsGridEl.replaceChildren();
+    for (const o_field of this.getHeroFieldSpecs()) {
+      this.o_fieldsGridEl.appendChild(
+        this.createStatControl(o_field, this.o_config, 'hero', (o_cfg) => {
+          this.o_callbacks.fn_onHeroConfigChange({ ...o_cfg });
+        })
+      );
+    }
+
+    this.o_rightOptionsEl.replaceChildren(
+      this.createCheckboxControl(
+        'Сталкивается с препятствиями',
+        this.o_config.is_blockedByObstacles ?? true,
+        (is_checked: boolean) => {
+          this.o_config.is_blockedByObstacles = is_checked;
+          this.o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
+          this.setStatus('Изменено (не забудьте сохранить)');
+        }
+      )
+    );
+
+    this.o_previewCanvas.setConfig(this.o_config, 'hero');
     this.o_statusEl.textContent = 'Редактирование: Герой';
   }
 
+  private selectFootman(): void {
+    this.sid_selectedEntity = 'footman';
+    this.o_footmanBtnEl.classList.add('active');
+    this.o_heroBtnEl.classList.remove('active');
+    this.o_centerTitleEl.textContent = 'Пехотинец';
+    this.o_centerPanelEl.style.display = 'flex';
+
+    this.o_fieldsGridEl.replaceChildren();
+    for (const o_field of this.getFootmanFieldSpecs()) {
+      this.o_fieldsGridEl.appendChild(
+        this.createStatControl(o_field, this.o_footmanConfig, 'footman', (o_cfg) => {
+          this.o_callbacks.fn_onFootmanConfigChange({ ...o_cfg });
+        })
+      );
+    }
+
+    this.o_rightOptionsEl.replaceChildren(
+      this.createCheckboxControl(
+        'Сталкивается с препятствиями',
+        this.o_footmanConfig.is_blockedByObstacles ?? true,
+        (is_checked: boolean) => {
+          this.o_footmanConfig.is_blockedByObstacles = is_checked;
+          this.o_callbacks.fn_onFootmanConfigChange({ ...this.o_footmanConfig });
+          this.setStatus('Изменено (не забудьте сохранить)');
+        }
+      )
+    );
+
+    this.o_previewCanvas.setConfig(this.o_footmanConfig, 'footman');
+    this.o_statusEl.textContent = 'Редактирование: Пехотинец';
+  }
+
   private clearSelection(): void {
-    if (!this.is_heroSelected) {
+    if (this.sid_selectedEntity === null) {
       return;
     }
-    this.is_heroSelected = false;
+    this.sid_selectedEntity = null;
     this.o_heroBtnEl.classList.remove('active');
+    this.o_footmanBtnEl.classList.remove('active');
     this.o_centerPanelEl.style.display = 'none';
     this.o_statusEl.textContent = 'Выберите сущность';
   }
@@ -222,7 +290,7 @@ export class EntityEditorOverlay {
     return o_headerEl;
   }
 
-  private getHeroFieldSpecs(): IStatFieldSpec[] {
+  private getHeroFieldSpecs(): IStatFieldSpec<IHeroEntityConfig>[] {
     return [
       {
         text_label: 'Рост',
@@ -282,6 +350,77 @@ export class EntityEditorOverlay {
     ];
   }
 
+  private getFootmanFieldSpecs(): IStatFieldSpec<IFootmanEntityConfig>[] {
+    return [
+      {
+        text_label: 'Рост',
+        f_min: 0.4,
+        f_max: 3.0,
+        f_step: 0.05,
+        is_integer: false,
+        fn_getValue: (o_cfg) => o_cfg.f_height,
+        fn_setValue: (o_cfg, f_val) => {
+          o_cfg.f_height = f_val;
+        },
+      },
+      {
+        text_label: 'Ширина',
+        f_min: 0.4,
+        f_max: 3.0,
+        f_step: 0.05,
+        is_integer: false,
+        fn_getValue: (o_cfg) => o_cfg.f_width,
+        fn_setValue: (o_cfg, f_val) => {
+          o_cfg.f_width = f_val;
+        },
+      },
+      {
+        text_label: 'Очки здоровья',
+        f_min: 30,
+        f_max: 3000,
+        f_step: 10,
+        is_integer: true,
+        fn_getValue: (o_cfg) => o_cfg.i_maxHp,
+        fn_setValue: (o_cfg, f_val) => {
+          o_cfg.i_maxHp = Math.round(f_val);
+        },
+      },
+      {
+        text_label: 'Урон',
+        f_min: 1,
+        f_max: 200,
+        f_step: 1,
+        is_integer: true,
+        fn_getValue: (o_cfg) => o_cfg.i_damage,
+        fn_setValue: (o_cfg, f_val) => {
+          o_cfg.i_damage = Math.round(f_val);
+        },
+      },
+      {
+        text_label: 'Перезарядка атаки (с)',
+        f_min: 0.3,
+        f_max: 5.0,
+        f_step: 0.05,
+        is_integer: false,
+        fn_getValue: (o_cfg) => o_cfg.f_attackCooldown,
+        fn_setValue: (o_cfg, f_val) => {
+          o_cfg.f_attackCooldown = f_val;
+        },
+      },
+      {
+        text_label: 'Скорость',
+        f_min: 1,
+        f_max: 25,
+        f_step: 0.5,
+        is_integer: false,
+        fn_getValue: (o_cfg) => o_cfg.f_moveSpeed,
+        fn_setValue: (o_cfg, f_val) => {
+          o_cfg.f_moveSpeed = f_val;
+        },
+      },
+    ];
+  }
+
   private createCheckboxControl(
     text_label: string,
     is_initial: boolean,
@@ -311,12 +450,14 @@ export class EntityEditorOverlay {
     return o_label;
   }
 
-  private createStatControl(
-    o_spec: IStatFieldSpec,
-    o_callbacks: IEntityEditorOverlayCallbacks
+  private createStatControl<TConfig extends { f_height: number; f_width: number }>(
+    o_spec: IStatFieldSpec<TConfig>,
+    o_config: TConfig,
+    sid_kind: EntityPreviewKind,
+    fn_onChange: (o_cfg: TConfig) => void
   ): HTMLDivElement {
     const o_wrap = document.createElement('div');
-    const f_initial = o_spec.fn_getValue(this.o_config);
+    const f_initial = o_spec.fn_getValue(o_config);
 
     const o_row = document.createElement('div');
     o_row.className = 'editor-stat-header';
@@ -347,13 +488,13 @@ export class EntityEditorOverlay {
     const applyAndEmit = (f_raw: number): void => {
       const f_clamped = Math.max(o_spec.f_min, Math.min(o_spec.f_max, f_raw));
       const f_normalized = o_spec.is_integer ? Math.round(f_clamped) : f_clamped;
-      o_spec.fn_setValue(this.o_config, f_normalized);
+      o_spec.fn_setValue(o_config, f_normalized);
       o_slider.value = String(f_normalized);
       o_numInput.value = o_spec.is_integer
         ? String(f_normalized)
         : f_normalized.toFixed(2);
-      this.o_previewCanvas.setConfig(this.o_config);
-      o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
+      this.o_previewCanvas.setConfig(o_config, sid_kind);
+      fn_onChange(o_config);
     };
 
     o_slider.addEventListener('input', () => {

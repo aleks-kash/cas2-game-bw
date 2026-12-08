@@ -18,7 +18,12 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.9] — Entity & Item Editor Polish (Current)
+### [v0.0.10] — Footman Mob (Current)
+* Added **Footman** (`Пехотинец`) mob configuration (`IFootmanEntityConfig`, `O_DEFAULT_FOOTMAN_CONFIG`) with persistence in `map.json`.
+* Added **Пехотинец** to **Entity Editor** (`Редактор сущностей`) with editable stats (height, width, max HP, damage, attack cooldown, move speed, obstacle collision) and a live 2D preview in `EntityPreviewCanvas`.
+* Added `FootmanView` low-poly 3D mesh (armor, helmet, shield, and sword).
+
+### [v0.0.9] — Entity & Item Editor Polish
 * Refactored **Entity Editor** (`Редактор сущностей`) to a right-side entity list with a centered inspector modal and a static `EntityPreviewCanvas` showing the hero with live height/width scaling.
 * Fixed **Item Editor** (`Редактор предметов`) panel overlap, collapsed category accordions by default, and placed large/small item previews side by side.
 * Disabled item preview animations, added square slot frames for all items (for shop & backpack), and adjusted staff tilt.

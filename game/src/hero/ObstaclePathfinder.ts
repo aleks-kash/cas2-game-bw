@@ -259,3 +259,4 @@ export class ObstaclePathfinder {
     return (i_key % 4096) - 2048;
   }
 }
+
