@@ -1,5 +1,5 @@
 import { Scene } from '@babylonjs/core/scene';
-import { IHeroEntityConfig, O_DEFAULT_HERO_CONFIG } from '../map/MapLayout';
+import { IHeroEntityConfig, IMapObstacle, O_DEFAULT_HERO_CONFIG } from '../map/MapLayout';
 import { HeroMovement } from './HeroMovement';
 import { HeroView } from './HeroView';
 import { PathIndicator } from './PathIndicator';
@@ -39,6 +39,7 @@ export class HeroController {
     this.o_config = { ...o_config };
     this.o_view.setScale(o_config.f_width, o_config.f_height);
     this.o_movement.setMoveSpeed(o_config.f_moveSpeed);
+    this.o_movement.setBlockedByObstacles(o_config.is_blockedByObstacles ?? true);
   }
 
   public getConfig(): IHeroEntityConfig {
@@ -60,8 +61,8 @@ export class HeroController {
     this.a_orderQueue.push({ sid_type: 'move', f_x, f_z });
   }
 
-  public update(f_deltaSeconds: number): void {
-    this.o_movement.update(f_deltaSeconds);
+  public update(f_deltaSeconds: number, a_obstacles: readonly IMapObstacle[] = []): void {
+    this.o_movement.update(f_deltaSeconds, a_obstacles);
 
     if (!this.o_movement.is_moving && this.a_orderQueue.length > 0) {
       const o_nextOrder = this.a_orderQueue.shift();

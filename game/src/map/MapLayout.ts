@@ -7,6 +7,12 @@ export interface IMapPoint {
   f_z: number;
 }
 
+export interface IMapObstacle {
+  f_x: number;
+  f_z: number;
+  f_radius: number;
+}
+
 export interface IRgbColor {
   readonly f_r: number;
   readonly f_g: number;
@@ -803,6 +809,43 @@ export class MapLayout {
       a_spells: this.o_data.a_spells.map((o_spell) => cloneSpell(o_spell)),
       a_items: this.o_data.a_items.map((o_item) => cloneItem(o_item)),
     };
+  }
+
+  public getImpassableObstacles(): IMapObstacle[] {
+    const a_obstacles: IMapObstacle[] = [];
+    const o_scales = this.o_data.o_objectScales;
+
+    const collect = (
+      sid_cat: string,
+      f_baseRadius: number,
+      a_items: readonly { o_position: IMapPoint; o_customScale?: IObjectScaleOverride }[]
+    ): void => {
+      const o_cat = o_scales?.[sid_cat];
+      const f_catW = o_cat?.f_width ?? 1.0;
+      const is_catImpassable = o_cat?.is_impassable ?? false;
+
+      for (const o_item of a_items) {
+        const is_impassable = o_item.o_customScale?.is_impassable ?? is_catImpassable;
+        if (!is_impassable) {
+          continue;
+        }
+        const f_w = o_item.o_customScale?.f_width ?? f_catW;
+        a_obstacles.push({
+          f_x: o_item.o_position.f_x,
+          f_z: o_item.o_position.f_z,
+          f_radius: f_baseRadius * f_w,
+        });
+      }
+    };
+
+    collect('trees', 1.1, this.o_data.a_trees);
+    collect('rocks', 1.2, this.o_data.a_rocks);
+    collect('towers', 2.2, this.o_data.a_towers);
+    collect('camps', 2.4, this.o_data.a_camps);
+    collect('bases', 6.5, this.o_data.a_bases);
+    collect('grass', 0.6, this.o_data.a_grass);
+
+    return a_obstacles;
   }
 
   public isPointBlocked(f_x: number, f_z: number, f_margin: number): boolean {
