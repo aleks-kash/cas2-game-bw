@@ -12,6 +12,10 @@ export interface IObjectEditorOverlayCallbacks {
     f_widthScale: number,
     f_heightScale: number
   ) => void;
+  fn_onImpassableChange: (
+    sid_category: ObjectCategoryKind,
+    is_impassable: boolean
+  ) => void;
   fn_onSave: () => void;
   fn_onBack: () => void;
   fn_onClose: () => void;
@@ -32,7 +36,7 @@ export class ObjectEditorOverlay {
   public constructor(
     o_container: HTMLElement,
     o_callbacks: IObjectEditorOverlayCallbacks,
-    o_initialScales?: Record<string, { f_width: number; f_height: number }>
+    o_initialScales?: Record<string, { f_width: number; f_height: number; is_impassable?: boolean }>
   ) {
     this.o_panelEl = document.createElement('div');
     this.o_panelEl.id = 'object_editor_panel';
@@ -78,7 +82,8 @@ export class ObjectEditorOverlay {
           o_cat,
           o_callbacks,
           o_saved?.f_width ?? 1.0,
-          o_saved?.f_height ?? 1.0
+          o_saved?.f_height ?? 1.0,
+          o_saved?.is_impassable ?? false
         )
       );
     }
@@ -122,7 +127,8 @@ export class ObjectEditorOverlay {
     o_config: IObjectCategoryConfig,
     o_callbacks: IObjectEditorOverlayCallbacks,
     f_initialWidth: number,
-    f_initialHeight: number
+    f_initialHeight: number,
+    is_initialImpassable: boolean
   ): HTMLDivElement {
     const o_accordion = document.createElement('div');
     o_accordion.className = 'editor-accordion';
@@ -150,6 +156,12 @@ export class ObjectEditorOverlay {
       this.createScaleSlider('Ширина', f_widthScale, (f_val: number) => {
         f_widthScale = f_val;
         o_callbacks.fn_onScaleChange(o_config.sid_category, f_widthScale, f_heightScale);
+      })
+    );
+
+    o_body.appendChild(
+      this.createCheckbox('Непроходимый', is_initialImpassable, (is_checked: boolean) => {
+        o_callbacks.fn_onImpassableChange(o_config.sid_category, is_checked);
       })
     );
 
@@ -193,6 +205,35 @@ export class ObjectEditorOverlay {
     o_wrap.appendChild(o_slider);
 
     return o_wrap;
+  }
+
+  private createCheckbox(
+    text_label: string,
+    is_initial: boolean,
+    fn_onChange: (is_checked: boolean) => void
+  ): HTMLLabelElement {
+    const o_label = document.createElement('label');
+    o_label.className = 'editor-checkbox-row';
+    o_label.style.display = 'flex';
+    o_label.style.alignItems = 'center';
+    o_label.style.gap = '8px';
+    o_label.style.cursor = 'pointer';
+    o_label.style.fontSize = '13px';
+    o_label.style.marginTop = '4px';
+
+    const o_input = document.createElement('input');
+    o_input.type = 'checkbox';
+    o_input.checked = is_initial;
+    o_input.addEventListener('change', () => {
+      fn_onChange(o_input.checked);
+    });
+
+    const o_text = document.createElement('span');
+    o_text.textContent = text_label;
+
+    o_label.appendChild(o_input);
+    o_label.appendChild(o_text);
+    return o_label;
   }
 
   public setVisible(is_visible: boolean): void {

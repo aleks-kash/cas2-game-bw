@@ -16,6 +16,7 @@ export interface IRgbColor {
 export interface IObjectScaleOverride {
   f_width: number;
   f_height: number;
+  is_impassable?: boolean;
 }
 
 export interface IHeroEntityConfig {
@@ -297,10 +298,14 @@ function cloneScaleOverride(o_scale?: IObjectScaleOverride): IObjectScaleOverrid
   if (!o_scale) {
     return undefined;
   }
-  return {
+  const o_cloned: IObjectScaleOverride = {
     f_width: Number(o_scale.f_width.toFixed(2)),
     f_height: Number(o_scale.f_height.toFixed(2)),
   };
+  if (o_scale.is_impassable !== undefined) {
+    o_cloned.is_impassable = Boolean(o_scale.is_impassable);
+  }
+  return o_cloned;
 }
 
 function pointOnCircle(f_radius: number, f_angleDeg: number): IMapPoint {

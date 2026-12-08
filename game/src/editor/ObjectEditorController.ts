@@ -140,11 +140,29 @@ export class ObjectEditorController {
           if (!this.o_layout.o_data.o_objectScales) {
             this.o_layout.o_data.o_objectScales = {};
           }
+          const o_prev = this.o_layout.o_data.o_objectScales[sid_category];
           this.o_layout.o_data.o_objectScales[sid_category] = {
             f_width: Number(f_widthScale.toFixed(2)),
             f_height: Number(f_heightScale.toFixed(2)),
+            is_impassable: o_prev?.is_impassable,
           };
           this.o_mapWorld.rebuildLayer(sid_category);
+          this.syncSelectedWithCategoryChange(sid_category);
+          this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
+        },
+        fn_onImpassableChange: (
+          sid_category: ObjectCategoryKind,
+          is_impassable: boolean
+        ): void => {
+          if (!this.o_layout.o_data.o_objectScales) {
+            this.o_layout.o_data.o_objectScales = {};
+          }
+          const o_prev = this.o_layout.o_data.o_objectScales[sid_category];
+          this.o_layout.o_data.o_objectScales[sid_category] = {
+            f_width: o_prev?.f_width ?? 1.0,
+            f_height: o_prev?.f_height ?? 1.0,
+            is_impassable,
+          };
           this.syncSelectedWithCategoryChange(sid_category);
           this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
         },
