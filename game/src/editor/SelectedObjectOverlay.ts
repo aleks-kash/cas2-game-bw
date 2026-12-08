@@ -1,5 +1,6 @@
 export interface ISelectedObjectOverlayCallbacks {
   fn_onScaleChange: (f_width: number, f_height: number) => void;
+  fn_onImpassableChange: (is_impassable: boolean) => void;
   fn_onResetConfirm: () => void;
 }
 
@@ -17,6 +18,7 @@ export class SelectedObjectOverlay {
   private readonly o_titleEl: HTMLDivElement;
   private readonly o_heightSlider: ISliderControl;
   private readonly o_widthSlider: ISliderControl;
+  private readonly o_impassableCheckbox: HTMLInputElement;
   private readonly o_resetBtn: HTMLButtonElement;
   private readonly o_modalBackdropEl: HTMLDivElement;
   private f_width: number;
@@ -45,6 +47,10 @@ export class SelectedObjectOverlay {
       o_callbacks.fn_onScaleChange(this.f_width, this.f_height);
     });
 
+    this.o_impassableCheckbox = this.createCheckbox('Непроходимый', (is_checked: boolean) => {
+      o_callbacks.fn_onImpassableChange(is_checked);
+    });
+
     const o_actions = document.createElement('div');
     o_actions.className = 'editor-actions object-inspector-actions';
 
@@ -71,18 +77,25 @@ export class SelectedObjectOverlay {
     text_title: string,
     f_width: number,
     f_height: number,
+    is_impassable: boolean,
     has_customSettings: boolean
   ): void {
     this.o_titleEl.textContent = text_title;
-    this.updateState(f_width, f_height, has_customSettings);
+    this.updateState(f_width, f_height, is_impassable, has_customSettings);
     this.o_panelEl.style.display = 'flex';
   }
 
-  public updateState(f_width: number, f_height: number, has_customSettings: boolean): void {
+  public updateState(
+    f_width: number,
+    f_height: number,
+    is_impassable: boolean,
+    has_customSettings: boolean
+  ): void {
     this.f_width = f_width;
     this.f_height = f_height;
     this.applySliderValue(this.o_widthSlider, f_width);
     this.applySliderValue(this.o_heightSlider, f_height);
+    this.o_impassableCheckbox.checked = is_impassable;
     this.o_resetBtn.disabled = !has_customSettings;
   }
 
@@ -94,6 +107,34 @@ export class SelectedObjectOverlay {
   public dispose(): void {
     this.o_panelEl.remove();
     this.o_modalBackdropEl.remove();
+  }
+
+  private createCheckbox(
+    text_label: string,
+    fn_onChange: (is_checked: boolean) => void
+  ): HTMLInputElement {
+    const o_label = document.createElement('label');
+    o_label.className = 'editor-checkbox-row';
+    o_label.style.display = 'flex';
+    o_label.style.alignItems = 'center';
+    o_label.style.gap = '8px';
+    o_label.style.cursor = 'pointer';
+    o_label.style.fontSize = '13px';
+    o_label.style.marginTop = '4px';
+
+    const o_input = document.createElement('input');
+    o_input.type = 'checkbox';
+    o_input.addEventListener('change', () => {
+      fn_onChange(o_input.checked);
+    });
+
+    const o_text = document.createElement('span');
+    o_text.textContent = text_label;
+
+    o_label.appendChild(o_input);
+    o_label.appendChild(o_text);
+    this.o_panelEl.appendChild(o_label);
+    return o_input;
   }
 
   private createSlider(

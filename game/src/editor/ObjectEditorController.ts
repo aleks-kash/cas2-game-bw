@@ -187,14 +187,36 @@ export class ObjectEditorController {
           return;
         }
         const { sid_category, i_index } = this.o_selected;
+        const o_prev = this.getObjectCustomScale(sid_category, i_index);
+        const o_cat = this.getCategoryScale(sid_category);
+        const is_impassable = o_prev?.is_impassable ?? o_cat.is_impassable ?? false;
         this.setObjectCustomScale(sid_category, i_index, {
           f_width: Number(f_width.toFixed(2)),
           f_height: Number(f_height.toFixed(2)),
+          is_impassable,
         });
         this.o_mapWorld.rebuildLayer(sid_category);
         this.showSelectionVisual(sid_category, i_index);
         this.refreshCustomMarkers();
-        this.o_selectedOverlay.updateState(f_width, f_height, true);
+        this.o_selectedOverlay.updateState(f_width, f_height, is_impassable, true);
+        this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
+      },
+      fn_onImpassableChange: (is_impassable: boolean): void => {
+        if (!this.o_selected) {
+          return;
+        }
+        const { sid_category, i_index } = this.o_selected;
+        const o_prev = this.getObjectCustomScale(sid_category, i_index);
+        const o_cat = this.getCategoryScale(sid_category);
+        const f_width = o_prev?.f_width ?? o_cat.f_width;
+        const f_height = o_prev?.f_height ?? o_cat.f_height;
+        this.setObjectCustomScale(sid_category, i_index, {
+          f_width: Number(f_width.toFixed(2)),
+          f_height: Number(f_height.toFixed(2)),
+          is_impassable,
+        });
+        this.refreshCustomMarkers();
+        this.o_selectedOverlay.updateState(f_width, f_height, is_impassable, true);
         this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
       },
       fn_onResetConfirm: (): void => {
@@ -205,7 +227,12 @@ export class ObjectEditorController {
         this.setObjectCustomScale(sid_category, i_index, undefined);
         this.o_mapWorld.rebuildLayer(sid_category);
         const o_catScale = this.getCategoryScale(sid_category);
-        this.o_selectedOverlay.updateState(o_catScale.f_width, o_catScale.f_height, false);
+        this.o_selectedOverlay.updateState(
+          o_catScale.f_width,
+          o_catScale.f_height,
+          o_catScale.is_impassable ?? false,
+          false
+        );
         this.showSelectionVisual(sid_category, i_index);
         this.refreshCustomMarkers();
         this.o_overlay.setStatus('Настройки объекта сброшены (не забудьте сохранить)');
@@ -260,10 +287,12 @@ export class ObjectEditorController {
     const o_cat = this.getCategoryScale(sid_category);
     const f_width = o_custom?.f_width ?? o_cat.f_width;
     const f_height = o_custom?.f_height ?? o_cat.f_height;
+    const is_impassable = o_custom?.is_impassable ?? o_cat.is_impassable ?? false;
     this.o_selectedOverlay.show(
       O_CATEGORY_SINGULAR_TITLES[sid_category],
       f_width,
       f_height,
+      is_impassable,
       o_custom !== undefined
     );
     this.showSelectionVisual(sid_category, i_index);
@@ -278,7 +307,12 @@ export class ObjectEditorController {
       return;
     }
     const o_cat = this.getCategoryScale(sid_category);
-    this.o_selectedOverlay.updateState(o_cat.f_width, o_cat.f_height, false);
+    this.o_selectedOverlay.updateState(
+      o_cat.f_width,
+      o_cat.f_height,
+      o_cat.is_impassable ?? false,
+      false
+    );
     this.showSelectionVisual(sid_category, this.o_selected.i_index);
   }
 
