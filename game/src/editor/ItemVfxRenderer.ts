@@ -154,7 +154,7 @@ function drawStaff(
   f_timeSec: number
 ): void {
   o_ctx.save();
-  o_ctx.rotate(-Math.PI / 5);
+  o_ctx.rotate(-Math.PI / 8);
 
   // Shaft
   const o_shaftGrad = o_ctx.createLinearGradient(-4, -52, 4, 52);
@@ -352,6 +352,16 @@ export function renderItemPreview(
   o_ctx.save();
   o_ctx.translate(f_centerX, f_centerY);
   o_ctx.scale(f_scale, f_scale);
+
+  // Item slot frame (for shop & backpack)
+  const f_frameHalf = 58;
+  o_ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  o_ctx.strokeStyle = o_style.s_secondary;
+  o_ctx.lineWidth = 2.5;
+  o_ctx.beginPath();
+  o_ctx.rect(-f_frameHalf, -f_frameHalf, f_frameHalf * 2, f_frameHalf * 2);
+  o_ctx.fill();
+  o_ctx.stroke();
 
   if (sid_category === 'staff') {
     drawStaff(o_ctx, o_style, f_timeSec);

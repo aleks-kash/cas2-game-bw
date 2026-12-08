@@ -31,6 +31,8 @@ export class ItemPreviewCanvas {
     this.o_canvas.width = i_width;
     this.o_canvas.height = i_height;
     this.o_canvas.className = 'magic-preview-canvas';
+    this.o_canvas.style.width = '100%';
+    this.o_canvas.style.height = 'auto';
     o_parent.appendChild(this.o_canvas);
 
     const o_ctx = this.o_canvas.getContext('2d');
@@ -44,17 +46,11 @@ export class ItemPreviewCanvas {
   public setItem(sid_itemId: string, sid_category: TItemCategory): void {
     this.sid_itemId = sid_itemId;
     this.sid_category = sid_category;
+    this.renderFrame(0);
   }
 
   public start(): void {
-    if (this.i_rafId !== null) {
-      return;
-    }
-    const fn_tick = (f_nowMs: number): void => {
-      this.renderFrame((f_nowMs - this.f_startMs) / 1000);
-      this.i_rafId = requestAnimationFrame(fn_tick);
-    };
-    this.i_rafId = requestAnimationFrame(fn_tick);
+    this.renderFrame(0);
   }
 
   public stop(): void {
