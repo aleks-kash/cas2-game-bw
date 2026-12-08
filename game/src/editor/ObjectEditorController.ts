@@ -400,6 +400,7 @@ export class ObjectEditorController {
     return {
       f_width: o_entry?.f_width ?? 1.0,
       f_height: o_entry?.f_height ?? 1.0,
+      is_impassable: o_entry?.is_impassable ?? false,
     };
   }
 
