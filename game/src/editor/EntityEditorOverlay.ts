@@ -1,4 +1,5 @@
 import { IHeroEntityConfig, O_DEFAULT_HERO_CONFIG } from '../map/MapLayout';
+import { EntityPreviewCanvas } from './EntityPreviewCanvas';
 
 export interface IEntityEditorOverlayCallbacks {
   fn_onHeroConfigChange: (o_config: IHeroEntityConfig) => void;
@@ -18,12 +19,17 @@ interface IStatFieldSpec {
 }
 
 /**
- * Side panel for editing entity templates (Hero height, width, HP, mana, speed).
+ * Right-side entity selector panel paired with a centered entity inspector and live preview.
  */
 export class EntityEditorOverlay {
-  private readonly o_panelEl: HTMLDivElement;
+  private readonly o_rightPanelEl: HTMLDivElement;
+  private readonly o_centerPanelEl: HTMLDivElement;
+  private readonly o_centerTitleEl: HTMLDivElement;
   private readonly o_statusEl: HTMLDivElement;
+  private readonly o_heroBtnEl: HTMLButtonElement;
+  private readonly o_previewCanvas: EntityPreviewCanvas;
   private readonly o_config: IHeroEntityConfig;
+  private is_heroSelected: boolean;
 
   public constructor(
     o_container: HTMLElement,
@@ -33,35 +39,27 @@ export class EntityEditorOverlay {
     this.o_config = o_initialHeroConfig
       ? { ...o_initialHeroConfig }
       : { ...O_DEFAULT_HERO_CONFIG };
+    this.is_heroSelected = false;
 
-    this.o_panelEl = document.createElement('div');
-    this.o_panelEl.id = 'entity_editor_panel';
-    this.o_panelEl.className = 'editor-panel';
-    this.o_panelEl.style.display = 'none';
+    this.o_rightPanelEl = document.createElement('div');
+    this.o_rightPanelEl.id = 'entity_editor_panel';
+    this.o_rightPanelEl.className = 'editor-panel';
+    this.o_rightPanelEl.style.display = 'none';
 
-    const o_headerEl = document.createElement('div');
-    o_headerEl.className = 'editor-title editor-breadcrumbs';
+    this.o_rightPanelEl.appendChild(this.createBreadcrumbs(o_callbacks));
 
-    const o_backBtn = document.createElement('button');
-    o_backBtn.type = 'button';
-    o_backBtn.className = 'editor-breadcrumb-back';
-    o_backBtn.textContent = 'Назад';
-    o_backBtn.addEventListener('click', () => {
-      o_callbacks.fn_onBack();
+    const o_listEl = document.createElement('div');
+    o_listEl.className = 'magic-spell-list';
+
+    this.o_heroBtnEl = document.createElement('button');
+    this.o_heroBtnEl.type = 'button';
+    this.o_heroBtnEl.className = 'editor-btn';
+    this.o_heroBtnEl.textContent = 'Герой';
+    this.o_heroBtnEl.addEventListener('click', () => {
+      this.selectHero();
     });
-    o_headerEl.appendChild(o_backBtn);
-
-    const o_sepEl = document.createElement('span');
-    o_sepEl.className = 'editor-breadcrumb-sep';
-    o_sepEl.textContent = ' -> ';
-    o_headerEl.appendChild(o_sepEl);
-
-    const o_currentEl = document.createElement('span');
-    o_currentEl.textContent = 'Редактор сущностей';
-    o_headerEl.appendChild(o_currentEl);
-
-    this.o_panelEl.appendChild(o_headerEl);
-    this.o_panelEl.appendChild(this.createHeroAccordion(o_callbacks));
+    o_listEl.appendChild(this.o_heroBtnEl);
+    this.o_rightPanelEl.appendChild(o_listEl);
 
     const o_actions = document.createElement('div');
     o_actions.className = 'editor-actions';
@@ -83,19 +81,67 @@ export class EntityEditorOverlay {
       o_callbacks.fn_onClose();
     });
     o_actions.appendChild(o_closeBtn);
-
-    this.o_panelEl.appendChild(o_actions);
+    this.o_rightPanelEl.appendChild(o_actions);
 
     this.o_statusEl = document.createElement('div');
     this.o_statusEl.className = 'editor-status';
-    this.o_statusEl.textContent = 'Готово';
-    this.o_panelEl.appendChild(this.o_statusEl);
+    this.o_statusEl.textContent = 'Выберите сущность';
+    this.o_rightPanelEl.appendChild(this.o_statusEl);
 
-    o_container.appendChild(this.o_panelEl);
+    // Center modal panel
+    this.o_centerPanelEl = document.createElement('div');
+    this.o_centerPanelEl.id = 'entity_editor_center_panel';
+    this.o_centerPanelEl.className = 'editor-panel magic-center-panel';
+    this.o_centerPanelEl.style.display = 'none';
+
+    const o_centerHeader = document.createElement('div');
+    o_centerHeader.className = 'magic-center-header';
+
+    this.o_centerTitleEl = document.createElement('div');
+    this.o_centerTitleEl.className = 'editor-title';
+    this.o_centerTitleEl.textContent = 'Герой';
+    o_centerHeader.appendChild(this.o_centerTitleEl);
+
+    const o_hideCenterBtn = document.createElement('button');
+    o_hideCenterBtn.type = 'button';
+    o_hideCenterBtn.className = 'editor-btn magic-close-btn';
+    o_hideCenterBtn.textContent = '×';
+    o_hideCenterBtn.title = 'Закрыть настройки сущности';
+    o_hideCenterBtn.addEventListener('click', () => {
+      this.clearSelection();
+    });
+    o_centerHeader.appendChild(o_hideCenterBtn);
+    this.o_centerPanelEl.appendChild(o_centerHeader);
+
+    const o_fieldsGrid = document.createElement('div');
+    o_fieldsGrid.className = 'magic-fields-grid';
+    for (const o_field of this.getHeroFieldSpecs()) {
+      o_fieldsGrid.appendChild(this.createStatControl(o_field, o_callbacks));
+    }
+    this.o_centerPanelEl.appendChild(o_fieldsGrid);
+
+    const o_previewCard = document.createElement('div');
+    o_previewCard.className = 'magic-preview-card';
+    o_previewCard.style.width = '50%';
+    o_previewCard.style.alignSelf = 'flex-start';
+
+    const o_previewTitle = document.createElement('div');
+    o_previewTitle.className = 'editor-subtitle';
+    o_previewTitle.textContent = 'Внешний вид сущности';
+    o_previewCard.appendChild(o_previewTitle);
+
+    this.o_previewCanvas = new EntityPreviewCanvas(o_previewCard, 340, 220, this.o_config);
+    this.o_centerPanelEl.appendChild(o_previewCard);
+
+    o_container.appendChild(this.o_rightPanelEl);
+    o_container.appendChild(this.o_centerPanelEl);
   }
 
   public setVisible(is_visible: boolean): void {
-    this.o_panelEl.style.display = is_visible ? 'flex' : 'none';
+    this.o_rightPanelEl.style.display = is_visible ? 'flex' : 'none';
+    if (!is_visible) {
+      this.clearSelection();
+    }
   }
 
   public setStatus(text_status: string): void {
@@ -103,23 +149,57 @@ export class EntityEditorOverlay {
   }
 
   public dispose(): void {
-    this.o_panelEl.remove();
+    this.o_previewCanvas.dispose();
+    this.o_rightPanelEl.remove();
+    this.o_centerPanelEl.remove();
   }
 
-  private createHeroAccordion(o_callbacks: IEntityEditorOverlayCallbacks): HTMLDivElement {
-    const o_accordion = document.createElement('div');
-    o_accordion.className = 'editor-accordion';
+  private selectHero(): void {
+    this.is_heroSelected = true;
+    this.o_heroBtnEl.classList.add('active');
+    this.o_centerTitleEl.textContent = 'Герой';
+    this.o_centerPanelEl.style.display = 'flex';
+    this.o_previewCanvas.setConfig(this.o_config);
+    this.o_statusEl.textContent = 'Редактирование: Герой';
+  }
 
-    const o_headerBtn = document.createElement('button');
-    o_headerBtn.type = 'button';
-    o_headerBtn.className = 'editor-btn editor-acc-header';
-    o_headerBtn.textContent = 'Герой ▸';
+  private clearSelection(): void {
+    if (!this.is_heroSelected) {
+      return;
+    }
+    this.is_heroSelected = false;
+    this.o_heroBtnEl.classList.remove('active');
+    this.o_centerPanelEl.style.display = 'none';
+    this.o_statusEl.textContent = 'Выберите сущность';
+  }
 
-    const o_body = document.createElement('div');
-    o_body.className = 'editor-acc-body';
-    o_body.style.display = 'none';
+  private createBreadcrumbs(o_callbacks: IEntityEditorOverlayCallbacks): HTMLDivElement {
+    const o_headerEl = document.createElement('div');
+    o_headerEl.className = 'editor-title editor-breadcrumbs';
 
-    const a_fields: IStatFieldSpec[] = [
+    const o_backBtn = document.createElement('button');
+    o_backBtn.type = 'button';
+    o_backBtn.className = 'editor-breadcrumb-back';
+    o_backBtn.textContent = 'Назад';
+    o_backBtn.addEventListener('click', () => {
+      o_callbacks.fn_onBack();
+    });
+    o_headerEl.appendChild(o_backBtn);
+
+    const o_sepEl = document.createElement('span');
+    o_sepEl.className = 'editor-breadcrumb-sep';
+    o_sepEl.textContent = ' -> ';
+    o_headerEl.appendChild(o_sepEl);
+
+    const o_currentEl = document.createElement('span');
+    o_currentEl.textContent = 'Редактор сущностей';
+    o_headerEl.appendChild(o_currentEl);
+
+    return o_headerEl;
+  }
+
+  private getHeroFieldSpecs(): IStatFieldSpec[] {
+    return [
       {
         text_label: 'Рост',
         f_min: 0.4,
@@ -176,20 +256,6 @@ export class EntityEditorOverlay {
         },
       },
     ];
-
-    for (const o_field of a_fields) {
-      o_body.appendChild(this.createStatControl(o_field, o_callbacks));
-    }
-
-    o_headerBtn.addEventListener('click', () => {
-      const is_open = o_body.style.display !== 'none';
-      o_body.style.display = is_open ? 'none' : 'flex';
-      o_headerBtn.textContent = is_open ? 'Герой ▸' : 'Герой ▾';
-    });
-
-    o_accordion.appendChild(o_headerBtn);
-    o_accordion.appendChild(o_body);
-    return o_accordion;
   }
 
   private createStatControl(
@@ -233,6 +299,7 @@ export class EntityEditorOverlay {
       o_numInput.value = o_spec.is_integer
         ? String(f_normalized)
         : f_normalized.toFixed(2);
+      this.o_previewCanvas.setConfig(this.o_config);
       o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
     };
 
