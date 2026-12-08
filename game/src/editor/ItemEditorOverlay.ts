@@ -21,14 +21,14 @@ export interface IItemEditorOverlayCallbacks {
  * - Central inspector with string ID, dynamic add/remove stats, and 2 visual previews (large & small)
  */
 export class ItemEditorOverlay {
-  private readonly o_topBarEl: HTMLDivElement;
   private readonly o_palettePanelEl: HTMLDivElement;
+  private readonly o_listContainerEl: HTMLDivElement;
   private readonly o_inspectorEl: HTMLDivElement;
-  private readonly o_statusEl: HTMLSpanElement;
+  private readonly o_statusEl: HTMLDivElement;
   private readonly o_callbacks: IItemEditorOverlayCallbacks;
   private readonly a_items: IItemDefinition[];
   private readonly a_itemButtons: Map<string, HTMLButtonElement> = new Map();
-  private readonly a_expandedCategories: Set<TItemCategory> = new Set(['staff', 'book', 'armor']);
+  private readonly a_expandedCategories: Set<TItemCategory> = new Set();
 
   private sid_selectedId: string | null = null;
   private is_statMenuOpen: boolean = false;
@@ -43,11 +43,9 @@ export class ItemEditorOverlay {
     this.o_callbacks = o_callbacks;
     this.a_items = a_initialItems.map((o_item) => cloneItem(o_item));
 
-    this.o_topBarEl = this.createTopBar();
-    this.o_statusEl = this.o_topBarEl.querySelector('.magic-status') as HTMLSpanElement;
-    o_container.appendChild(this.o_topBarEl);
-
     this.o_palettePanelEl = this.createPalettePanel();
+    this.o_listContainerEl = this.o_palettePanelEl.querySelector('.item-list-container') as HTMLDivElement;
+    this.o_statusEl = this.o_palettePanelEl.querySelector('.editor-status') as HTMLDivElement;
     o_container.appendChild(this.o_palettePanelEl);
 
     this.o_inspectorEl = document.createElement('div');
@@ -72,7 +70,6 @@ export class ItemEditorOverlay {
 
   public setVisible(is_visible: boolean): void {
     const s_display = is_visible ? 'flex' : 'none';
-    this.o_topBarEl.style.display = s_display;
     this.o_palettePanelEl.style.display = s_display;
     if (!is_visible) {
       this.o_inspectorEl.style.display = 'none';
@@ -88,83 +85,85 @@ export class ItemEditorOverlay {
 
   public dispose(): void {
     this.disposePreviews();
-    this.o_topBarEl.remove();
     this.o_palettePanelEl.remove();
     this.o_inspectorEl.remove();
-  }
-
-  private createTopBar(): HTMLDivElement {
-    const o_bar = document.createElement('div');
-    o_bar.id = 'item_editor_top_bar';
-    o_bar.className = 'editor-panel editor-top-bar';
-    o_bar.style.display = 'none';
-
-    const o_breadcrumb = document.createElement('div');
-    o_breadcrumb.className = 'editor-breadcrumb';
-
-    const o_backBtn = document.createElement('button');
-    o_backBtn.type = 'button';
-    o_backBtn.className = 'editor-breadcrumb-link';
-    o_backBtn.textContent = 'Режим разработчика';
-    o_backBtn.addEventListener('click', () => {
-      this.o_callbacks.fn_onBack();
-    });
-    o_breadcrumb.appendChild(o_backBtn);
-
-    const o_sep = document.createElement('span');
-    o_sep.className = 'editor-breadcrumb-sep';
-    o_sep.textContent = '/';
-    o_breadcrumb.appendChild(o_sep);
-
-    const o_current = document.createElement('span');
-    o_current.className = 'editor-breadcrumb-current';
-    o_current.textContent = 'Редактор предметов';
-    o_breadcrumb.appendChild(o_current);
-
-    o_bar.appendChild(o_breadcrumb);
-
-    const o_saveBtn = document.createElement('button');
-    o_saveBtn.type = 'button';
-    o_saveBtn.className = 'editor-btn editor-btn-primary';
-    o_saveBtn.textContent = 'Сохранить';
-    o_saveBtn.addEventListener('click', () => {
-      this.o_callbacks.fn_onSave();
-    });
-    o_bar.appendChild(o_saveBtn);
-
-    const o_status = document.createElement('span');
-    o_status.className = 'editor-status magic-status';
-    o_bar.appendChild(o_status);
-
-    const o_closeBtn = document.createElement('button');
-    o_closeBtn.type = 'button';
-    o_closeBtn.className = 'editor-btn';
-    o_closeBtn.textContent = '✕';
-    o_closeBtn.title = 'Закрыть';
-    o_closeBtn.addEventListener('click', () => {
-      this.o_callbacks.fn_onClose();
-    });
-    o_bar.appendChild(o_closeBtn);
-
-    return o_bar;
   }
 
   private createPalettePanel(): HTMLDivElement {
     const o_panel = document.createElement('div');
     o_panel.id = 'item_palette_panel';
-    o_panel.className = 'editor-panel magic-palette-panel';
+    o_panel.className = 'editor-panel';
     o_panel.style.display = 'none';
+
+    const o_headerEl = document.createElement('div');
+    o_headerEl.className = 'editor-title editor-breadcrumbs';
+
+    const o_backBtn = document.createElement('button');
+    o_backBtn.type = 'button';
+    o_backBtn.className = 'editor-breadcrumb-back';
+    o_backBtn.textContent = 'Назад';
+    o_backBtn.addEventListener('click', () => {
+      this.o_callbacks.fn_onBack();
+    });
+    o_headerEl.appendChild(o_backBtn);
+
+    const o_sep = document.createElement('span');
+    o_sep.className = 'editor-breadcrumb-sep';
+    o_sep.textContent = ' -> ';
+    o_headerEl.appendChild(o_sep);
+
+    const o_current = document.createElement('span');
+    o_current.textContent = 'Редактор предметов';
+    o_headerEl.appendChild(o_current);
+    o_panel.appendChild(o_headerEl);
+
+    const o_listContainer = document.createElement('div');
+    o_listContainer.className = 'item-list-container';
+    o_listContainer.style.display = 'flex';
+    o_listContainer.style.flexDirection = 'column';
+    o_listContainer.style.gap = '6px';
+    o_listContainer.style.maxHeight = '52vh';
+    o_listContainer.style.overflowY = 'auto';
+    o_panel.appendChild(o_listContainer);
+
+    const o_actions = document.createElement('div');
+    o_actions.className = 'editor-actions';
+
+    const o_saveBtn = document.createElement('button');
+    o_saveBtn.type = 'button';
+    o_saveBtn.className = 'editor-btn editor-btn-primary';
+    o_saveBtn.textContent = 'Сохранить в map.json';
+    o_saveBtn.addEventListener('click', () => {
+      this.o_callbacks.fn_onSave();
+    });
+    o_actions.appendChild(o_saveBtn);
+
+    const o_closeBtn = document.createElement('button');
+    o_closeBtn.type = 'button';
+    o_closeBtn.className = 'editor-btn';
+    o_closeBtn.textContent = 'Закрыть (F2)';
+    o_closeBtn.addEventListener('click', () => {
+      this.o_callbacks.fn_onClose();
+    });
+    o_actions.appendChild(o_closeBtn);
+    o_panel.appendChild(o_actions);
+
+    const o_status = document.createElement('div');
+    o_status.className = 'editor-status';
+    o_status.textContent = 'Выберите предмет';
+    o_panel.appendChild(o_status);
+
     return o_panel;
   }
 
   private renderPalette(): void {
-    this.o_palettePanelEl.innerHTML = '';
+    this.o_listContainerEl.innerHTML = '';
     this.a_itemButtons.clear();
 
     const o_title = document.createElement('div');
     o_title.className = 'editor-section-title';
     o_title.textContent = 'Категории предметов';
-    this.o_palettePanelEl.appendChild(o_title);
+    this.o_listContainerEl.appendChild(o_title);
 
     for (const o_cat of A_ITEM_CATEGORIES) {
       const is_expanded = this.a_expandedCategories.has(o_cat.sid_category);
@@ -189,7 +188,7 @@ export class ItemEditorOverlay {
         }
         this.renderPalette();
       });
-      this.o_palettePanelEl.appendChild(o_headerBtn);
+      this.o_listContainerEl.appendChild(o_headerBtn);
 
       if (is_expanded) {
         const o_list = document.createElement('div');
@@ -214,7 +213,7 @@ export class ItemEditorOverlay {
           this.a_itemButtons.set(o_item.sid_id, o_btn);
           o_list.appendChild(o_btn);
         }
-        this.o_palettePanelEl.appendChild(o_list);
+        this.o_listContainerEl.appendChild(o_list);
       }
     }
   }
@@ -396,12 +395,16 @@ export class ItemEditorOverlay {
 
     this.o_inspectorEl.appendChild(o_statsSection);
 
-    // Two visual preview areas: Large & Small
+    // Two visual preview areas: Large & Small side by side
     const o_previewRow = document.createElement('div');
     o_previewRow.className = 'magic-preview-row';
+    o_previewRow.style.display = 'flex';
+    o_previewRow.style.gap = '12px';
 
     const o_largeBox = document.createElement('div');
     o_largeBox.className = 'magic-preview-box';
+    o_largeBox.style.flex = '1';
+    o_largeBox.style.minWidth = '0';
     const o_largeTitle = document.createElement('div');
     o_largeTitle.className = 'magic-preview-label';
     o_largeTitle.textContent = 'Большой вариант';
@@ -411,12 +414,14 @@ export class ItemEditorOverlay {
       'large',
       o_item.sid_id,
       o_item.sid_category,
-      300,
-      180
+      260,
+      150
     );
 
     const o_smallBox = document.createElement('div');
     o_smallBox.className = 'magic-preview-box';
+    o_smallBox.style.flex = '1';
+    o_smallBox.style.minWidth = '0';
     const o_smallTitle = document.createElement('div');
     o_smallTitle.className = 'magic-preview-label';
     o_smallTitle.textContent = 'Небольшой вариант';
@@ -426,8 +431,8 @@ export class ItemEditorOverlay {
       'small',
       o_item.sid_id,
       o_item.sid_category,
-      180,
-      180
+      260,
+      150
     );
 
     o_previewRow.appendChild(o_largeBox);
