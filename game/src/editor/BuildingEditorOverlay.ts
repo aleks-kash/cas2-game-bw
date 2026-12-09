@@ -1,4 +1,5 @@
 import { IObjectScaleOverride } from '../map/MapLayout';
+import { BuildingPreviewCanvas } from './BuildingPreviewCanvas';
 
 export interface IBuildingEditorOverlayCallbacks {
   fn_onBack: () => void;
@@ -21,7 +22,9 @@ export class BuildingEditorOverlay {
   private readonly o_centerModalEl: HTMLDivElement;
   private readonly o_centerTitleEl: HTMLDivElement;
   private readonly o_statsGridEl: HTMLDivElement;
+  private readonly o_bottomRowEl: HTMLDivElement;
   private readonly o_extraRowEl: HTMLDivElement;
+  private readonly o_previewCanvas: BuildingPreviewCanvas;
   private readonly o_callbacks: IBuildingEditorOverlayCallbacks;
   private o_towerScale: IObjectScaleOverride;
   private is_towerBlocked: boolean;
@@ -142,9 +145,33 @@ export class BuildingEditorOverlay {
     this.o_statsGridEl.className = 'magic-fields-grid';
     this.o_centerModalEl.appendChild(this.o_statsGridEl);
 
+    this.o_bottomRowEl = document.createElement('div');
+    this.o_bottomRowEl.style.display = 'flex';
+    this.o_bottomRowEl.style.gap = '16px';
+    this.o_bottomRowEl.style.alignItems = 'flex-start';
+
+    const o_previewCard = document.createElement('div');
+    o_previewCard.className = 'magic-preview-card';
+    o_previewCard.style.width = '50%';
+    o_previewCard.style.alignSelf = 'flex-start';
+
+    const o_previewTitle = document.createElement('div');
+    o_previewTitle.className = 'editor-subtitle';
+    o_previewTitle.textContent = 'Внешний вид здания';
+    o_previewCard.appendChild(o_previewTitle);
+
+    this.o_previewCanvas = new BuildingPreviewCanvas(this.o_towerScale, this.sid_activeTeam);
+    o_previewCard.appendChild(this.o_previewCanvas.getElement());
+    this.o_bottomRowEl.appendChild(o_previewCard);
+
     this.o_extraRowEl = document.createElement('div');
-    this.o_extraRowEl.className = 'entity-extra-row';
-    this.o_centerModalEl.appendChild(this.o_extraRowEl);
+    this.o_extraRowEl.style.flex = '1';
+    this.o_extraRowEl.style.display = 'flex';
+    this.o_extraRowEl.style.flexDirection = 'column';
+    this.o_extraRowEl.style.gap = '8px';
+    this.o_bottomRowEl.appendChild(this.o_extraRowEl);
+
+    this.o_centerModalEl.appendChild(this.o_bottomRowEl);
 
     o_container.appendChild(this.o_centerModalEl);
   }
@@ -183,6 +210,7 @@ export class BuildingEditorOverlay {
     this.o_statsGridEl.appendChild(
       this.createSliderControl('Высота', 0.4, 3.0, 0.05, this.o_towerScale.f_height, (f_val) => {
         this.o_towerScale.f_height = Number(f_val.toFixed(2));
+        this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
         this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
       })
     );
@@ -190,6 +218,7 @@ export class BuildingEditorOverlay {
     this.o_statsGridEl.appendChild(
       this.createSliderControl('Ширина', 0.4, 3.0, 0.05, this.o_towerScale.f_width, (f_val) => {
         this.o_towerScale.f_width = Number(f_val.toFixed(2));
+        this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
         this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
       })
     );
@@ -240,6 +269,7 @@ export class BuildingEditorOverlay {
         for (const [sid_key, o_teamBtn] of a_teamBtns.entries()) {
           o_teamBtn.classList.toggle('active', sid_key === this.sid_activeTeam);
         }
+        this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
         this.o_callbacks.fn_onTeamChange(o_team.sid_team);
       });
       a_teamBtns.set(o_team.sid_team, o_btn);
@@ -248,6 +278,7 @@ export class BuildingEditorOverlay {
     o_placeBox.appendChild(o_teamRow);
     this.o_extraRowEl.appendChild(o_placeBox);
 
+    this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
     this.o_centerModalEl.style.display = 'flex';
     this.o_statusEl.textContent = 'Редактируется: Башня';
   }
