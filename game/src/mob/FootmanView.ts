@@ -132,6 +132,22 @@ export class FootmanView {
     this.o_visionMesh.setEnabled(false);
   }
 
+  public setTeamColor(o_teamColor: IRgbColor): void {
+    const o_mat = this.o_mesh.material as StandardMaterial | null;
+    if (o_mat) {
+      o_mat.diffuseColor = new Color3(
+        0.3 + o_teamColor.f_r * 0.7,
+        0.3 + o_teamColor.f_g * 0.7,
+        0.3 + o_teamColor.f_b * 0.7
+      );
+      o_mat.emissiveColor = new Color3(
+        o_teamColor.f_r * 0.6,
+        o_teamColor.f_g * 0.6,
+        o_teamColor.f_b * 0.6
+      );
+    }
+  }
+
   public setVisionArea(is_visible: boolean, f_radius: number): void {
     this.o_visionMesh.setEnabled(is_visible);
     if (is_visible) {

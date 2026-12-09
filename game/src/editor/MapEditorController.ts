@@ -75,8 +75,18 @@ export class MapEditorController {
   private readonly o_towerGhostMat: StandardMaterial;
   private readonly o_entityGhostMesh: Mesh;
   private readonly o_entityGhostMat: StandardMaterial;
-  private readonly a_placedFootmen: FootmanView[];
-  private readonly a_placedHeroes: HeroView[];
+  private readonly a_placedEntities: Array<{
+    sid_kind: 'hero' | 'footman';
+    sid_team: string;
+    f_x: number;
+    f_z: number;
+    o_view: HeroView | FootmanView;
+  }>;
+  private i_selectedEntityIdx: number;
+  private readonly o_entitySelectRingMesh: Mesh;
+  private readonly o_entityInspectorEl: HTMLDivElement;
+  private readonly o_entityInspectorTitleEl: HTMLDivElement;
+  private readonly a_entityInspectorTeamBtns: Map<string, HTMLButtonElement>;
   private readonly o_brushRingMesh: Mesh;
   private readonly o_outlineMat: StandardMaterial;
   private o_grabbedOutlineMesh: Mesh | null;
@@ -370,8 +380,82 @@ export class MapEditorController {
     this.o_entityGhostMesh.material = this.o_entityGhostMat;
     this.o_entityGhostMesh.isPickable = false;
     this.o_entityGhostMesh.setEnabled(false);
-    this.a_placedFootmen = [];
-    this.a_placedHeroes = [];
+    this.a_placedEntities = [];
+    this.i_selectedEntityIdx = -1;
+
+    const o_entRingMat = new StandardMaterial('editor_entity_select_ring_mat', o_scene);
+    o_entRingMat.emissiveColor = new Color3(0.25, 0.85, 1.0);
+    o_entRingMat.diffuseColor = new Color3(0.25, 0.85, 1.0);
+    o_entRingMat.disableLighting = true;
+    o_entRingMat.freeze();
+
+    this.o_entitySelectRingMesh = MeshBuilder.CreateTorus(
+      'editor_entity_select_ring',
+      { diameter: 2.2, thickness: 0.12, tessellation: 32 },
+      o_scene
+    );
+    this.o_entitySelectRingMesh.material = o_entRingMat;
+    this.o_entitySelectRingMesh.isPickable = false;
+    this.o_entitySelectRingMesh.setEnabled(false);
+
+    this.o_entityInspectorEl = document.createElement('div');
+    this.o_entityInspectorEl.className = 'editor-panel object-inspector-panel';
+    this.o_entityInspectorEl.style.display = 'none';
+
+    this.o_entityInspectorTitleEl = document.createElement('div');
+    this.o_entityInspectorTitleEl.className = 'editor-title';
+    this.o_entityInspectorEl.appendChild(this.o_entityInspectorTitleEl);
+
+    const o_entTeamLabel = document.createElement('div');
+    o_entTeamLabel.className = 'editor-subtitle';
+    o_entTeamLabel.textContent = 'Команда';
+    this.o_entityInspectorEl.appendChild(o_entTeamLabel);
+
+    const o_entTeamRow = document.createElement('div');
+    o_entTeamRow.className = 'editor-row';
+    this.a_entityInspectorTeamBtns = new Map();
+    const a_entTeams = [
+      { sid_team: 'sid_red', text_label: 'Красные', s_bg: 'rgba(217, 72, 72, 0.25)', s_border: '#d94848' },
+      { sid_team: 'sid_blue', text_label: 'Синие', s_bg: 'rgba(74, 133, 232, 0.25)', s_border: '#4a85e8' },
+      { sid_team: 'sid_green', text_label: 'Зелёные', s_bg: 'rgba(73, 182, 101, 0.25)', s_border: '#49b665' },
+    ];
+    for (const o_team of a_entTeams) {
+      const o_btn = document.createElement('button');
+      o_btn.type = 'button';
+      o_btn.className = 'editor-btn';
+      o_btn.textContent = o_team.text_label;
+      o_btn.style.backgroundColor = o_team.s_bg;
+      o_btn.style.borderColor = o_team.s_border;
+      o_btn.addEventListener('click', () => {
+        const o_sel = this.a_placedEntities[this.i_selectedEntityIdx];
+        if (!o_sel) {
+          return;
+        }
+        o_sel.sid_team = o_team.sid_team;
+        o_sel.o_view.setTeamColor(this.o_layout.getTeamColor(o_team.sid_team));
+        this.syncEntityInspectorTeam(o_team.sid_team);
+      });
+      this.a_entityInspectorTeamBtns.set(o_team.sid_team, o_btn);
+      o_entTeamRow.appendChild(o_btn);
+    }
+    this.o_entityInspectorEl.appendChild(o_entTeamRow);
+
+    const o_entDelBtn = document.createElement('button');
+    o_entDelBtn.type = 'button';
+    o_entDelBtn.className = 'editor-btn editor-btn-danger';
+    o_entDelBtn.textContent = 'Удалить';
+    o_entDelBtn.style.marginTop = '8px';
+    o_entDelBtn.addEventListener('click', () => {
+      const o_sel = this.a_placedEntities[this.i_selectedEntityIdx];
+      if (!o_sel) {
+        return;
+      }
+      o_sel.o_view.dispose();
+      this.a_placedEntities.splice(this.i_selectedEntityIdx, 1);
+      this.clearEntitySelection();
+    });
+    this.o_entityInspectorEl.appendChild(o_entDelBtn);
+    o_hudRoot.appendChild(this.o_entityInspectorEl);
 
     this.o_brushRingMesh = MeshBuilder.CreateTorus(
       'editor_brush_ring',
@@ -650,38 +734,55 @@ export class MapEditorController {
         this.o_objectEditor.handleLeftClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
         return;
       }
-      if (this.is_entityEditorOpen && !this.is_open && this.o_entityEditorOverlay.isPlaceEntityActive()) {
-        const sid_kind = this.o_entityEditorOverlay.getSelectedEntityKind();
-        const o_teamColor = this.o_layout.getTeamColor(this.o_entityEditorOverlay.getActiveTeam());
-        if (sid_kind === 'hero') {
-          const o_hero = new HeroView(
-            this.o_scene,
-            this.o_scratchPoint.x,
-            this.o_scratchPoint.z,
-            0,
-            o_teamColor
-          );
-          const o_cfg = this.o_layout.o_data.o_heroConfig;
-          if (o_cfg) {
-            o_hero.setScale(o_cfg.f_width, o_cfg.f_height);
+      if (this.is_entityEditorOpen && !this.is_open) {
+        if (this.o_entityEditorOverlay.isPlaceEntityActive()) {
+          const sid_kind = this.o_entityEditorOverlay.getSelectedEntityKind() ?? 'footman';
+          const sid_team = this.o_entityEditorOverlay.getActiveTeam();
+          const o_teamColor = this.o_layout.getTeamColor(sid_team);
+          if (sid_kind === 'hero') {
+            const o_hero = new HeroView(
+              this.o_scene,
+              this.o_scratchPoint.x,
+              this.o_scratchPoint.z,
+              0,
+              o_teamColor
+            );
+            const o_cfg = this.o_layout.o_data.o_heroConfig;
+            if (o_cfg) {
+              o_hero.setScale(o_cfg.f_width, o_cfg.f_height);
+            }
+            this.a_placedEntities.push({
+              sid_kind: 'hero',
+              sid_team,
+              f_x: this.o_scratchPoint.x,
+              f_z: this.o_scratchPoint.z,
+              o_view: o_hero,
+            });
+          } else {
+            const o_footman = new FootmanView(
+              this.o_scene,
+              this.o_scratchPoint.x,
+              this.o_scratchPoint.z,
+              0,
+              o_teamColor
+            );
+            const o_cfg = this.o_layout.o_data.o_footmanConfig;
+            if (o_cfg) {
+              o_footman.setScale(o_cfg.f_width, o_cfg.f_height);
+            }
+            this.a_placedEntities.push({
+              sid_kind: 'footman',
+              sid_team,
+              f_x: this.o_scratchPoint.x,
+              f_z: this.o_scratchPoint.z,
+              o_view: o_footman,
+            });
           }
-          this.a_placedHeroes.push(o_hero);
+          if (!o_event.shiftKey) {
+            this.o_entityEditorOverlay.finishEntityPlacement();
+          }
         } else {
-          const o_footman = new FootmanView(
-            this.o_scene,
-            this.o_scratchPoint.x,
-            this.o_scratchPoint.z,
-            0,
-            o_teamColor
-          );
-          const o_cfg = this.o_layout.o_data.o_footmanConfig;
-          if (o_cfg) {
-            o_footman.setScale(o_cfg.f_width, o_cfg.f_height);
-          }
-          this.a_placedFootmen.push(o_footman);
-        }
-        if (!o_event.shiftKey) {
-          this.o_entityEditorOverlay.finishEntityPlacement();
+          this.selectEntityAt(this.o_scratchPoint.x, this.o_scratchPoint.z);
         }
         return;
       }
@@ -1045,6 +1146,45 @@ export class MapEditorController {
       this.setMagicEditorOpen(false);
       this.setItemEditorOpen(false);
       this.setOpen(false);
+    }
+  }
+
+  private selectEntityAt(f_x: number, f_z: number): void {
+    let i_bestIdx = -1;
+    let f_bestDist = 2.4;
+    for (let i_idx = 0; i_idx < this.a_placedEntities.length; i_idx++) {
+      const o_ent = this.a_placedEntities[i_idx];
+      const f_dist = Math.hypot(f_x - o_ent.f_x, f_z - o_ent.f_z);
+      if (f_dist < f_bestDist) {
+        f_bestDist = f_dist;
+        i_bestIdx = i_idx;
+      }
+    }
+    if (i_bestIdx < 0) {
+      this.clearEntitySelection();
+      return;
+    }
+    this.i_selectedEntityIdx = i_bestIdx;
+    const o_sel = this.a_placedEntities[i_bestIdx];
+    this.o_entitySelectRingMesh.position.set(o_sel.f_x, 0.16, o_sel.f_z);
+    this.o_entitySelectRingMesh.setEnabled(true);
+    this.o_entityInspectorTitleEl.textContent = o_sel.sid_kind === 'hero' ? 'Герой' : 'Пехотинец';
+    this.syncEntityInspectorTeam(o_sel.sid_team);
+    this.o_entityInspectorEl.style.display = 'flex';
+  }
+
+  private clearEntitySelection(): void {
+    this.i_selectedEntityIdx = -1;
+    this.o_entitySelectRingMesh.setEnabled(false);
+    this.o_entityInspectorEl.style.display = 'none';
+  }
+
+  private syncEntityInspectorTeam(sid_team: string): void {
+    for (const [sid_key, o_btn] of this.a_entityInspectorTeamBtns.entries()) {
+      const is_sel = sid_key === sid_team;
+      o_btn.classList.toggle('active', is_sel);
+      o_btn.style.boxShadow = is_sel ? '0 0 0 2px #ffffff' : 'none';
+      o_btn.style.opacity = is_sel ? '1' : '0.55';
     }
   }
 
@@ -2446,8 +2586,10 @@ export class MapEditorController {
     this.o_dragPreviewMesh.dispose();
     this.o_towerGhostMesh.dispose(false, true);
     this.o_entityGhostMesh.dispose(false, true);
-    for (const o_footman of this.a_placedFootmen) {
-      o_footman.dispose();
+    this.o_entitySelectRingMesh.dispose(false, true);
+    this.o_entityInspectorEl.remove();
+    for (const o_ent of this.a_placedEntities) {
+      o_ent.o_view.dispose();
     }
     this.o_nodeMarkerMesh.dispose();
   }
