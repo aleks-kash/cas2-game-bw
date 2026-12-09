@@ -103,7 +103,11 @@ export class HeroController {
     }
   }
 
-  public update(f_deltaSeconds: number, a_obstacles: readonly IMapObstacle[] = []): void {
+  public update(
+    f_deltaSeconds: number,
+    a_obstacles: readonly IMapObstacle[] = [],
+    is_devMode: boolean = false
+  ): void {
     this.o_movement.update(f_deltaSeconds, a_obstacles);
 
     if (!this.o_movement.is_moving && this.a_orderQueue.length > 0) {
@@ -125,7 +129,8 @@ export class HeroController {
       this.o_movement.f_targetX,
       this.o_movement.f_targetZ,
       this.a_orderQueue,
-      this.o_movement.is_moving
+      this.o_movement.is_moving,
+      is_devMode
     );
   }
 

@@ -29,6 +29,7 @@ export class PathIndicator {
   private readonly o_scratchMatrix: Matrix;
   private f_animTime: number;
   private is_lastVisible: boolean;
+  private is_lastDevMode: boolean;
   private f_lastFromX: number;
   private f_lastFromZ: number;
   private f_lastToX: number;
@@ -133,6 +134,7 @@ export class PathIndicator {
     this.o_scratchMatrix = new Matrix();
 
     this.is_lastVisible = false;
+    this.is_lastDevMode = false;
     this.f_lastFromX = Number.NaN;
     this.f_lastFromZ = Number.NaN;
     this.f_lastToX = Number.NaN;
@@ -185,7 +187,8 @@ export class PathIndicator {
     f_toX: number,
     f_toZ: number,
     a_queuedOrders: readonly IHeroOrder[],
-    is_visible: boolean
+    is_visible: boolean,
+    is_devMode: boolean = false
   ): void {
     if (!is_visible) {
       if (this.is_lastVisible) {
@@ -206,6 +209,7 @@ export class PathIndicator {
     const i_queueLen = a_queuedOrders.length;
     const is_pathChanged =
       !this.is_lastVisible ||
+      is_devMode !== this.is_lastDevMode ||
       f_fromX !== this.f_lastFromX ||
       f_fromZ !== this.f_lastFromZ ||
       f_toX !== this.f_lastToX ||
@@ -214,19 +218,23 @@ export class PathIndicator {
 
     if (is_pathChanged) {
       this.is_lastVisible = true;
+      this.is_lastDevMode = is_devMode;
       this.f_lastFromX = f_fromX;
       this.f_lastFromZ = f_fromZ;
       this.f_lastToX = f_toX;
       this.f_lastToZ = f_toZ;
       this.i_lastQueueLen = i_queueLen;
 
-      let i_dashCount = this.appendSegmentDashes(f_fromX, f_fromZ, f_toX, f_toZ, 0);
-      let f_prevX = f_toX;
-      let f_prevZ = f_toZ;
-      for (const o_order of a_queuedOrders) {
-        i_dashCount = this.appendSegmentDashes(f_prevX, f_prevZ, o_order.f_x, o_order.f_z, i_dashCount);
-        f_prevX = o_order.f_x;
-        f_prevZ = o_order.f_z;
+      let i_dashCount = 0;
+      if (is_devMode) {
+        i_dashCount = this.appendSegmentDashes(f_fromX, f_fromZ, f_toX, f_toZ, 0);
+        let f_prevX = f_toX;
+        let f_prevZ = f_toZ;
+        for (const o_order of a_queuedOrders) {
+          i_dashCount = this.appendSegmentDashes(f_prevX, f_prevZ, o_order.f_x, o_order.f_z, i_dashCount);
+          f_prevX = o_order.f_x;
+          f_prevZ = o_order.f_z;
+        }
       }
 
       this.o_dashMesh.thinInstanceCount = i_dashCount;
@@ -254,9 +262,16 @@ export class PathIndicator {
       i_markerCount++;
     };
 
-    writeMarker(f_toX, f_toZ);
-    for (const o_order of a_queuedOrders) {
-      writeMarker(o_order.f_x, o_order.f_z);
+    if (is_devMode) {
+      writeMarker(f_toX, f_toZ);
+      for (const o_order of a_queuedOrders) {
+        writeMarker(o_order.f_x, o_order.f_z);
+      }
+    } else if (a_queuedOrders.length > 0) {
+      const o_finalOrder = a_queuedOrders[a_queuedOrders.length - 1];
+      writeMarker(o_finalOrder.f_x, o_finalOrder.f_z);
+    } else {
+      writeMarker(f_toX, f_toZ);
     }
 
     this.o_ringMesh.thinInstanceCount = i_markerCount;

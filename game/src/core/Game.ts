@@ -19,6 +19,7 @@ import { SeededRandom } from './SeededRandom';
 
 interface IDevEditorHandle {
   isActive(): boolean;
+  isDevModeOpen(): boolean;
   dispose(): void;
 }
 
@@ -193,7 +194,12 @@ export class Game {
         );
       }
       this.o_cameraController.update(f_deltaSeconds);
-      this.o_heroController.update(f_deltaSeconds, this.o_layout.getImpassableObstacles());
+      const is_devMode = this.o_devEditor?.isDevModeOpen() ?? false;
+      this.o_heroController.update(
+        f_deltaSeconds,
+        this.o_layout.getImpassableObstacles(),
+        is_devMode
+      );
       this.o_scene.render();
       this.o_hud.update(f_deltaMs, this.o_engine.getFps());
     });

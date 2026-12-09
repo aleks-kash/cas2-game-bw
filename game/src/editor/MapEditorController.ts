@@ -782,6 +782,10 @@ export class MapEditorController {
     this.hideGrabbedOutline();
   }
 
+  public isDevModeOpen(): boolean {
+    return this.is_devModeOpen;
+  }
+
   private setDevModeOpen(is_open: boolean): void {
     this.is_devModeOpen = is_open;
     this.o_devModeOverlay.setBannerVisible(is_open);
