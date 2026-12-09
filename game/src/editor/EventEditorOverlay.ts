@@ -139,6 +139,11 @@ export class EventEditorOverlay {
     o_mobGroupBtn.className = 'editor-btn';
     o_mobGroupBtn.textContent = 'Группа мобов';
 
+    const o_actionBtn = document.createElement('button');
+    o_actionBtn.type = 'button';
+    o_actionBtn.className = 'editor-btn';
+    o_actionBtn.textContent = 'Действие';
+
     const o_conditionsSection = document.createElement('div');
     o_conditionsSection.style.display = 'none';
     o_conditionsSection.style.flexDirection = 'column';
@@ -150,6 +155,11 @@ export class EventEditorOverlay {
     o_mobGroupSection.style.gap = '12px';
     o_mobGroupSection.style.flex = '1';
     o_mobGroupSection.style.minHeight = '0';
+
+    const o_actionSection = document.createElement('div');
+    o_actionSection.style.display = 'none';
+    o_actionSection.style.flexDirection = 'column';
+    o_actionSection.style.gap = '8px';
 
     const o_availableMobsCol = document.createElement('div');
     o_availableMobsCol.style.display = 'flex';
@@ -270,26 +280,33 @@ export class EventEditorOverlay {
     o_mobGroupSection.appendChild(o_availableMobsCol);
     o_mobGroupSection.appendChild(o_selectedMobsCol);
 
-    const selectSection = (sid_section: 'conditions' | 'mob_group'): void => {
+    const selectSection = (sid_section: 'conditions' | 'mob_group' | 'action'): void => {
       const is_conditions = sid_section === 'conditions';
-      const is_alreadyActive = is_conditions
-        ? o_conditionsBtn.classList.contains('is-active')
-        : o_mobGroupBtn.classList.contains('is-active');
+      const is_mobGroup = sid_section === 'mob_group';
+      const is_action = sid_section === 'action';
+      const is_alreadyActive =
+        (is_conditions && o_conditionsBtn.classList.contains('is-active')) ||
+        (is_mobGroup && o_mobGroupBtn.classList.contains('is-active')) ||
+        (is_action && o_actionBtn.classList.contains('is-active'));
 
       if (is_alreadyActive) {
         o_conditionsBtn.classList.remove('is-active');
         o_mobGroupBtn.classList.remove('is-active');
+        o_actionBtn.classList.remove('is-active');
         o_rightArea.style.display = 'none';
         o_conditionsSection.style.display = 'none';
         o_mobGroupSection.style.display = 'none';
+        o_actionSection.style.display = 'none';
         return;
       }
 
       o_conditionsBtn.classList.toggle('is-active', is_conditions);
-      o_mobGroupBtn.classList.toggle('is-active', !is_conditions);
+      o_mobGroupBtn.classList.toggle('is-active', is_mobGroup);
+      o_actionBtn.classList.toggle('is-active', is_action);
       o_rightArea.style.display = 'flex';
       o_conditionsSection.style.display = is_conditions ? 'flex' : 'none';
-      o_mobGroupSection.style.display = is_conditions ? 'none' : 'flex';
+      o_mobGroupSection.style.display = is_mobGroup ? 'flex' : 'none';
+      o_actionSection.style.display = is_action ? 'flex' : 'none';
     };
 
     o_conditionsBtn.addEventListener('click', () => {
@@ -298,9 +315,13 @@ export class EventEditorOverlay {
     o_mobGroupBtn.addEventListener('click', () => {
       selectSection('mob_group');
     });
+    o_actionBtn.addEventListener('click', () => {
+      selectSection('action');
+    });
 
     o_leftArea.appendChild(o_conditionsBtn);
     o_leftArea.appendChild(o_mobGroupBtn);
+    o_leftArea.appendChild(o_actionBtn);
 
     const createConditionRadio = (
       sid_value: 'continuous' | 'quiet',
@@ -481,8 +502,65 @@ export class EventEditorOverlay {
     o_conditionsSection.appendChild(o_continuousBody);
     o_conditionsSection.appendChild(o_quietBody);
 
+    const o_waypointsBody = document.createElement('div');
+    o_waypointsBody.style.display = 'none';
+    o_waypointsBody.style.flexDirection = 'column';
+    o_waypointsBody.style.gap = '8px';
+
+    const o_addWaypointBtn = document.createElement('button');
+    o_addWaypointBtn.type = 'button';
+    o_addWaypointBtn.className = 'editor-btn';
+    o_addWaypointBtn.textContent = '+ Добавить контрольную точку';
+    o_addWaypointBtn.style.alignSelf = 'flex-start';
+    o_addWaypointBtn.style.width = 'auto';
+    o_addWaypointBtn.style.padding = '6px 14px';
+    o_waypointsBody.appendChild(o_addWaypointBtn);
+
+    const createActionRadio = (
+      sid_value: 'none' | 'run_to_point',
+      text_label: string,
+      is_checked: boolean
+    ): HTMLLabelElement => {
+      const o_label = document.createElement('label');
+      o_label.className = 'editor-checkbox-row';
+
+      const o_radio = document.createElement('input');
+      o_radio.type = 'radio';
+      o_radio.name = 'event_spawn_action';
+      o_radio.value = sid_value;
+      o_radio.checked = is_checked;
+      o_radio.addEventListener('change', () => {
+        if (o_radio.checked) {
+          o_waypointsBody.style.display = sid_value === 'run_to_point' ? 'flex' : 'none';
+        }
+      });
+
+      const o_span = document.createElement('span');
+      o_span.textContent = text_label;
+
+      o_label.appendChild(o_radio);
+      o_label.appendChild(o_span);
+      return o_label;
+    };
+
+    o_actionSection.appendChild(
+      createActionRadio('none', 'Без действия', true)
+    );
+    o_actionSection.appendChild(
+      createActionRadio('run_to_point', 'Бежать к выбранной точке', false)
+    );
+
+    const o_actionDivider = document.createElement('div');
+    o_actionDivider.style.height = '1px';
+    o_actionDivider.style.width = '100%';
+    o_actionDivider.style.background = 'rgba(255, 255, 255, 0.14)';
+    o_actionDivider.style.margin = '4px 0';
+    o_actionSection.appendChild(o_actionDivider);
+    o_actionSection.appendChild(o_waypointsBody);
+
     o_rightArea.appendChild(o_conditionsSection);
     o_rightArea.appendChild(o_mobGroupSection);
+    o_rightArea.appendChild(o_actionSection);
 
     o_splitLayout.appendChild(o_leftArea);
     o_splitLayout.appendChild(o_rightArea);
