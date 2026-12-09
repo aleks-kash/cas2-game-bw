@@ -85,6 +85,7 @@ export class MapEditorController {
   private readonly o_magicEditorOverlay: MagicEditorOverlay;
   private readonly o_itemEditorOverlay: ItemEditorOverlay;
   private is_devModeOpen: boolean;
+  private sid_visionMode: 'individual' | 'merged';
   private is_entityEditorOpen: boolean;
   private is_buildingEditorOpen: boolean;
   private is_magicEditorOpen: boolean;
@@ -356,6 +357,7 @@ export class MapEditorController {
     });
 
     this.is_devModeOpen = false;
+    this.sid_visionMode = 'individual';
     this.is_entityEditorOpen = false;
     this.is_buildingEditorOpen = false;
     this.is_magicEditorOpen = false;
@@ -507,7 +509,14 @@ export class MapEditorController {
         this.o_devModeOverlay.setMenuVisible(false);
         this.setItemEditorOpen(true);
       },
+      fn_onVisionModeChange: (sid_mode): void => {
+        this.sid_visionMode = sid_mode;
+      },
     });
+
+    if (localStorage.getItem('cas2_dev_mode_open') === '1') {
+      this.setDevModeOpen(true);
+    }
 
     this.fn_onKeyDown = (o_event: KeyboardEvent): void => {
       if (o_event.code === 'F2') {
@@ -852,8 +861,13 @@ export class MapEditorController {
     return this.is_devModeOpen && !this.isActive();
   }
 
+  public getVisionMode(): 'individual' | 'merged' {
+    return this.sid_visionMode;
+  }
+
   private setDevModeOpen(is_open: boolean): void {
     this.is_devModeOpen = is_open;
+    localStorage.setItem('cas2_dev_mode_open', is_open ? '1' : '0');
     this.o_devModeOverlay.setBannerVisible(is_open);
     if (is_open) {
       this.o_devModeOverlay.setMenuVisible(true);

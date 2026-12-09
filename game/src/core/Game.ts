@@ -10,6 +10,7 @@ import { SelectableRegistry } from '../input/SelectableRegistry';
 import { SelectionInput } from '../input/SelectionInput';
 import { MapLayout } from '../map/MapLayout';
 import { MapWorld } from '../map/MapWorld';
+import { IVisionCircle, MergedVisionIndicator } from '../map/MergedVisionIndicator';
 import { HudOverlay } from '../ui/HudOverlay';
 import { LoadingScreen } from '../ui/LoadingScreen';
 import { SelectionOverlay } from '../ui/SelectionOverlay';
@@ -21,6 +22,7 @@ interface IDevEditorHandle {
   isActive(): boolean;
   isDevModeOpen(): boolean;
   isDevModeRootOnly(): boolean;
+  getVisionMode(): 'individual' | 'merged';
   dispose(): void;
 }
 
@@ -38,6 +40,7 @@ export class Game {
   private readonly o_heroController: HeroController;
   private readonly o_layout: MapLayout;
   private readonly o_mapWorld: MapWorld;
+  private readonly o_mergedVision: MergedVisionIndicator;
   private readonly o_hud: HudOverlay;
   private readonly o_loadingScreen: LoadingScreen;
   private readonly fn_onResize: () => void;
@@ -55,6 +58,7 @@ export class Game {
     this.o_layout = o_layout;
     const o_mapWorld = new MapWorld(this.o_scene, o_layout);
     this.o_mapWorld = o_mapWorld;
+    this.o_mergedVision = new MergedVisionIndicator(this.o_scene);
     o_mapWorld.buildInitial(o_rng);
 
     // Spawn the player's wizard hero outside the Blue base gate facing map center.
@@ -199,13 +203,38 @@ export class Game {
       this.o_cameraController.update(f_deltaSeconds);
       const is_devMode = this.o_devEditor?.isDevModeOpen() ?? false;
       const is_devModeRootOnly = this.o_devEditor?.isDevModeRootOnly() ?? false;
-      this.o_mapWorld.setTowerVisionVisible(is_devModeRootOnly);
+      const sid_visionMode = this.o_devEditor?.getVisionMode() ?? 'individual';
+      const is_individualVision = is_devModeRootOnly && sid_visionMode === 'individual';
+      const is_mergedVision = is_devModeRootOnly && sid_visionMode === 'merged';
+
+      this.o_mapWorld.setTowerVisionVisible(is_individualVision);
       this.o_heroController.update(
         f_deltaSeconds,
         this.o_layout.getImpassableObstacles(),
         is_devMode,
-        is_devModeRootOnly
+        is_individualVision
       );
+
+      if (is_mergedVision) {
+        const f_defaultTowerRadius = this.o_layout.o_data.o_objectScales?.o_tower?.f_visionRadius ?? 14;
+        const a_circles: IVisionCircle[] = this.o_layout.o_data.a_towers.map((o_tower) => ({
+          f_x: o_tower.o_position.f_x,
+          f_z: o_tower.o_position.f_z,
+          f_radius: o_tower.o_customScale?.f_visionRadius ?? f_defaultTowerRadius,
+          sid_team: o_tower.sid_team,
+          o_color: o_tower.o_color,
+        }));
+        a_circles.push({
+          f_x: this.o_heroController.getPosX(),
+          f_z: this.o_heroController.getPosZ(),
+          f_radius: this.o_heroController.getConfig().f_visionRadius ?? 16,
+          sid_team: 'sid_blue',
+          o_color: this.o_layout.getTeamColor('sid_blue'),
+        });
+        this.o_mergedVision.update(true, a_circles);
+      } else {
+        this.o_mergedVision.update(false, []);
+      }
       this.o_scene.render();
       this.o_hud.update(f_deltaMs, this.o_engine.getFps());
     });
@@ -214,6 +243,7 @@ export class Game {
   public dispose(): void {
     window.removeEventListener('resize', this.fn_onResize);
     this.o_devEditor?.dispose();
+    this.o_mergedVision.dispose();
     this.o_selectionInput.dispose();
     this.o_mouseCommandInput.dispose();
     this.o_cameraOrbitInput.dispose();

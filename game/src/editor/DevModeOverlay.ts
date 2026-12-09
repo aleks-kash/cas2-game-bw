@@ -5,6 +5,7 @@ export interface IDevModeOverlayCallbacks {
   fn_onOpenBuildingEditor?: () => void;
   fn_onOpenMagicEditor?: () => void;
   fn_onOpenItemEditor?: () => void;
+  fn_onVisionModeChange?: (sid_mode: 'individual' | 'merged') => void;
 }
 
 /**
@@ -57,6 +58,47 @@ export class DevModeOverlay {
         o_callbacks.fn_onOpenItemEditor?.();
       })
     );
+
+    const o_visionGroup = document.createElement('div');
+    o_visionGroup.style.display = 'flex';
+    o_visionGroup.style.flexDirection = 'column';
+    o_visionGroup.style.gap = '6px';
+    o_visionGroup.style.marginTop = '8px';
+    o_visionGroup.style.paddingTop = '8px';
+    o_visionGroup.style.borderTop = '1px solid rgba(255, 255, 255, 0.12)';
+
+    const createRadio = (
+      sid_value: 'individual' | 'merged',
+      text_label: string,
+      is_checked: boolean
+    ): HTMLLabelElement => {
+      const o_label = document.createElement('label');
+      o_label.className = 'editor-checkbox-row';
+      const o_radio = document.createElement('input');
+      o_radio.type = 'radio';
+      o_radio.name = 'dev_vision_mode';
+      o_radio.value = sid_value;
+      o_radio.checked = is_checked;
+      o_radio.addEventListener('change', () => {
+        if (o_radio.checked) {
+          o_callbacks.fn_onVisionModeChange?.(sid_value);
+        }
+      });
+      const o_span = document.createElement('span');
+      o_span.textContent = text_label;
+      o_label.appendChild(o_radio);
+      o_label.appendChild(o_span);
+      return o_label;
+    };
+
+    o_visionGroup.appendChild(
+      createRadio('individual', 'Отображать радиус видимости', true)
+    );
+    o_visionGroup.appendChild(
+      createRadio('merged', 'Объединённая область видимости', false)
+    );
+    this.o_menuPanelEl.appendChild(o_visionGroup);
+
     o_container.appendChild(this.o_menuPanelEl);
   }
 
