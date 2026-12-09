@@ -70,15 +70,17 @@ export class SelectedObjectOverlay {
     o_teamRow.className = 'editor-row';
     this.a_teamButtons = new Map();
     const a_teams = [
-      { sid_team: 'sid_red', text_label: 'Красные' },
-      { sid_team: 'sid_blue', text_label: 'Синие' },
-      { sid_team: 'sid_green', text_label: 'Зелёные' },
+      { sid_team: 'sid_red', text_label: 'Красные', s_bg: 'rgba(217, 72, 72, 0.25)', s_border: '#d94848' },
+      { sid_team: 'sid_blue', text_label: 'Синие', s_bg: 'rgba(74, 133, 232, 0.25)', s_border: '#4a85e8' },
+      { sid_team: 'sid_green', text_label: 'Зелёные', s_bg: 'rgba(73, 182, 101, 0.25)', s_border: '#49b665' },
     ];
     for (const o_team of a_teams) {
       const o_btn = document.createElement('button');
       o_btn.type = 'button';
       o_btn.className = 'editor-btn';
       o_btn.textContent = o_team.text_label;
+      o_btn.style.backgroundColor = o_team.s_bg;
+      o_btn.style.borderColor = o_team.s_border;
       o_btn.addEventListener('click', () => {
         this.setActiveTeam(o_team.sid_team);
         o_callbacks.fn_onTeamChange?.(o_team.sid_team);

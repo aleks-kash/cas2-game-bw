@@ -253,9 +253,9 @@ export class BuildingEditorOverlay {
     const o_teamRow = document.createElement('div');
     o_teamRow.className = 'editor-row';
     const a_teams = [
-      { sid_team: 'sid_red', text_label: 'Красные' },
-      { sid_team: 'sid_blue', text_label: 'Синие' },
-      { sid_team: 'sid_green', text_label: 'Зелёные' },
+      { sid_team: 'sid_red', text_label: 'Красные', s_bg: 'rgba(217, 72, 72, 0.25)', s_border: '#d94848' },
+      { sid_team: 'sid_blue', text_label: 'Синие', s_bg: 'rgba(74, 133, 232, 0.25)', s_border: '#4a85e8' },
+      { sid_team: 'sid_green', text_label: 'Зелёные', s_bg: 'rgba(73, 182, 101, 0.25)', s_border: '#49b665' },
     ];
     const a_teamBtns: Map<string, HTMLButtonElement> = new Map();
     for (const o_team of a_teams) {
@@ -263,6 +263,8 @@ export class BuildingEditorOverlay {
       o_btn.type = 'button';
       o_btn.className = o_team.sid_team === this.sid_activeTeam ? 'editor-btn active' : 'editor-btn';
       o_btn.textContent = o_team.text_label;
+      o_btn.style.backgroundColor = o_team.s_bg;
+      o_btn.style.borderColor = o_team.s_border;
       o_btn.addEventListener('click', () => {
         this.sid_activeTeam = o_team.sid_team;
         for (const [sid_key, o_teamBtn] of a_teamBtns.entries()) {
