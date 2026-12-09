@@ -237,6 +237,27 @@ export class ObjectEditorController {
         this.refreshCustomMarkers();
         this.o_overlay.setStatus('Настройки объекта сброшены (не забудьте сохранить)');
       },
+      fn_onTeamChange: (sid_team: string): void => {
+        if (!this.o_selected || this.o_selected.sid_category !== 'towers') {
+          return;
+        }
+        const o_tower = this.o_layout.o_data.a_towers[this.o_selected.i_index];
+        if (!o_tower) {
+          return;
+        }
+        o_tower.sid_team = sid_team;
+        o_tower.o_color = this.o_layout.getTeamColor(sid_team);
+        this.o_mapWorld.rebuildLayer('towers');
+        this.showSelectionVisual('towers', this.o_selected.i_index);
+      },
+      fn_onDelete: (): void => {
+        if (!this.o_selected || this.o_selected.sid_category !== 'towers') {
+          return;
+        }
+        this.o_layout.o_data.a_towers.splice(this.o_selected.i_index, 1);
+        this.o_mapWorld.rebuildLayer('towers');
+        this.clearSelection();
+      },
     });
   }
 
@@ -288,12 +309,16 @@ export class ObjectEditorController {
     const f_width = o_custom?.f_width ?? o_cat.f_width;
     const f_height = o_custom?.f_height ?? o_cat.f_height;
     const is_impassable = o_custom?.is_impassable ?? o_cat.is_impassable ?? false;
+    const sid_team =
+      sid_category === 'towers' ? this.o_layout.o_data.a_towers[i_index]?.sid_team : undefined;
     this.o_selectedOverlay.show(
       O_CATEGORY_SINGULAR_TITLES[sid_category],
       f_width,
       f_height,
       is_impassable,
-      o_custom !== undefined
+      o_custom !== undefined,
+      sid_team,
+      sid_category === 'towers'
     );
     this.showSelectionVisual(sid_category, i_index);
   }

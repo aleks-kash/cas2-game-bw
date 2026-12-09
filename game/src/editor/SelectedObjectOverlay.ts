@@ -2,6 +2,8 @@ export interface ISelectedObjectOverlayCallbacks {
   fn_onScaleChange: (f_width: number, f_height: number) => void;
   fn_onImpassableChange: (is_impassable: boolean) => void;
   fn_onResetConfirm: () => void;
+  fn_onTeamChange?: (sid_team: string) => void;
+  fn_onDelete?: () => void;
 }
 
 interface ISliderControl {
@@ -19,7 +21,10 @@ export class SelectedObjectOverlay {
   private readonly o_heightSlider: ISliderControl;
   private readonly o_widthSlider: ISliderControl;
   private readonly o_impassableCheckbox: HTMLInputElement;
+  private readonly o_teamSectionEl: HTMLDivElement;
+  private readonly a_teamButtons: Map<string, HTMLButtonElement>;
   private readonly o_resetBtn: HTMLButtonElement;
+  private readonly o_deleteBtn: HTMLButtonElement;
   private readonly o_modalBackdropEl: HTMLDivElement;
   private f_width: number;
   private f_height: number;
@@ -51,6 +56,39 @@ export class SelectedObjectOverlay {
       o_callbacks.fn_onImpassableChange(is_checked);
     });
 
+    this.o_teamSectionEl = document.createElement('div');
+    this.o_teamSectionEl.style.display = 'none';
+    this.o_teamSectionEl.style.flexDirection = 'column';
+    this.o_teamSectionEl.style.gap = '6px';
+
+    const o_teamLabel = document.createElement('div');
+    o_teamLabel.className = 'editor-subtitle';
+    o_teamLabel.textContent = 'Команда башни:';
+    this.o_teamSectionEl.appendChild(o_teamLabel);
+
+    const o_teamRow = document.createElement('div');
+    o_teamRow.className = 'editor-row';
+    this.a_teamButtons = new Map();
+    const a_teams = [
+      { sid_team: 'sid_red', text_label: 'Красные' },
+      { sid_team: 'sid_blue', text_label: 'Синие' },
+      { sid_team: 'sid_green', text_label: 'Зелёные' },
+    ];
+    for (const o_team of a_teams) {
+      const o_btn = document.createElement('button');
+      o_btn.type = 'button';
+      o_btn.className = 'editor-btn';
+      o_btn.textContent = o_team.text_label;
+      o_btn.addEventListener('click', () => {
+        this.setActiveTeam(o_team.sid_team);
+        o_callbacks.fn_onTeamChange?.(o_team.sid_team);
+      });
+      this.a_teamButtons.set(o_team.sid_team, o_btn);
+      o_teamRow.appendChild(o_btn);
+    }
+    this.o_teamSectionEl.appendChild(o_teamRow);
+    this.o_panelEl.appendChild(this.o_teamSectionEl);
+
     const o_actions = document.createElement('div');
     o_actions.className = 'editor-actions object-inspector-actions';
 
@@ -62,6 +100,17 @@ export class SelectedObjectOverlay {
       this.setModalVisible(true);
     });
     o_actions.appendChild(this.o_resetBtn);
+
+    this.o_deleteBtn = document.createElement('button');
+    this.o_deleteBtn.type = 'button';
+    this.o_deleteBtn.className = 'editor-btn editor-btn-danger';
+    this.o_deleteBtn.textContent = 'Удалить';
+    this.o_deleteBtn.style.display = 'none';
+    this.o_deleteBtn.addEventListener('click', () => {
+      o_callbacks.fn_onDelete?.();
+    });
+    o_actions.appendChild(this.o_deleteBtn);
+
     this.o_panelEl.appendChild(o_actions);
 
     this.o_modalBackdropEl = this.createConfirmModal(() => {
@@ -78,11 +127,26 @@ export class SelectedObjectOverlay {
     f_width: number,
     f_height: number,
     is_impassable: boolean,
-    has_customSettings: boolean
+    has_customSettings: boolean,
+    sid_team?: string,
+    is_deletable: boolean = false
   ): void {
     this.o_titleEl.textContent = text_title;
+    if (sid_team) {
+      this.o_teamSectionEl.style.display = 'flex';
+      this.setActiveTeam(sid_team);
+    } else {
+      this.o_teamSectionEl.style.display = 'none';
+    }
+    this.o_deleteBtn.style.display = is_deletable ? 'block' : 'none';
     this.updateState(f_width, f_height, is_impassable, has_customSettings);
     this.o_panelEl.style.display = 'flex';
+  }
+
+  private setActiveTeam(sid_team: string): void {
+    for (const [sid_key, o_btn] of this.a_teamButtons.entries()) {
+      o_btn.classList.toggle('active', sid_key === sid_team);
+    }
   }
 
   public updateState(
