@@ -4,6 +4,11 @@ export interface ISpawnPointMob {
   i_count: number;
 }
 
+export interface ISpawnPointWaypoint {
+  f_x: number;
+  f_z: number;
+}
+
 export interface ISpawnPointConfig {
   f_x: number;
   f_z: number;
@@ -14,6 +19,7 @@ export interface ISpawnPointConfig {
   i_quietTimerSec: number;
   a_mobs: ISpawnPointMob[];
   sid_action: 'none' | 'run_to_point';
+  a_waypoints: ISpawnPointWaypoint[];
 }
 
 export interface IEventEditorOverlayCallbacks {
@@ -22,6 +28,11 @@ export interface IEventEditorOverlayCallbacks {
   fn_onClose: () => void;
   fn_onSelectEvent?: (sid_event: string) => void;
   fn_onPickSpawnLocation?: () => void;
+  fn_onPickWaypoint?: () => void;
+  fn_onWaypointsChange?: (
+    a_waypoints: ISpawnPointWaypoint[],
+    o_spawnCoords: { f_x: number; f_z: number } | null
+  ) => void;
 }
 
 /**
@@ -42,18 +53,26 @@ export class EventEditorOverlay {
   private i_activeSpawnIndex: number;
   private readonly a_spawnPoints: ISpawnPointConfig[];
   private a_selectedMobsRef: { sid_id: string; text_name: string; i_count: number }[];
+  private a_waypointsRef: ISpawnPointWaypoint[];
+  private fn_renderWaypoints: () => void;
+  private fn_updateWaypointBtnState: () => void;
   private fn_loadConfigToForm: (o_cfg: ISpawnPointConfig) => void;
+  private readonly o_callbacks: IEventEditorOverlayCallbacks;
 
   public constructor(
     o_container: HTMLElement,
     o_callbacks: IEventEditorOverlayCallbacks
   ) {
+    this.o_callbacks = o_callbacks;
     this.a_eventButtons = [];
     this.sid_selectedEvent = null;
     this.has_spawnCoords = false;
     this.i_activeSpawnIndex = -1;
     this.a_spawnPoints = [];
     this.a_selectedMobsRef = [];
+    this.a_waypointsRef = [];
+    this.fn_renderWaypoints = (): void => {};
+    this.fn_updateWaypointBtnState = (): void => {};
     this.fn_loadConfigToForm = (): void => {};
 
     this.o_panelEl = document.createElement('div');
@@ -556,6 +575,11 @@ export class EventEditorOverlay {
     o_waypointsBody.style.flexDirection = 'column';
     o_waypointsBody.style.gap = '8px';
 
+    const o_addWaypointRow = document.createElement('div');
+    o_addWaypointRow.style.display = 'flex';
+    o_addWaypointRow.style.alignItems = 'center';
+    o_addWaypointRow.style.gap = '12px';
+
     const o_addWaypointBtn = document.createElement('button');
     o_addWaypointBtn.type = 'button';
     o_addWaypointBtn.className = 'editor-btn';
@@ -563,7 +587,72 @@ export class EventEditorOverlay {
     o_addWaypointBtn.style.alignSelf = 'flex-start';
     o_addWaypointBtn.style.width = 'auto';
     o_addWaypointBtn.style.padding = '6px 14px';
-    o_waypointsBody.appendChild(o_addWaypointBtn);
+    o_addWaypointBtn.addEventListener('click', () => {
+      if (!this.has_spawnCoords) {
+        return;
+      }
+      o_callbacks.fn_onPickWaypoint?.();
+    });
+    o_addWaypointRow.appendChild(o_addWaypointBtn);
+
+    const o_waypointWarningEl = document.createElement('span');
+    o_waypointWarningEl.textContent = 'Место спавна не установлено';
+    o_waypointWarningEl.style.fontSize = '12px';
+    o_waypointWarningEl.style.color = '#ff8a8a';
+    o_addWaypointRow.appendChild(o_waypointWarningEl);
+
+    o_waypointsBody.appendChild(o_addWaypointRow);
+
+    this.fn_updateWaypointBtnState = (): void => {
+      o_addWaypointBtn.disabled = !this.has_spawnCoords;
+      o_addWaypointBtn.style.opacity = this.has_spawnCoords ? '1' : '0.5';
+      o_addWaypointBtn.style.cursor = this.has_spawnCoords ? 'pointer' : 'not-allowed';
+      o_waypointWarningEl.style.display = this.has_spawnCoords ? 'none' : 'inline';
+    };
+    this.fn_updateWaypointBtnState();
+
+    const o_waypointsList = document.createElement('div');
+    o_waypointsList.style.display = 'flex';
+    o_waypointsList.style.flexDirection = 'column';
+    o_waypointsList.style.gap = '6px';
+    o_waypointsBody.appendChild(o_waypointsList);
+
+    this.fn_renderWaypoints = (): void => {
+      o_waypointsList.innerHTML = '';
+      this.a_waypointsRef.forEach((o_wp, i_idx) => {
+        const o_row = document.createElement('div');
+        o_row.style.display = 'flex';
+        o_row.style.alignItems = 'center';
+        o_row.style.justifyContent = 'space-between';
+        o_row.style.gap = '10px';
+        o_row.style.padding = '4px 8px';
+        o_row.style.borderRadius = '6px';
+        o_row.style.background = 'rgba(255, 255, 255, 0.04)';
+
+        const o_coordsSpan = document.createElement('span');
+        o_coordsSpan.textContent = `${i_idx + 1}. X: ${o_wp.f_x.toFixed(1)}, Z: ${o_wp.f_z.toFixed(1)}`;
+        o_coordsSpan.style.fontSize = '12px';
+
+        const o_delBtn = document.createElement('button');
+        o_delBtn.type = 'button';
+        o_delBtn.className = 'editor-btn';
+        o_delBtn.textContent = 'Удалить';
+        o_delBtn.style.width = 'auto';
+        o_delBtn.style.padding = '3px 10px';
+        o_delBtn.style.borderColor = 'rgba(255, 110, 110, 0.55)';
+        o_delBtn.style.color = '#ff8a8a';
+        o_delBtn.addEventListener('click', () => {
+          this.a_waypointsRef.splice(i_idx, 1);
+          this.fn_renderWaypoints();
+          this.syncActiveSpawnFromForm();
+          this.notifyWaypointsChanged();
+        });
+
+        o_row.appendChild(o_coordsSpan);
+        o_row.appendChild(o_delBtn);
+        o_waypointsList.appendChild(o_row);
+      });
+    };
 
     const createActionRadio = (
       sid_value: 'none' | 'run_to_point',
@@ -698,6 +787,10 @@ export class EventEditorOverlay {
         }
       }
       renderMobLists();
+      this.a_waypointsRef = [];
+      this.fn_renderWaypoints();
+      this.fn_updateWaypointBtnState();
+      this.notifyWaypointsChanged();
 
       this.setStatus('Создание новой точки спавна');
     });
@@ -753,6 +846,9 @@ export class EventEditorOverlay {
         a_selectedMobs.push({ ...o_savedMob });
       });
       renderMobLists();
+      this.a_waypointsRef = (o_cfg.a_waypoints ?? []).map((o_wp) => ({ ...o_wp }));
+      this.fn_renderWaypoints();
+      this.notifyWaypointsChanged();
     };
 
     this.o_centerPanelEl.addEventListener('input', () => {
@@ -787,6 +883,29 @@ export class EventEditorOverlay {
     }
   }
 
+  public setPickWaypointActive(is_active: boolean): void {
+    this.o_centerPanelEl.style.display = is_active ? 'none' : 'flex';
+    if (is_active) {
+      this.setStatus('Кликните по карте (Shift — несколько точек, Esc — отмена)');
+    }
+  }
+
+  public addWaypoint(f_x: number, f_z: number): void {
+    this.a_waypointsRef.push({ f_x, f_z });
+    this.fn_renderWaypoints();
+    this.syncActiveSpawnFromForm();
+    this.notifyWaypointsChanged();
+  }
+
+  private notifyWaypointsChanged(): void {
+    const o_active = this.i_activeSpawnIndex >= 0 ? this.a_spawnPoints[this.i_activeSpawnIndex] : null;
+    const o_spawnCoords = o_active ? { f_x: o_active.f_x, f_z: o_active.f_z } : null;
+    this.o_callbacks.fn_onWaypointsChange?.(
+      this.a_waypointsRef.map((o_wp) => ({ ...o_wp })),
+      o_spawnCoords
+    );
+  }
+
   public setSpawnCoordinates(f_x: number, f_z: number): void {
     this.has_spawnCoords = true;
     if (this.i_activeSpawnIndex === -1) {
@@ -800,6 +919,7 @@ export class EventEditorOverlay {
     this.o_centerTitleEl.textContent = `X: ${f_x.toFixed(1)}, Z: ${f_z.toFixed(1)}`;
     this.o_spawnCoordsEl.textContent = '';
     this.o_newSpawnBtn.style.display = 'inline-block';
+    this.fn_updateWaypointBtnState();
     this.updateHeaderMobsSummary();
     this.setStatus('Место спавна указано');
   }
@@ -850,6 +970,7 @@ export class EventEditorOverlay {
       i_quietTimerSec: Number(a_nums[2]?.value) || 10,
       a_mobs: this.a_selectedMobsRef.map((o_m) => ({ ...o_m })),
       sid_action: o_actRadio?.value === 'run_to_point' ? 'run_to_point' : 'none',
+      a_waypoints: this.a_waypointsRef.map((o_wp) => ({ ...o_wp })),
     };
   }
 

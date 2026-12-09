@@ -4,6 +4,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { LinesMesh } from '@babylonjs/core/Meshes/linesMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
@@ -26,7 +27,7 @@ import { DevModeOverlay } from './DevModeOverlay';
 import { EntityEditorOverlay } from './EntityEditorOverlay';
 import { MagicEditorOverlay } from './MagicEditorOverlay';
 import { ItemEditorOverlay } from './ItemEditorOverlay';
-import { EventEditorOverlay } from './EventEditorOverlay';
+import { EventEditorOverlay, ISpawnPointWaypoint } from './EventEditorOverlay';
 import { IItemDefinition } from './ItemTypes';
 import { EditorToolMode, MapEditorOverlay } from './MapEditorOverlay';
 import { ObjectEditorController } from './ObjectEditorController';
@@ -113,8 +114,11 @@ export class MapEditorController {
   private is_magicEditorOpen: boolean;
   private is_eventEditorOpen: boolean;
   private is_pickingEventSpawn: boolean;
+  private is_pickingEventWaypoint: boolean;
   private readonly o_eventSpawnMarkerMesh: Mesh;
   private readonly a_placedEventSpawnMarkers: Mesh[];
+  private readonly a_eventWaypointMeshes: Mesh[];
+  private o_eventRouteLine: LinesMesh | null;
   private is_open: boolean;
   private is_panning: boolean;
   private is_paintingGrass: boolean;
@@ -529,7 +533,10 @@ export class MapEditorController {
     this.is_magicEditorOpen = false;
     this.is_eventEditorOpen = false;
     this.is_pickingEventSpawn = false;
+    this.is_pickingEventWaypoint = false;
     this.a_placedEventSpawnMarkers = [];
+    this.a_eventWaypointMeshes = [];
+    this.o_eventRouteLine = null;
     this.o_eventSpawnMarkerMesh = MeshBuilder.CreateCylinder(
       'event_spawn_marker',
       { diameter: 1.1, height: 0.08, tessellation: 24 },
@@ -713,9 +720,22 @@ export class MapEditorController {
       },
       fn_onPickSpawnLocation: (): void => {
         this.is_pickingEventSpawn = true;
+        this.is_pickingEventWaypoint = false;
         this.o_eventEditorOverlay.setPickSpawnActive(true);
         this.o_eventSpawnMarkerMesh.setEnabled(true);
         this.o_canvas.style.cursor = 'none';
+      },
+      fn_onPickWaypoint: (): void => {
+        this.is_pickingEventWaypoint = true;
+        this.is_pickingEventSpawn = false;
+        this.o_eventEditorOverlay.setPickWaypointActive(true);
+        this.o_canvas.style.cursor = 'crosshair';
+      },
+      fn_onWaypointsChange: (
+        a_waypoints: ISpawnPointWaypoint[],
+        o_spawnCoords: { f_x: number; f_z: number } | null
+      ): void => {
+        this.rebuildEventRouteVisuals(a_waypoints, o_spawnCoords);
       },
     });
     this.o_devModeOverlay = new DevModeOverlay(o_hudRoot, {
@@ -812,6 +832,17 @@ export class MapEditorController {
           this.is_pickingEventSpawn = false;
           this.o_eventEditorOverlay.setPickSpawnActive(false);
           this.o_canvas.style.cursor = '';
+        }
+        return;
+      }
+      if (this.is_eventEditorOpen && this.is_pickingEventWaypoint && o_event.button === 0) {
+        if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
+          this.o_eventEditorOverlay.addWaypoint(this.o_scratchPoint.x, this.o_scratchPoint.z);
+          if (!o_event.shiftKey) {
+            this.is_pickingEventWaypoint = false;
+            this.o_eventEditorOverlay.setPickWaypointActive(false);
+            this.o_canvas.style.cursor = '';
+          }
         }
         return;
       }
@@ -1390,10 +1421,17 @@ export class MapEditorController {
   private setEventEditorOpen(is_open: boolean): void {
     this.is_eventEditorOpen = is_open;
     this.is_pickingEventSpawn = false;
+    this.is_pickingEventWaypoint = false;
     this.o_eventSpawnMarkerMesh.setEnabled(false);
     this.a_placedEventSpawnMarkers.forEach((o_marker) => {
       o_marker.setEnabled(is_open);
     });
+    this.a_eventWaypointMeshes.forEach((o_mesh) => {
+      o_mesh.setEnabled(is_open);
+    });
+    if (this.o_eventRouteLine) {
+      this.o_eventRouteLine.setEnabled(is_open);
+    }
     this.is_panning = false;
     document.body.style.cursor = '';
     this.o_canvas.style.cursor = '';
@@ -2764,6 +2802,7 @@ export class MapEditorController {
     this.a_placedEventSpawnMarkers.forEach((o_marker) => {
       o_marker.dispose();
     });
+    this.clearEventRouteVisuals();
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
     this.o_anchorBubbleMesh.dispose();
@@ -2779,6 +2818,59 @@ export class MapEditorController {
       o_ent.o_view.dispose();
     }
     this.o_nodeMarkerMesh.dispose();
+  }
+
+  private clearEventRouteVisuals(): void {
+    this.a_eventWaypointMeshes.forEach((o_mesh) => {
+      o_mesh.dispose();
+    });
+    this.a_eventWaypointMeshes.length = 0;
+    if (this.o_eventRouteLine) {
+      this.o_eventRouteLine.dispose();
+      this.o_eventRouteLine = null;
+    }
+  }
+
+  private rebuildEventRouteVisuals(
+    a_waypoints: ISpawnPointWaypoint[],
+    o_spawnCoords: { f_x: number; f_z: number } | null
+  ): void {
+    this.clearEventRouteVisuals();
+    if (!this.is_eventEditorOpen) {
+      return;
+    }
+
+    const a_linePoints: Vector3[] = [];
+    if (o_spawnCoords) {
+      a_linePoints.push(new Vector3(o_spawnCoords.f_x, 0.2, o_spawnCoords.f_z));
+    }
+
+    const o_wpMat = new StandardMaterial('event_wp_mat', this.o_scene);
+    o_wpMat.diffuseColor = new Color3(1.0, 0.72, 0.2);
+    o_wpMat.emissiveColor = new Color3(0.8, 0.5, 0.1);
+
+    a_waypoints.forEach((o_wp, i_idx) => {
+      const o_wpMesh = MeshBuilder.CreateCylinder(
+        `event_wp_${i_idx}`,
+        { diameter: 0.9, height: 0.2, tessellation: 16 },
+        this.o_scene
+      );
+      o_wpMesh.position.set(o_wp.f_x, 0.12, o_wp.f_z);
+      o_wpMesh.material = o_wpMat;
+      o_wpMesh.isPickable = false;
+      this.a_eventWaypointMeshes.push(o_wpMesh);
+      a_linePoints.push(new Vector3(o_wp.f_x, 0.2, o_wp.f_z));
+    });
+
+    if (a_linePoints.length >= 2) {
+      this.o_eventRouteLine = MeshBuilder.CreateLines(
+        'event_route_line',
+        { points: a_linePoints },
+        this.o_scene
+      );
+      this.o_eventRouteLine.color = new Color3(1.0, 0.78, 0.25);
+      this.o_eventRouteLine.isPickable = false;
+    }
   }
 }
 
