@@ -28,9 +28,16 @@ export interface IEventEditorOverlayCallbacks {
   fn_onClose: () => void;
   fn_onSelectEvent?: (sid_event: string) => void;
   fn_onPickSpawnLocation?: () => void;
+  fn_onCreateNewSpawn?: () => void;
+  fn_onDeleteSpawnPoint?: (f_x: number, f_z: number) => void;
   fn_onPickWaypoint?: () => void;
   fn_onWaypointsChange?: (
     a_waypoints: ISpawnPointWaypoint[],
+    o_spawnCoords: { f_x: number; f_z: number } | null
+  ) => void;
+  fn_onSpawnRadiusChange?: (
+    f_radius: number,
+    is_visible: boolean,
     o_spawnCoords: { f_x: number; f_z: number } | null
   ) => void;
 }
@@ -46,6 +53,7 @@ export class EventEditorOverlay {
   private readonly o_statusEl: HTMLDivElement;
   private readonly o_spawnCoordsEl: HTMLSpanElement;
   private readonly o_pickSpawnBtn: HTMLButtonElement;
+  private readonly o_deleteSpawnBtn: HTMLButtonElement;
   private readonly o_newSpawnBtn: HTMLButtonElement;
   private readonly a_eventButtons: HTMLButtonElement[];
   private sid_selectedEvent: string | null;
@@ -596,7 +604,7 @@ export class EventEditorOverlay {
     o_addWaypointRow.appendChild(o_addWaypointBtn);
 
     const o_waypointWarningEl = document.createElement('span');
-    o_waypointWarningEl.textContent = 'Место спавна не установлено';
+    o_waypointWarningEl.textContent = 'Место спавна еще не выбрано!';
     o_waypointWarningEl.style.fontSize = '12px';
     o_waypointWarningEl.style.color = '#ff8a8a';
     o_addWaypointRow.appendChild(o_waypointWarningEl);
@@ -732,19 +740,42 @@ export class EventEditorOverlay {
     this.o_spawnCoordsEl.textContent = 'Место не выбрано';
     o_footerRow.appendChild(this.o_spawnCoordsEl);
 
+    this.o_deleteSpawnBtn = document.createElement('button');
+    this.o_deleteSpawnBtn.type = 'button';
+    this.o_deleteSpawnBtn.className = 'editor-btn';
+    this.o_deleteSpawnBtn.textContent = 'Удалить спавн';
+    this.o_deleteSpawnBtn.style.width = 'auto';
+    this.o_deleteSpawnBtn.style.padding = '6px 14px';
+    this.o_deleteSpawnBtn.style.marginLeft = 'auto';
+    this.o_deleteSpawnBtn.style.borderColor = 'rgba(255, 110, 110, 0.55)';
+    this.o_deleteSpawnBtn.style.color = '#ff8a8a';
+    this.o_deleteSpawnBtn.style.display = 'none';
+    this.o_deleteSpawnBtn.addEventListener('click', () => {
+      if (this.i_activeSpawnIndex >= 0 && this.a_spawnPoints[this.i_activeSpawnIndex]) {
+        const o_removed = this.a_spawnPoints.splice(this.i_activeSpawnIndex, 1)[0];
+        if (o_removed) {
+          this.o_callbacks.fn_onDeleteSpawnPoint?.(o_removed.f_x, o_removed.f_z);
+        }
+      }
+      this.o_newSpawnBtn.click();
+      this.setStatus('Точка спавна удалена');
+    });
+    o_footerRow.appendChild(this.o_deleteSpawnBtn);
+
     this.o_newSpawnBtn = document.createElement('button');
     this.o_newSpawnBtn.type = 'button';
     this.o_newSpawnBtn.className = 'editor-btn editor-btn-primary';
     this.o_newSpawnBtn.textContent = 'Создать новую точку спавна';
     this.o_newSpawnBtn.style.width = 'auto';
     this.o_newSpawnBtn.style.padding = '6px 14px';
-    this.o_newSpawnBtn.style.marginLeft = 'auto';
     this.o_newSpawnBtn.style.display = 'none';
     this.o_newSpawnBtn.addEventListener('click', () => {
       this.has_spawnCoords = false;
       this.o_centerTitleEl.textContent = 'Создать точку спавна';
       this.o_centerMobsSummaryEl.style.display = 'none';
       this.o_spawnCoordsEl.textContent = 'Место не выбрано';
+      this.o_pickSpawnBtn.textContent = 'Указать место спавна';
+      this.o_deleteSpawnBtn.style.display = 'none';
       this.o_newSpawnBtn.style.display = 'none';
 
       // Reset condition radios
@@ -791,6 +822,8 @@ export class EventEditorOverlay {
       this.fn_renderWaypoints();
       this.fn_updateWaypointBtnState();
       this.notifyWaypointsChanged();
+      this.notifySpawnRadiusChanged();
+      this.o_callbacks.fn_onCreateNewSpawn?.();
 
       this.setStatus('Создание новой точки спавна');
     });
@@ -918,9 +951,12 @@ export class EventEditorOverlay {
     }
     this.o_centerTitleEl.textContent = `X: ${f_x.toFixed(1)}, Z: ${f_z.toFixed(1)}`;
     this.o_spawnCoordsEl.textContent = '';
+    this.o_pickSpawnBtn.textContent = 'Установить новую точку спавна';
+    this.o_deleteSpawnBtn.style.display = 'inline-block';
     this.o_newSpawnBtn.style.display = 'inline-block';
     this.fn_updateWaypointBtnState();
     this.updateHeaderMobsSummary();
+    this.notifySpawnRadiusChanged();
     this.setStatus('Место спавна указано');
   }
 
@@ -983,6 +1019,21 @@ export class EventEditorOverlay {
       return;
     }
     this.a_spawnPoints[this.i_activeSpawnIndex] = this.readFormConfig(o_existing.f_x, o_existing.f_z);
+    this.notifySpawnRadiusChanged();
+  }
+
+  private notifySpawnRadiusChanged(): void {
+    const o_active = this.i_activeSpawnIndex >= 0 ? this.a_spawnPoints[this.i_activeSpawnIndex] : null;
+    if (!o_active) {
+      this.o_callbacks.fn_onSpawnRadiusChange?.(0, false, null);
+      return;
+    }
+    const is_quiet = o_active.sid_condition === 'quiet';
+    this.o_callbacks.fn_onSpawnRadiusChange?.(
+      o_active.f_quietRadius,
+      is_quiet,
+      { f_x: o_active.f_x, f_z: o_active.f_z }
+    );
   }
 
   private updateHeaderMobsSummary(): void {

@@ -116,7 +116,9 @@ export class MapEditorController {
   private is_pickingEventSpawn: boolean;
   private is_pickingEventWaypoint: boolean;
   private readonly o_eventSpawnMarkerMesh: Mesh;
+  private readonly o_eventSpawnRadiusMesh: Mesh;
   private readonly a_placedEventSpawnMarkers: Mesh[];
+  private o_activeEventSpawnMarker: Mesh | null;
   private readonly a_eventWaypointMeshes: Mesh[];
   private o_eventRouteLine: LinesMesh | null;
   private is_open: boolean;
@@ -535,6 +537,7 @@ export class MapEditorController {
     this.is_pickingEventSpawn = false;
     this.is_pickingEventWaypoint = false;
     this.a_placedEventSpawnMarkers = [];
+    this.o_activeEventSpawnMarker = null;
     this.a_eventWaypointMeshes = [];
     this.o_eventRouteLine = null;
     this.o_eventSpawnMarkerMesh = MeshBuilder.CreateCylinder(
@@ -573,6 +576,19 @@ export class MapEditorController {
     o_outerRing.parent = this.o_eventSpawnMarkerMesh;
 
     this.o_eventSpawnMarkerMesh.setEnabled(false);
+
+    this.o_eventSpawnRadiusMesh = MeshBuilder.CreateTorus(
+      'event_spawn_radius_ring',
+      { diameter: 2, thickness: 0.08, tessellation: 48 },
+      o_scene
+    );
+    const o_radiusMat = new StandardMaterial('event_spawn_radius_mat', o_scene);
+    o_radiusMat.diffuseColor = new Color3(0.35, 0.9, 0.55);
+    o_radiusMat.emissiveColor = new Color3(0.2, 0.7, 0.4);
+    o_radiusMat.alpha = 0.75;
+    this.o_eventSpawnRadiusMesh.material = o_radiusMat;
+    this.o_eventSpawnRadiusMesh.isPickable = false;
+    this.o_eventSpawnRadiusMesh.setEnabled(false);
     this.o_objectEditor = new ObjectEditorController(o_scene, o_hudRoot, o_layout, o_mapWorld, {
       fn_onSave: (): Promise<void> => this.saveToDisk(),
       fn_onBack: (): void => {
@@ -725,6 +741,30 @@ export class MapEditorController {
         this.o_eventSpawnMarkerMesh.setEnabled(true);
         this.o_canvas.style.cursor = 'none';
       },
+      fn_onCreateNewSpawn: (): void => {
+        this.o_activeEventSpawnMarker = null;
+      },
+      fn_onDeleteSpawnPoint: (f_x: number, f_z: number): void => {
+        let i_bestIdx = -1;
+        let f_bestDistSq = 1.0;
+        this.a_placedEventSpawnMarkers.forEach((o_marker, i_idx) => {
+          const f_dx = o_marker.position.x - f_x;
+          const f_dz = o_marker.position.z - f_z;
+          const f_dSq = f_dx * f_dx + f_dz * f_dz;
+          if (f_dSq < f_bestDistSq) {
+            f_bestDistSq = f_dSq;
+            i_bestIdx = i_idx;
+          }
+        });
+        if (i_bestIdx >= 0) {
+          const o_removed = this.a_placedEventSpawnMarkers.splice(i_bestIdx, 1)[0];
+          if (o_removed === this.o_activeEventSpawnMarker) {
+            this.o_activeEventSpawnMarker = null;
+          }
+          o_removed?.dispose();
+        }
+        this.clearEventRouteVisuals();
+      },
       fn_onPickWaypoint: (): void => {
         this.is_pickingEventWaypoint = true;
         this.is_pickingEventSpawn = false;
@@ -736,6 +776,19 @@ export class MapEditorController {
         o_spawnCoords: { f_x: number; f_z: number } | null
       ): void => {
         this.rebuildEventRouteVisuals(a_waypoints, o_spawnCoords);
+      },
+      fn_onSpawnRadiusChange: (
+        f_radius: number,
+        is_visible: boolean,
+        o_spawnCoords: { f_x: number; f_z: number } | null
+      ): void => {
+        if (!this.is_eventEditorOpen || !is_visible || !o_spawnCoords) {
+          this.o_eventSpawnRadiusMesh.setEnabled(false);
+          return;
+        }
+        this.o_eventSpawnRadiusMesh.position.set(o_spawnCoords.f_x, 0.08, o_spawnCoords.f_z);
+        this.o_eventSpawnRadiusMesh.scaling.set(f_radius, 1, f_radius);
+        this.o_eventSpawnRadiusMesh.setEnabled(true);
       },
     });
     this.o_devModeOverlay = new DevModeOverlay(o_hudRoot, {
@@ -813,20 +866,29 @@ export class MapEditorController {
       if (this.is_eventEditorOpen && this.is_pickingEventSpawn && o_event.button === 0) {
         if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
           this.o_eventEditorOverlay.setSpawnCoordinates(this.o_scratchPoint.x, this.o_scratchPoint.z);
-          const o_placedMarker = this.o_eventSpawnMarkerMesh.clone(
-            `event_spawn_placed_${this.a_placedEventSpawnMarkers.length}`,
-            null,
-            false
-          );
-          if (o_placedMarker) {
-            o_placedMarker.position.set(
+          if (this.o_activeEventSpawnMarker) {
+            this.o_activeEventSpawnMarker.position.set(
               this.o_scratchPoint.x,
               this.o_scratchPoint.y + 0.06,
               this.o_scratchPoint.z
             );
-            o_placedMarker.isPickable = false;
-            o_placedMarker.setEnabled(true);
-            this.a_placedEventSpawnMarkers.push(o_placedMarker);
+          } else {
+            const o_placedMarker = this.o_eventSpawnMarkerMesh.clone(
+              `event_spawn_placed_${this.a_placedEventSpawnMarkers.length}`,
+              null,
+              false
+            );
+            if (o_placedMarker) {
+              o_placedMarker.position.set(
+                this.o_scratchPoint.x,
+                this.o_scratchPoint.y + 0.06,
+                this.o_scratchPoint.z
+              );
+              o_placedMarker.isPickable = false;
+              o_placedMarker.setEnabled(true);
+              this.a_placedEventSpawnMarkers.push(o_placedMarker);
+              this.o_activeEventSpawnMarker = o_placedMarker;
+            }
           }
           this.o_eventSpawnMarkerMesh.setEnabled(false);
           this.is_pickingEventSpawn = false;
@@ -860,6 +922,7 @@ export class MapEditorController {
             }
           }
           if (o_closestMarker) {
+            this.o_activeEventSpawnMarker = o_closestMarker;
             this.o_eventEditorOverlay.openSpawnPoint(
               o_closestMarker.position.x,
               o_closestMarker.position.z
@@ -1423,6 +1486,9 @@ export class MapEditorController {
     this.is_pickingEventSpawn = false;
     this.is_pickingEventWaypoint = false;
     this.o_eventSpawnMarkerMesh.setEnabled(false);
+    if (!is_open) {
+      this.o_eventSpawnRadiusMesh.setEnabled(false);
+    }
     this.a_placedEventSpawnMarkers.forEach((o_marker) => {
       o_marker.setEnabled(is_open);
     });
@@ -2799,6 +2865,7 @@ export class MapEditorController {
     this.o_itemEditorOverlay.dispose();
     this.o_eventEditorOverlay.dispose();
     this.o_eventSpawnMarkerMesh.dispose();
+    this.o_eventSpawnRadiusMesh.dispose();
     this.a_placedEventSpawnMarkers.forEach((o_marker) => {
       o_marker.dispose();
     });
