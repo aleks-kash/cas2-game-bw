@@ -12,6 +12,8 @@ export interface IEntityEditorOverlayCallbacks {
   fn_onSave: () => void;
   fn_onBack: () => void;
   fn_onClose: () => void;
+  fn_onPlaceEntityModeChange?: (is_active: boolean, sid_kind: EntityPreviewKind | null) => void;
+  fn_onTeamChange?: (sid_team: string) => void;
 }
 
 interface IStatFieldSpec<TConfig> {
@@ -41,6 +43,8 @@ export class EntityEditorOverlay {
   private readonly o_config: IHeroEntityConfig;
   private readonly o_footmanConfig: IFootmanEntityConfig;
   private sid_selectedEntity: EntityPreviewKind | null;
+  private is_placeEntityActive: boolean;
+  private sid_activeTeam: string;
 
   public constructor(
     o_container: HTMLElement,
@@ -56,6 +60,8 @@ export class EntityEditorOverlay {
       ? { ...o_initialFootmanConfig }
       : { ...O_DEFAULT_FOOTMAN_CONFIG };
     this.sid_selectedEntity = null;
+    this.is_placeEntityActive = false;
+    this.sid_activeTeam = 'sid_blue';
 
     this.o_rightPanelEl = document.createElement('div');
     this.o_rightPanelEl.id = 'entity_editor_panel';
@@ -176,7 +182,29 @@ export class EntityEditorOverlay {
   public setVisible(is_visible: boolean): void {
     this.o_rightPanelEl.style.display = is_visible ? 'flex' : 'none';
     if (!is_visible) {
+      this.is_placeEntityActive = false;
+      this.o_callbacks.fn_onPlaceEntityModeChange?.(false, null);
       this.clearSelection();
+    }
+  }
+
+  public isPlaceEntityActive(): boolean {
+    return this.is_placeEntityActive;
+  }
+
+  public getSelectedEntityKind(): EntityPreviewKind | null {
+    return this.sid_selectedEntity;
+  }
+
+  public getActiveTeam(): string {
+    return this.sid_activeTeam;
+  }
+
+  public finishEntityPlacement(): void {
+    this.is_placeEntityActive = false;
+    this.o_callbacks.fn_onPlaceEntityModeChange?.(false, this.sid_selectedEntity);
+    if (this.sid_selectedEntity !== null) {
+      this.o_centerPanelEl.style.display = 'flex';
     }
   }
 
@@ -215,7 +243,8 @@ export class EntityEditorOverlay {
           this.o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
           this.setStatus('Изменено (не забудьте сохранить)');
         }
-      )
+      ),
+      this.createPlacementControls()
     );
 
     this.o_previewCanvas.setConfig(this.o_config, 'hero');
@@ -247,11 +276,64 @@ export class EntityEditorOverlay {
           this.o_callbacks.fn_onFootmanConfigChange({ ...this.o_footmanConfig });
           this.setStatus('Изменено (не забудьте сохранить)');
         }
-      )
+      ),
+      this.createPlacementControls()
     );
 
     this.o_previewCanvas.setConfig(this.o_footmanConfig, 'footman');
     this.o_statusEl.textContent = 'Редактирование: Пехотинец';
+  }
+
+  private createPlacementControls(): HTMLDivElement {
+    const o_inlineRow = document.createElement('div');
+    o_inlineRow.style.display = 'flex';
+    o_inlineRow.style.alignItems = 'center';
+    o_inlineRow.style.gap = '8px';
+    o_inlineRow.style.flexWrap = 'wrap';
+    o_inlineRow.style.marginTop = '4px';
+
+    const o_addBtn = document.createElement('button');
+    o_addBtn.type = 'button';
+    o_addBtn.className = this.is_placeEntityActive ? 'editor-btn active' : 'editor-btn';
+    o_addBtn.textContent = '+ Добавить';
+    o_addBtn.style.minWidth = '120px';
+    o_addBtn.addEventListener('click', () => {
+      this.is_placeEntityActive = !this.is_placeEntityActive;
+      o_addBtn.classList.toggle('active', this.is_placeEntityActive);
+      this.o_callbacks.fn_onPlaceEntityModeChange?.(this.is_placeEntityActive, this.sid_selectedEntity);
+      if (this.is_placeEntityActive) {
+        this.o_centerPanelEl.style.display = 'none';
+      }
+    });
+    o_inlineRow.appendChild(o_addBtn);
+
+    const o_teamRow = document.createElement('div');
+    o_teamRow.className = 'editor-row';
+    const a_teams = [
+      { sid_team: 'sid_red', text_label: 'Красные', s_bg: 'rgba(217, 72, 72, 0.25)', s_border: '#d94848' },
+      { sid_team: 'sid_blue', text_label: 'Синие', s_bg: 'rgba(74, 133, 232, 0.25)', s_border: '#4a85e8' },
+      { sid_team: 'sid_green', text_label: 'Зелёные', s_bg: 'rgba(73, 182, 101, 0.25)', s_border: '#49b665' },
+    ];
+    const a_teamBtns: Map<string, HTMLButtonElement> = new Map();
+    for (const o_team of a_teams) {
+      const o_btn = document.createElement('button');
+      o_btn.type = 'button';
+      o_btn.className = o_team.sid_team === this.sid_activeTeam ? 'editor-btn active' : 'editor-btn';
+      o_btn.textContent = o_team.text_label;
+      o_btn.style.backgroundColor = o_team.s_bg;
+      o_btn.style.borderColor = o_team.s_border;
+      o_btn.addEventListener('click', () => {
+        this.sid_activeTeam = o_team.sid_team;
+        for (const [sid_key, o_teamBtn] of a_teamBtns.entries()) {
+          o_teamBtn.classList.toggle('active', sid_key === this.sid_activeTeam);
+        }
+        this.o_callbacks.fn_onTeamChange?.(o_team.sid_team);
+      });
+      a_teamBtns.set(o_team.sid_team, o_btn);
+      o_teamRow.appendChild(o_btn);
+    }
+    o_inlineRow.appendChild(o_teamRow);
+    return o_inlineRow;
   }
 
   private clearSelection(): void {
@@ -259,6 +341,8 @@ export class EntityEditorOverlay {
       return;
     }
     this.sid_selectedEntity = null;
+    this.is_placeEntityActive = false;
+    this.sid_activeTeam = 'sid_blue';
     this.o_heroBtnEl.classList.remove('active');
     this.o_footmanBtnEl.classList.remove('active');
     this.o_centerPanelEl.style.display = 'none';

@@ -8,6 +8,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { HeroController } from '../hero/HeroController';
+import { HeroView } from '../hero/HeroView';
+import { FootmanView } from '../mob/FootmanView';
 import { GroundPicker } from '../input/GroundPicker';
 import {
   IFootmanEntityConfig,
@@ -71,6 +73,10 @@ export class MapEditorController {
   private readonly o_dragPreviewMesh: Mesh;
   private readonly o_towerGhostMesh: Mesh;
   private readonly o_towerGhostMat: StandardMaterial;
+  private readonly o_entityGhostMesh: Mesh;
+  private readonly o_entityGhostMat: StandardMaterial;
+  private readonly a_placedFootmen: FootmanView[];
+  private readonly a_placedHeroes: HeroView[];
   private readonly o_brushRingMesh: Mesh;
   private readonly o_outlineMat: StandardMaterial;
   private o_grabbedOutlineMesh: Mesh | null;
@@ -334,6 +340,39 @@ export class MapEditorController {
     this.o_towerGhostMesh.isPickable = false;
     this.o_towerGhostMesh.setEnabled(false);
 
+    this.o_entityGhostMat = new StandardMaterial('editor_entity_ghost_mat', o_scene);
+    this.o_entityGhostMat.alpha = 0.55;
+    this.o_entityGhostMat.specularColor = Color3.Black();
+    this.o_entityGhostMat.disableLighting = true;
+
+    const o_entBody = MeshBuilder.CreateCylinder(
+      'editor_entity_ghost_body',
+      { height: 1.5, diameterBottom: 0.9, diameterTop: 0.7, tessellation: 12 },
+      o_scene
+    );
+    o_entBody.position.y = 0.75;
+    o_entBody.bakeCurrentTransformIntoVertices();
+
+    const o_entHead = MeshBuilder.CreateSphere(
+      'editor_entity_ghost_head',
+      { diameter: 0.65, segments: 10 },
+      o_scene
+    );
+    o_entHead.position.y = 1.8;
+    o_entHead.bakeCurrentTransformIntoVertices();
+
+    const o_mergedEntGhost = Mesh.MergeMeshes([o_entBody, o_entHead], true, true, undefined, false, false);
+    if (!o_mergedEntGhost) {
+      throw new Error('Не удалось создать призрак сущности');
+    }
+    this.o_entityGhostMesh = o_mergedEntGhost;
+    this.o_entityGhostMesh.name = 'editor_entity_ghost';
+    this.o_entityGhostMesh.material = this.o_entityGhostMat;
+    this.o_entityGhostMesh.isPickable = false;
+    this.o_entityGhostMesh.setEnabled(false);
+    this.a_placedFootmen = [];
+    this.a_placedHeroes = [];
+
     this.o_brushRingMesh = MeshBuilder.CreateTorus(
       'editor_brush_ring',
       { diameter: 2, thickness: 0.08, tessellation: 28 },
@@ -427,6 +466,11 @@ export class MapEditorController {
         },
         fn_onClose: (): void => {
           this.setDevModeOpen(false);
+        },
+        fn_onPlaceEntityModeChange: (is_active): void => {
+          if (!is_active) {
+            this.o_entityGhostMesh.setEnabled(false);
+          }
         },
       },
       this.o_layout.o_data.o_heroConfig,
@@ -563,6 +607,14 @@ export class MapEditorController {
         this.o_buildingEditorOverlay.finishTowerPlacement();
         return;
       }
+      if (
+        o_event.code === 'Escape' &&
+        this.is_entityEditorOpen &&
+        this.o_entityEditorOverlay.isPlaceEntityActive()
+      ) {
+        this.o_entityEditorOverlay.finishEntityPlacement();
+        return;
+      }
       if (o_event.code === 'F2') {
         o_event.preventDefault();
         this.setDevModeOpen(!this.is_devModeOpen);
@@ -598,6 +650,28 @@ export class MapEditorController {
         this.o_objectEditor.handleLeftClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
         return;
       }
+      if (this.is_entityEditorOpen && !this.is_open && this.o_entityEditorOverlay.isPlaceEntityActive()) {
+        const sid_kind = this.o_entityEditorOverlay.getSelectedEntityKind();
+        if (sid_kind === 'hero') {
+          const o_hero = new HeroView(this.o_scene, this.o_scratchPoint.x, this.o_scratchPoint.z, 0);
+          const o_cfg = this.o_layout.o_data.o_heroConfig;
+          if (o_cfg) {
+            o_hero.setScale(o_cfg.f_width, o_cfg.f_height);
+          }
+          this.a_placedHeroes.push(o_hero);
+        } else {
+          const o_footman = new FootmanView(this.o_scene, this.o_scratchPoint.x, this.o_scratchPoint.z, 0);
+          const o_cfg = this.o_layout.o_data.o_footmanConfig;
+          if (o_cfg) {
+            o_footman.setScale(o_cfg.f_width, o_cfg.f_height);
+          }
+          this.a_placedFootmen.push(o_footman);
+        }
+        if (!o_event.shiftKey) {
+          this.o_entityEditorOverlay.finishEntityPlacement();
+        }
+        return;
+      }
       if (this.is_buildingEditorOpen && !this.is_open) {
         if (this.o_buildingEditorOverlay.isPlaceTowerActive()) {
           this.handleEditorClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
@@ -623,6 +697,24 @@ export class MapEditorController {
         !this.is_buildingEditorOpen &&
         !this.is_magicEditorOpen
       ) {
+        return;
+      }
+      if (this.is_entityEditorOpen && !this.is_open && this.o_entityEditorOverlay.isPlaceEntityActive()) {
+        if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
+          const sid_kind = this.o_entityEditorOverlay.getSelectedEntityKind();
+          const o_cfg =
+            sid_kind === 'hero'
+              ? this.o_layout.o_data.o_heroConfig
+              : this.o_layout.o_data.o_footmanConfig;
+          const o_col = this.o_layout.getTeamColor(this.o_entityEditorOverlay.getActiveTeam());
+          this.o_entityGhostMat.emissiveColor.set(o_col.f_r, o_col.f_g, o_col.f_b);
+          this.o_entityGhostMat.diffuseColor.set(o_col.f_r, o_col.f_g, o_col.f_b);
+          this.o_entityGhostMesh.position.set(this.o_scratchPoint.x, 0, this.o_scratchPoint.z);
+          this.o_entityGhostMesh.scaling.set(o_cfg?.f_width ?? 1, o_cfg?.f_height ?? 1, o_cfg?.f_width ?? 1);
+          this.o_entityGhostMesh.setEnabled(true);
+        } else {
+          this.o_entityGhostMesh.setEnabled(false);
+        }
         return;
       }
       if (this.is_buildingEditorOpen && !this.is_open && this.o_buildingEditorOverlay.isPlaceTowerActive()) {
@@ -2340,6 +2432,10 @@ export class MapEditorController {
     this.o_brushRingMesh.dispose();
     this.o_dragPreviewMesh.dispose();
     this.o_towerGhostMesh.dispose(false, true);
+    this.o_entityGhostMesh.dispose(false, true);
+    for (const o_footman of this.a_placedFootmen) {
+      o_footman.dispose();
+    }
     this.o_nodeMarkerMesh.dispose();
   }
 }
