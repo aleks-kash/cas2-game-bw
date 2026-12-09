@@ -1,3 +1,21 @@
+export interface ISpawnPointMob {
+  sid_id: string;
+  text_name: string;
+  i_count: number;
+}
+
+export interface ISpawnPointConfig {
+  f_x: number;
+  f_z: number;
+  sid_condition: 'continuous' | 'quiet';
+  i_intervalSec: number;
+  f_quietRadius: number;
+  is_quietNoMobs: boolean;
+  i_quietTimerSec: number;
+  a_mobs: ISpawnPointMob[];
+  sid_action: 'none' | 'run_to_point';
+}
+
 export interface IEventEditorOverlayCallbacks {
   fn_onSave: () => void;
   fn_onBack: () => void;
@@ -21,7 +39,10 @@ export class EventEditorOverlay {
   private readonly a_eventButtons: HTMLButtonElement[];
   private sid_selectedEvent: string | null;
   private has_spawnCoords: boolean;
+  private i_activeSpawnIndex: number;
+  private readonly a_spawnPoints: ISpawnPointConfig[];
   private a_selectedMobsRef: { sid_id: string; text_name: string; i_count: number }[];
+  private fn_loadConfigToForm: (o_cfg: ISpawnPointConfig) => void;
 
   public constructor(
     o_container: HTMLElement,
@@ -30,7 +51,10 @@ export class EventEditorOverlay {
     this.a_eventButtons = [];
     this.sid_selectedEvent = null;
     this.has_spawnCoords = false;
+    this.i_activeSpawnIndex = -1;
+    this.a_spawnPoints = [];
     this.a_selectedMobsRef = [];
+    this.fn_loadConfigToForm = (): void => {};
 
     this.o_panelEl = document.createElement('div');
     this.o_panelEl.id = 'event_editor_panel';
@@ -633,11 +657,110 @@ export class EventEditorOverlay {
       this.o_centerMobsSummaryEl.style.display = 'none';
       this.o_spawnCoordsEl.textContent = 'Место не выбрано';
       this.o_newSpawnBtn.style.display = 'none';
+
+      // Reset condition radios
+      const o_continuousRadio = this.o_centerPanelEl.querySelector<HTMLInputElement>(
+        'input[name="event_spawn_condition"][value="continuous"]'
+      );
+      if (o_continuousRadio) {
+        o_continuousRadio.checked = true;
+        o_continuousRadio.dispatchEvent(new Event('change'));
+      }
+
+      // Reset action radios
+      const o_noneActionRadio = this.o_centerPanelEl.querySelector<HTMLInputElement>(
+        'input[name="event_spawn_action"][value="none"]'
+      );
+      if (o_noneActionRadio) {
+        o_noneActionRadio.checked = true;
+        o_noneActionRadio.dispatchEvent(new Event('change'));
+      }
+
+      // Reset all sliders, number inputs, and checkboxes to their default attributes
+      this.i_activeSpawnIndex = -1;
+      const a_numInputs = this.o_centerPanelEl.querySelectorAll<HTMLInputElement>('input[type="number"]');
+      const a_rangeInputs = this.o_centerPanelEl.querySelectorAll<HTMLInputElement>('input[type="range"]');
+      a_numInputs.forEach((o_input) => {
+        o_input.value = '10';
+      });
+      a_rangeInputs.forEach((o_input) => {
+        o_input.value = '10';
+      });
+      this.o_centerPanelEl.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((o_input) => {
+        o_input.checked = true;
+      });
+
+      // Reset selected mobs
+      while (a_selectedMobs.length > 0) {
+        const o_removed = a_selectedMobs.pop();
+        if (o_removed) {
+          a_availableMobs.push({ sid_id: o_removed.sid_id, text_name: o_removed.text_name });
+        }
+      }
+      renderMobLists();
+
       this.setStatus('Создание новой точки спавна');
     });
     o_footerRow.appendChild(this.o_newSpawnBtn);
 
     this.o_centerPanelEl.appendChild(o_footerRow);
+
+    this.fn_loadConfigToForm = (o_cfg: ISpawnPointConfig): void => {
+      const o_condRadio = this.o_centerPanelEl.querySelector<HTMLInputElement>(
+        `input[name="event_spawn_condition"][value="${o_cfg.sid_condition}"]`
+      );
+      if (o_condRadio) {
+        o_condRadio.checked = true;
+        o_condRadio.dispatchEvent(new Event('change'));
+      }
+      const o_actRadio = this.o_centerPanelEl.querySelector<HTMLInputElement>(
+        `input[name="event_spawn_action"][value="${o_cfg.sid_action}"]`
+      );
+      if (o_actRadio) {
+        o_actRadio.checked = true;
+        o_actRadio.dispatchEvent(new Event('change'));
+      }
+      const a_nums = this.o_centerPanelEl.querySelectorAll<HTMLInputElement>('input[type="number"]');
+      const a_ranges = this.o_centerPanelEl.querySelectorAll<HTMLInputElement>('input[type="range"]');
+      if (a_nums[0] && a_ranges[0]) {
+        a_nums[0].value = String(o_cfg.i_intervalSec);
+        a_ranges[0].value = String(o_cfg.i_intervalSec);
+      }
+      if (a_nums[1] && a_ranges[1]) {
+        a_nums[1].value = String(o_cfg.f_quietRadius);
+        a_ranges[1].value = String(o_cfg.f_quietRadius);
+      }
+      if (a_nums[2] && a_ranges[2]) {
+        a_nums[2].value = String(o_cfg.i_quietTimerSec);
+        a_ranges[2].value = String(o_cfg.i_quietTimerSec);
+      }
+      const o_chk = this.o_centerPanelEl.querySelector<HTMLInputElement>('input[type="checkbox"]');
+      if (o_chk) {
+        o_chk.checked = o_cfg.is_quietNoMobs;
+      }
+
+      while (a_selectedMobs.length > 0) {
+        const o_removed = a_selectedMobs.pop();
+        if (o_removed) {
+          a_availableMobs.push({ sid_id: o_removed.sid_id, text_name: o_removed.text_name });
+        }
+      }
+      o_cfg.a_mobs.forEach((o_savedMob) => {
+        const i_availIdx = a_availableMobs.findIndex((o_m) => o_m.sid_id === o_savedMob.sid_id);
+        if (i_availIdx >= 0) {
+          a_availableMobs.splice(i_availIdx, 1);
+        }
+        a_selectedMobs.push({ ...o_savedMob });
+      });
+      renderMobLists();
+    };
+
+    this.o_centerPanelEl.addEventListener('input', () => {
+      this.syncActiveSpawnFromForm();
+    });
+    this.o_centerPanelEl.addEventListener('change', () => {
+      this.syncActiveSpawnFromForm();
+    });
 
     o_container.appendChild(this.o_panelEl);
     o_container.appendChild(this.o_centerPanelEl);
@@ -666,11 +789,79 @@ export class EventEditorOverlay {
 
   public setSpawnCoordinates(f_x: number, f_z: number): void {
     this.has_spawnCoords = true;
+    if (this.i_activeSpawnIndex === -1) {
+      const o_newCfg = this.readFormConfig(f_x, f_z);
+      this.a_spawnPoints.push(o_newCfg);
+      this.i_activeSpawnIndex = this.a_spawnPoints.length - 1;
+    } else if (this.a_spawnPoints[this.i_activeSpawnIndex]) {
+      this.a_spawnPoints[this.i_activeSpawnIndex].f_x = f_x;
+      this.a_spawnPoints[this.i_activeSpawnIndex].f_z = f_z;
+    }
     this.o_centerTitleEl.textContent = `X: ${f_x.toFixed(1)}, Z: ${f_z.toFixed(1)}`;
     this.o_spawnCoordsEl.textContent = '';
     this.o_newSpawnBtn.style.display = 'inline-block';
     this.updateHeaderMobsSummary();
     this.setStatus('Место спавна указано');
+  }
+
+  public openSpawnPoint(f_x: number, f_z: number): void {
+    this.sid_selectedEvent = 'spawn_point';
+    if (this.a_eventButtons[0]) {
+      this.a_eventButtons[0].classList.add('is-active');
+    }
+    this.o_centerPanelEl.style.display = 'flex';
+
+    let i_bestIdx = -1;
+    let f_bestDistSq = 1.0;
+    this.a_spawnPoints.forEach((o_cfg, i_idx) => {
+      const f_dx = o_cfg.f_x - f_x;
+      const f_dz = o_cfg.f_z - f_z;
+      const f_dSq = f_dx * f_dx + f_dz * f_dz;
+      if (f_dSq < f_bestDistSq) {
+        f_bestDistSq = f_dSq;
+        i_bestIdx = i_idx;
+      }
+    });
+
+    if (i_bestIdx >= 0 && this.a_spawnPoints[i_bestIdx]) {
+      this.i_activeSpawnIndex = i_bestIdx;
+      this.fn_loadConfigToForm(this.a_spawnPoints[i_bestIdx]);
+    }
+    this.setSpawnCoordinates(f_x, f_z);
+  }
+
+  private readFormConfig(f_x: number, f_z: number): ISpawnPointConfig {
+    const o_condRadio = this.o_centerPanelEl.querySelector<HTMLInputElement>(
+      'input[name="event_spawn_condition"]:checked'
+    );
+    const o_actRadio = this.o_centerPanelEl.querySelector<HTMLInputElement>(
+      'input[name="event_spawn_action"]:checked'
+    );
+    const a_nums = this.o_centerPanelEl.querySelectorAll<HTMLInputElement>('input[type="number"]');
+    const o_chk = this.o_centerPanelEl.querySelector<HTMLInputElement>('input[type="checkbox"]');
+
+    return {
+      f_x,
+      f_z,
+      sid_condition: o_condRadio?.value === 'quiet' ? 'quiet' : 'continuous',
+      i_intervalSec: Number(a_nums[0]?.value) || 10,
+      f_quietRadius: Number(a_nums[1]?.value) || 10,
+      is_quietNoMobs: o_chk?.checked ?? true,
+      i_quietTimerSec: Number(a_nums[2]?.value) || 10,
+      a_mobs: this.a_selectedMobsRef.map((o_m) => ({ ...o_m })),
+      sid_action: o_actRadio?.value === 'run_to_point' ? 'run_to_point' : 'none',
+    };
+  }
+
+  private syncActiveSpawnFromForm(): void {
+    if (this.i_activeSpawnIndex < 0) {
+      return;
+    }
+    const o_existing = this.a_spawnPoints[this.i_activeSpawnIndex];
+    if (!o_existing) {
+      return;
+    }
+    this.a_spawnPoints[this.i_activeSpawnIndex] = this.readFormConfig(o_existing.f_x, o_existing.f_z);
   }
 
   private updateHeaderMobsSummary(): void {

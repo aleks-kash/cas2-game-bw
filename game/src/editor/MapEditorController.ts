@@ -815,6 +815,28 @@ export class MapEditorController {
         }
         return;
       }
+      if (this.is_eventEditorOpen && !this.is_pickingEventSpawn && o_event.button === 0) {
+        if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
+          let o_closestMarker: Mesh | null = null;
+          let f_bestDistSq = 2.2 * 2.2;
+          for (const o_marker of this.a_placedEventSpawnMarkers) {
+            const f_dx = o_marker.position.x - this.o_scratchPoint.x;
+            const f_dz = o_marker.position.z - this.o_scratchPoint.z;
+            const f_distSq = f_dx * f_dx + f_dz * f_dz;
+            if (f_distSq <= f_bestDistSq) {
+              f_bestDistSq = f_distSq;
+              o_closestMarker = o_marker;
+            }
+          }
+          if (o_closestMarker) {
+            this.o_eventEditorOverlay.openSpawnPoint(
+              o_closestMarker.position.x,
+              o_closestMarker.position.z
+            );
+            return;
+          }
+        }
+      }
       if (o_event.button === 2) {
         o_event.preventDefault();
         this.is_panning = true;
