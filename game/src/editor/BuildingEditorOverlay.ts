@@ -222,6 +222,35 @@ export class BuildingEditorOverlay {
       })
     );
 
+    this.o_statsGridEl.appendChild(
+      this.createSliderControl(
+        'Очки здоровья',
+        100,
+        5000,
+        50,
+        this.o_towerScale.i_maxHp ?? 1500,
+        (f_val) => {
+          this.o_towerScale.i_maxHp = Math.round(f_val);
+          this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+        },
+        true
+      )
+    );
+
+    this.o_statsGridEl.appendChild(
+      this.createSliderControl(
+        'Радиус',
+        2,
+        40,
+        0.5,
+        this.o_towerScale.f_visionRadius ?? 14,
+        (f_val) => {
+          this.o_towerScale.f_visionRadius = Number(f_val.toFixed(2));
+          this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+        }
+      )
+    );
+
     this.o_extraRowEl.innerHTML = '';
 
     const o_checkbox = this.createCheckboxControl('Непроходимый', this.is_towerBlocked, (is_checked) => {
@@ -298,7 +327,8 @@ export class BuildingEditorOverlay {
     f_max: number,
     f_step: number,
     f_initial: number,
-    fn_onChange: (f_val: number) => void
+    fn_onChange: (f_val: number) => void,
+    is_integer: boolean = false
   ): HTMLDivElement {
     const o_item = document.createElement('div');
     o_item.className = 'entity-stat-item';
@@ -310,13 +340,16 @@ export class BuildingEditorOverlay {
     o_labelEl.className = 'editor-slider-label';
     o_labelEl.textContent = text_label;
 
+    const formatVal = (f_val: number): string =>
+      is_integer ? String(Math.round(f_val)) : f_val.toFixed(2);
+
     const o_numInput = document.createElement('input');
     o_numInput.type = 'number';
     o_numInput.className = 'editor-input magic-stat-input';
     o_numInput.min = String(f_min);
     o_numInput.max = String(f_max);
     o_numInput.step = String(f_step);
-    o_numInput.value = f_initial.toFixed(2);
+    o_numInput.value = formatVal(f_initial);
 
     o_topRow.appendChild(o_labelEl);
     o_topRow.appendChild(o_numInput);
@@ -332,19 +365,19 @@ export class BuildingEditorOverlay {
 
     o_range.addEventListener('input', () => {
       const f_val = Number(o_range.value);
-      o_numInput.value = f_val.toFixed(2);
+      o_numInput.value = formatVal(f_val);
       fn_onChange(f_val);
     });
 
     o_numInput.addEventListener('change', () => {
       const f_raw = Number(o_numInput.value);
       if (Number.isNaN(f_raw)) {
-        o_numInput.value = o_range.value;
+        o_numInput.value = formatVal(Number(o_range.value));
         return;
       }
       const f_clamped = Math.min(f_max, Math.max(f_min, f_raw));
       o_range.value = String(f_clamped);
-      o_numInput.value = f_clamped.toFixed(2);
+      o_numInput.value = formatVal(f_clamped);
       fn_onChange(f_clamped);
     });
 

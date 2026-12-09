@@ -37,6 +37,7 @@ export class Game {
   private readonly o_selectionInput: SelectionInput;
   private readonly o_heroController: HeroController;
   private readonly o_layout: MapLayout;
+  private readonly o_mapWorld: MapWorld;
   private readonly o_hud: HudOverlay;
   private readonly o_loadingScreen: LoadingScreen;
   private readonly fn_onResize: () => void;
@@ -53,6 +54,7 @@ export class Game {
     const o_layout = new MapLayout(o_rng);
     this.o_layout = o_layout;
     const o_mapWorld = new MapWorld(this.o_scene, o_layout);
+    this.o_mapWorld = o_mapWorld;
     o_mapWorld.buildInitial(o_rng);
 
     // Spawn the player's wizard hero outside the Blue base gate facing map center.
@@ -197,6 +199,7 @@ export class Game {
       this.o_cameraController.update(f_deltaSeconds);
       const is_devMode = this.o_devEditor?.isDevModeOpen() ?? false;
       const is_devModeRootOnly = this.o_devEditor?.isDevModeRootOnly() ?? false;
+      this.o_mapWorld.setTowerVisionVisible(is_devModeRootOnly);
       this.o_heroController.update(
         f_deltaSeconds,
         this.o_layout.getImpassableObstacles(),

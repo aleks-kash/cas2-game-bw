@@ -91,4 +91,62 @@ export class TowerBuilder {
     o_towerMesh.thinInstanceSetBuffer('color', a_colors, 4, false);
     o_towerMesh.thinInstanceCount = a_towers.length;
   }
+
+  public static buildVisionRings(o_scene: Scene, o_layout: IMapLayoutData): Mesh {
+    const o_mat = new StandardMaterial('tower_vision_mat', o_scene);
+    o_mat.emissiveColor = Color3.White();
+    o_mat.diffuseColor = Color3.White();
+    o_mat.specularColor = Color3.Black();
+    o_mat.disableLighting = true;
+    o_mat.alpha = 0.55;
+    o_mat.freeze();
+
+    const o_visionMesh = MeshBuilder.CreateTorus(
+      'tower_vision_ring',
+      { diameter: 2, thickness: 0.06, tessellation: 48 },
+      o_scene
+    );
+    o_visionMesh.material = o_mat;
+    o_visionMesh.isPickable = false;
+    o_visionMesh.alwaysSelectAsActiveMesh = true;
+    o_visionMesh.setEnabled(false);
+
+    TowerBuilder.updateVisionInstances(o_visionMesh, o_layout);
+    return o_visionMesh;
+  }
+
+  public static updateVisionInstances(o_visionMesh: Mesh, o_layout: IMapLayoutData): void {
+    const a_towers = o_layout.a_towers;
+    if (a_towers.length === 0) {
+      o_visionMesh.thinInstanceCount = 0;
+      return;
+    }
+
+    const f_defaultRadius = o_layout.o_objectScales?.o_tower?.f_visionRadius ?? 14;
+    const a_matrices = new Float32Array(a_towers.length * 16);
+    const a_colors = new Float32Array(a_towers.length * 4);
+    const o_scale = new Vector3(1, 1, 1);
+    const o_rot = Quaternion.Identity();
+    const o_pos = new Vector3();
+    const o_mat = new Matrix();
+
+    for (let i_idx = 0; i_idx < a_towers.length; i_idx++) {
+      const o_tower = a_towers[i_idx];
+      const f_radius = o_tower.o_customScale?.f_visionRadius ?? f_defaultRadius;
+      o_scale.set(f_radius, 1, f_radius);
+      o_pos.set(o_tower.o_position.f_x, 0.06, o_tower.o_position.f_z);
+      Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_mat);
+      o_mat.copyToArray(a_matrices, i_idx * 16);
+
+      const i_colorOffset = i_idx * 4;
+      a_colors[i_colorOffset] = o_tower.o_color.f_r;
+      a_colors[i_colorOffset + 1] = o_tower.o_color.f_g;
+      a_colors[i_colorOffset + 2] = o_tower.o_color.f_b;
+      a_colors[i_colorOffset + 3] = 1;
+    }
+
+    o_visionMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
+    o_visionMesh.thinInstanceSetBuffer('color', a_colors, 4, false);
+    o_visionMesh.thinInstanceCount = a_towers.length;
+  }
 }

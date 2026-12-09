@@ -23,6 +23,8 @@ export interface IObjectScaleOverride {
   f_width: number;
   f_height: number;
   is_impassable?: boolean;
+  i_maxHp?: number;
+  f_visionRadius?: number;
 }
 
 export interface IHeroEntityConfig {

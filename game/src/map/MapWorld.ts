@@ -32,6 +32,7 @@ export class MapWorld {
   private a_riverMeshes: Mesh[];
   private a_campMeshes: Mesh[];
   private o_towerMesh: Mesh | null;
+  private o_towerVisionMesh: Mesh | null;
   private o_treeMesh: Mesh | null;
   private o_rockMesh: Mesh | null;
   private o_grassMesh: Mesh | null;
@@ -44,6 +45,7 @@ export class MapWorld {
     this.a_riverMeshes = [];
     this.a_campMeshes = [];
     this.o_towerMesh = null;
+    this.o_towerVisionMesh = null;
     this.o_treeMesh = null;
     this.o_rockMesh = null;
     this.o_grassMesh = null;
@@ -53,6 +55,7 @@ export class MapWorld {
     TerrainBuilder.build(this.o_scene, this.o_layout.o_data, o_rng);
 
     this.o_towerMesh = TowerBuilder.createMesh(this.o_scene, this.o_layout.o_data);
+    this.o_towerVisionMesh = TowerBuilder.buildVisionRings(this.o_scene, this.o_layout.o_data);
     this.o_treeMesh = VegetationScatterer.createTreeMesh(this.o_scene, this.o_layout.o_data);
     this.o_rockMesh = VegetationScatterer.createRockMesh(this.o_scene, this.o_layout.o_data);
     this.o_grassMesh = VegetationScatterer.createGrassMesh(this.o_scene, this.o_layout.o_data);
@@ -61,6 +64,10 @@ export class MapWorld {
     this.rebuildLayer('lanes');
     this.rebuildLayer('river');
     this.rebuildLayer('camps');
+  }
+
+  public setTowerVisionVisible(is_visible: boolean): void {
+    this.o_towerVisionMesh?.setEnabled(is_visible);
   }
 
   public rebuildLayer(sid_layer: MapLayerKind): void {
@@ -93,6 +100,9 @@ export class MapWorld {
 
     if ((sid_layer === 'all' || sid_layer === 'towers') && this.o_towerMesh) {
       TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
+      if (this.o_towerVisionMesh) {
+        TowerBuilder.updateVisionInstances(this.o_towerVisionMesh, this.o_layout.o_data);
+      }
     }
 
     if ((sid_layer === 'all' || sid_layer === 'trees') && this.o_treeMesh) {
