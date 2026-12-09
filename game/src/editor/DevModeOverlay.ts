@@ -5,6 +5,7 @@ export interface IDevModeOverlayCallbacks {
   fn_onOpenBuildingEditor?: () => void;
   fn_onOpenMagicEditor?: () => void;
   fn_onOpenItemEditor?: () => void;
+  fn_onOpenEventEditor?: () => void;
   fn_onVisionModeChange?: (sid_mode: 'individual' | 'merged') => void;
 }
 
@@ -56,6 +57,11 @@ export class DevModeOverlay {
     this.o_menuPanelEl.appendChild(
       this.createMenuItem('Редактор предметов', () => {
         o_callbacks.fn_onOpenItemEditor?.();
+      })
+    );
+    this.o_menuPanelEl.appendChild(
+      this.createMenuItem('Редактор событий', () => {
+        o_callbacks.fn_onOpenEventEditor?.();
       })
     );
 

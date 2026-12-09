@@ -235,6 +235,11 @@ body {
   background: rgba(46, 102, 63, 0.9);
 }
 
+#event_editor_panel .editor-btn.is-active {
+  border: 2px solid #6ee787;
+  background: rgba(34, 46, 39, 0.9);
+}
+
 .editor-btn-primary {
   background: rgba(42, 92, 150, 0.92);
   border-color: rgba(120, 180, 255, 0.5);
