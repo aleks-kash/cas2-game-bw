@@ -3,6 +3,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
+import { IRgbColor } from '../map/MapLayout';
 import { MeshColorHelper } from '../map/MeshColorHelper';
 
 /**
@@ -15,7 +16,13 @@ export class HeroView {
   private f_lastZ: number;
   private f_lastFacing: number;
 
-  public constructor(o_scene: Scene, f_startX: number, f_startZ: number, f_startFacing: number) {
+  public constructor(
+    o_scene: Scene,
+    f_startX: number,
+    f_startZ: number,
+    f_startFacing: number,
+    o_teamColor?: IRgbColor
+  ) {
     const o_robe = MeshBuilder.CreateCylinder(
       'hero_robe',
       { diameterTop: 0.72, diameterBottom: 1.38, height: 1.9, tessellation: 8 },
@@ -23,7 +30,11 @@ export class HeroView {
     );
     o_robe.position.y = 0.95;
     o_robe.bakeCurrentTransformIntoVertices();
-    MeshColorHelper.paintUniformColor(o_robe, 0.20, 0.38, 0.80);
+    if (o_teamColor) {
+      MeshColorHelper.paintUniformColor(o_robe, o_teamColor.f_r, o_teamColor.f_g, o_teamColor.f_b);
+    } else {
+      MeshColorHelper.paintUniformColor(o_robe, 0.20, 0.38, 0.80);
+    }
 
     const o_head = MeshBuilder.CreateSphere(
       'hero_head',
@@ -41,7 +52,16 @@ export class HeroView {
     );
     o_hatBrim.position.y = 2.46;
     o_hatBrim.bakeCurrentTransformIntoVertices();
-    MeshColorHelper.paintUniformColor(o_hatBrim, 0.11, 0.20, 0.48);
+    if (o_teamColor) {
+      MeshColorHelper.paintUniformColor(
+        o_hatBrim,
+        o_teamColor.f_r * 0.65,
+        o_teamColor.f_g * 0.65,
+        o_teamColor.f_b * 0.65
+      );
+    } else {
+      MeshColorHelper.paintUniformColor(o_hatBrim, 0.11, 0.20, 0.48);
+    }
 
     const o_hatCone = MeshBuilder.CreateCylinder(
       'hero_hat_cone',
@@ -50,7 +70,16 @@ export class HeroView {
     );
     o_hatCone.position.y = 2.98;
     o_hatCone.bakeCurrentTransformIntoVertices();
-    MeshColorHelper.paintUniformColor(o_hatCone, 0.11, 0.20, 0.48);
+    if (o_teamColor) {
+      MeshColorHelper.paintUniformColor(
+        o_hatCone,
+        o_teamColor.f_r * 0.65,
+        o_teamColor.f_g * 0.65,
+        o_teamColor.f_b * 0.65
+      );
+    } else {
+      MeshColorHelper.paintUniformColor(o_hatCone, 0.11, 0.20, 0.48);
+    }
 
     const o_staff = MeshBuilder.CreateCylinder(
       'hero_staff',

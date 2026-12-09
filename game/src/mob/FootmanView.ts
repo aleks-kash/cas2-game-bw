@@ -3,6 +3,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
+import { IRgbColor } from '../map/MapLayout';
 import { MeshColorHelper } from '../map/MeshColorHelper';
 
 /**
@@ -12,7 +13,13 @@ export class FootmanView {
   private readonly o_mesh: Mesh;
   private readonly o_visionMesh: Mesh;
 
-  public constructor(o_scene: Scene, f_startX: number, f_startZ: number, f_startFacing: number) {
+  public constructor(
+    o_scene: Scene,
+    f_startX: number,
+    f_startZ: number,
+    f_startFacing: number,
+    o_teamColor?: IRgbColor
+  ) {
     const o_torso = MeshBuilder.CreateBox(
       'footman_torso',
       { width: 0.72, height: 1.05, depth: 0.45 },
@@ -81,7 +88,20 @@ export class FootmanView {
     }
 
     const o_mat = new StandardMaterial('footman_mat', o_scene);
-    o_mat.diffuseColor = Color3.White();
+    if (o_teamColor) {
+      o_mat.diffuseColor = new Color3(
+        0.3 + o_teamColor.f_r * 0.7,
+        0.3 + o_teamColor.f_g * 0.7,
+        0.3 + o_teamColor.f_b * 0.7
+      );
+      o_mat.emissiveColor = new Color3(
+        o_teamColor.f_r * 0.75,
+        o_teamColor.f_g * 0.75,
+        o_teamColor.f_b * 0.75
+      );
+    } else {
+      o_mat.diffuseColor = Color3.White();
+    }
     o_mat.specularColor = new Color3(0.2, 0.2, 0.2);
     o_mat.freeze();
 

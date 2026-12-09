@@ -652,15 +652,28 @@ export class MapEditorController {
       }
       if (this.is_entityEditorOpen && !this.is_open && this.o_entityEditorOverlay.isPlaceEntityActive()) {
         const sid_kind = this.o_entityEditorOverlay.getSelectedEntityKind();
+        const o_teamColor = this.o_layout.getTeamColor(this.o_entityEditorOverlay.getActiveTeam());
         if (sid_kind === 'hero') {
-          const o_hero = new HeroView(this.o_scene, this.o_scratchPoint.x, this.o_scratchPoint.z, 0);
+          const o_hero = new HeroView(
+            this.o_scene,
+            this.o_scratchPoint.x,
+            this.o_scratchPoint.z,
+            0,
+            o_teamColor
+          );
           const o_cfg = this.o_layout.o_data.o_heroConfig;
           if (o_cfg) {
             o_hero.setScale(o_cfg.f_width, o_cfg.f_height);
           }
           this.a_placedHeroes.push(o_hero);
         } else {
-          const o_footman = new FootmanView(this.o_scene, this.o_scratchPoint.x, this.o_scratchPoint.z, 0);
+          const o_footman = new FootmanView(
+            this.o_scene,
+            this.o_scratchPoint.x,
+            this.o_scratchPoint.z,
+            0,
+            o_teamColor
+          );
           const o_cfg = this.o_layout.o_data.o_footmanConfig;
           if (o_cfg) {
             o_footman.setScale(o_cfg.f_width, o_cfg.f_height);

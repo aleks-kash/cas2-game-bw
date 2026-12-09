@@ -147,7 +147,10 @@ export class SelectedObjectOverlay {
 
   private setActiveTeam(sid_team: string): void {
     for (const [sid_key, o_btn] of this.a_teamButtons.entries()) {
-      o_btn.classList.toggle('active', sid_key === sid_team);
+      const is_sel = sid_key === sid_team;
+      o_btn.classList.toggle('active', is_sel);
+      o_btn.style.boxShadow = is_sel ? '0 0 0 2px #ffffff' : 'none';
+      o_btn.style.opacity = is_sel ? '1' : '0.55';
     }
   }
 

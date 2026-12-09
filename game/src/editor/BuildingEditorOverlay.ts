@@ -203,11 +203,15 @@ export class BuildingEditorOverlay {
 
   private hideCenterModal(): void {
     this.o_towerBtnEl.classList.remove('active');
+    this.o_towerBtnEl.style.borderColor = '';
+    this.o_towerBtnEl.style.boxShadow = '';
     this.o_centerModalEl.style.display = 'none';
   }
 
   private selectTower(): void {
     this.o_towerBtnEl.classList.add('active');
+    this.o_towerBtnEl.style.borderColor = '#4ade80';
+    this.o_towerBtnEl.style.boxShadow = '0 0 0 2px #4ade80';
     this.o_centerTitleEl.textContent = 'Башня';
     this.o_statsGridEl.innerHTML = '';
 
@@ -297,24 +301,31 @@ export class BuildingEditorOverlay {
       { sid_team: 'sid_green', text_label: 'Зелёные', s_bg: 'rgba(73, 182, 101, 0.25)', s_border: '#49b665' },
     ];
     const a_teamBtns: Map<string, HTMLButtonElement> = new Map();
+    const applyTeamVisual = (): void => {
+      for (const [sid_key, o_teamBtn] of a_teamBtns.entries()) {
+        const is_sel = sid_key === this.sid_activeTeam;
+        o_teamBtn.classList.toggle('active', is_sel);
+        o_teamBtn.style.boxShadow = is_sel ? '0 0 0 2px #ffffff' : 'none';
+        o_teamBtn.style.opacity = is_sel ? '1' : '0.55';
+      }
+    };
     for (const o_team of a_teams) {
       const o_btn = document.createElement('button');
       o_btn.type = 'button';
-      o_btn.className = o_team.sid_team === this.sid_activeTeam ? 'editor-btn active' : 'editor-btn';
+      o_btn.className = 'editor-btn';
       o_btn.textContent = o_team.text_label;
       o_btn.style.backgroundColor = o_team.s_bg;
       o_btn.style.borderColor = o_team.s_border;
       o_btn.addEventListener('click', () => {
         this.sid_activeTeam = o_team.sid_team;
-        for (const [sid_key, o_teamBtn] of a_teamBtns.entries()) {
-          o_teamBtn.classList.toggle('active', sid_key === this.sid_activeTeam);
-        }
+        applyTeamVisual();
         this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
         this.o_callbacks.fn_onTeamChange(o_team.sid_team);
       });
       a_teamBtns.set(o_team.sid_team, o_btn);
       o_teamRow.appendChild(o_btn);
     }
+    applyTeamVisual();
     o_inlineRow.appendChild(o_teamRow);
     o_placeBox.appendChild(o_inlineRow);
     this.o_extraRowEl.appendChild(o_placeBox);

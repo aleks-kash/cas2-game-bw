@@ -10,6 +10,7 @@ export class EntityPreviewCanvas {
   private readonly o_ctx: CanvasRenderingContext2D;
   private o_config: { f_height: number; f_width: number };
   private sid_kind: EntityPreviewKind = 'hero';
+  private sid_team: string = 'sid_blue';
   private i_rafId: number | null = null;
 
   public constructor(
@@ -32,6 +33,21 @@ export class EntityPreviewCanvas {
     }
     this.o_ctx = o_ctx;
     this.start();
+  }
+
+  public setTeam(sid_team: string): void {
+    this.sid_team = sid_team;
+    this.renderFrame();
+  }
+
+  private getTeamPalette(): { s_primary: string; s_dark: string } {
+    if (this.sid_team === 'sid_red') {
+      return { s_primary: '#d94848', s_dark: '#8c2424' };
+    }
+    if (this.sid_team === 'sid_green') {
+      return { s_primary: '#49b665', s_dark: '#28733b' };
+    }
+    return { s_primary: '#3361cc', s_dark: '#1c337a' };
   }
 
   public setConfig(o_config: { f_height: number; f_width: number }, sid_kind?: EntityPreviewKind): void {
@@ -117,7 +133,7 @@ export class EntityPreviewCanvas {
     o_ctx.translate(f_centerX, f_groundY + f_bob);
 
     // Robe (trapezoid)
-    o_ctx.fillStyle = '#3361cc';
+    o_ctx.fillStyle = this.getTeamPalette().s_primary;
     o_ctx.beginPath();
     o_ctx.moveTo(-f_scaleX * 0.68, 0);
     o_ctx.lineTo(f_scaleX * 0.68, 0);
@@ -173,7 +189,7 @@ export class EntityPreviewCanvas {
     o_ctx.fill();
 
     // Hat brim
-    o_ctx.fillStyle = '#1c337a';
+    o_ctx.fillStyle = this.getTeamPalette().s_dark;
     o_ctx.beginPath();
     o_ctx.ellipse(
       0,
@@ -250,7 +266,7 @@ export class EntityPreviewCanvas {
     o_ctx.fill();
 
     // Shield (left side)
-    o_ctx.fillStyle = '#2e5c9a';
+    o_ctx.fillStyle = this.getTeamPalette().s_primary;
     o_ctx.strokeStyle = '#b8c4d0';
     o_ctx.lineWidth = 2;
     o_ctx.beginPath();
