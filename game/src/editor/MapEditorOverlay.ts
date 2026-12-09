@@ -131,67 +131,6 @@ export class MapEditorOverlay {
     }
     this.o_panelEl.appendChild(o_modesGrid);
 
-    const o_towerAccordion = document.createElement('div');
-    o_towerAccordion.className = 'editor-accordion';
-
-    const o_towerHeader = document.createElement('button');
-    o_towerHeader.type = 'button';
-    o_towerHeader.className = 'editor-btn editor-acc-header';
-    o_towerHeader.textContent = 'Башни ▸';
-
-    const o_towerBody = document.createElement('div');
-    o_towerBody.className = 'editor-acc-body';
-    o_towerBody.style.display = 'none';
-
-    let is_towerOpen = false;
-    o_towerHeader.addEventListener('click', () => {
-      is_towerOpen = !is_towerOpen;
-      o_towerBody.style.display = is_towerOpen ? 'flex' : 'none';
-      o_towerHeader.textContent = is_towerOpen ? 'Башни ▾' : 'Башни ▸';
-    });
-
-    const o_addTowerBtn = document.createElement('button');
-    o_addTowerBtn.type = 'button';
-    o_addTowerBtn.className = 'editor-btn';
-    o_addTowerBtn.textContent = '+ Башня';
-    o_addTowerBtn.addEventListener('click', () => {
-      this.setActiveMode('tower');
-      o_callbacks.fn_onModeChange('tower');
-    });
-    this.a_modeButtons.set('tower', o_addTowerBtn);
-    o_towerBody.appendChild(o_addTowerBtn);
-
-    const o_teamLabel = document.createElement('div');
-    o_teamLabel.className = 'editor-subtitle';
-    o_teamLabel.textContent = 'Команда башни:';
-    o_towerBody.appendChild(o_teamLabel);
-
-    const o_teamRow = document.createElement('div');
-    o_teamRow.className = 'editor-row';
-    const a_teams = [
-      { sid_team: 'sid_red', text_label: 'Красные' },
-      { sid_team: 'sid_blue', text_label: 'Синие' },
-      { sid_team: 'sid_green', text_label: 'Зелёные' },
-    ];
-
-    for (const o_team of a_teams) {
-      const o_btn = document.createElement('button');
-      o_btn.type = 'button';
-      o_btn.className = 'editor-btn';
-      o_btn.textContent = o_team.text_label;
-      o_btn.addEventListener('click', () => {
-        this.setActiveTeam(o_team.sid_team);
-        o_callbacks.fn_onTeamChange(o_team.sid_team);
-      });
-      this.a_teamButtons.set(o_team.sid_team, o_btn);
-      o_teamRow.appendChild(o_btn);
-    }
-    o_towerBody.appendChild(o_teamRow);
-
-    o_towerAccordion.appendChild(o_towerHeader);
-    o_towerAccordion.appendChild(o_towerBody);
-    this.o_panelEl.appendChild(o_towerAccordion);
-
     const o_accordion = document.createElement('div');
     o_accordion.className = 'editor-accordion';
 

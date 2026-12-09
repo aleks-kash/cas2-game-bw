@@ -106,7 +106,8 @@ export class HeroController {
   public update(
     f_deltaSeconds: number,
     a_obstacles: readonly IMapObstacle[] = [],
-    is_devMode: boolean = false
+    is_devMode: boolean = false,
+    is_devModeRootOnly: boolean = false
   ): void {
     this.o_movement.update(f_deltaSeconds, a_obstacles);
 
@@ -122,6 +123,7 @@ export class HeroController {
       this.o_movement.f_posZ,
       this.o_movement.f_facing
     );
+    this.o_view.setVisionArea(is_devModeRootOnly, this.o_config.f_visionRadius ?? 16);
     this.o_pathIndicator.update(
       f_deltaSeconds,
       this.o_movement.f_posX,

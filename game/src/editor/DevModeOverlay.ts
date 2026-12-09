@@ -2,6 +2,7 @@ export interface IDevModeOverlayCallbacks {
   fn_onOpenMapEditor: () => void;
   fn_onOpenObjectEditor?: () => void;
   fn_onOpenEntityEditor?: () => void;
+  fn_onOpenBuildingEditor?: () => void;
   fn_onOpenMagicEditor?: () => void;
   fn_onOpenItemEditor?: () => void;
 }
@@ -39,6 +40,11 @@ export class DevModeOverlay {
     this.o_menuPanelEl.appendChild(
       this.createMenuItem('Редактор сущностей', () => {
         o_callbacks.fn_onOpenEntityEditor?.();
+      })
+    );
+    this.o_menuPanelEl.appendChild(
+      this.createMenuItem('Редактор зданий', () => {
+        o_callbacks.fn_onOpenBuildingEditor?.();
       })
     );
     this.o_menuPanelEl.appendChild(

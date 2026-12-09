@@ -10,6 +10,7 @@ import { MeshColorHelper } from '../map/MeshColorHelper';
  */
 export class HeroView {
   private readonly o_mesh: Mesh;
+  private readonly o_visionMesh: Mesh;
   private f_lastX: number;
   private f_lastZ: number;
   private f_lastFacing: number;
@@ -97,6 +98,32 @@ export class HeroView {
     this.f_lastX = f_startX;
     this.f_lastZ = f_startZ;
     this.f_lastFacing = f_startFacing;
+
+    const o_visionMat = new StandardMaterial('hero_vision_mat', o_scene);
+    o_visionMat.emissiveColor = new Color3(0.25, 0.85, 1.0);
+    o_visionMat.diffuseColor = new Color3(0.25, 0.85, 1.0);
+    o_visionMat.specularColor = Color3.Black();
+    o_visionMat.disableLighting = true;
+    o_visionMat.alpha = 0.45;
+    o_visionMat.freeze();
+
+    this.o_visionMesh = MeshBuilder.CreateTorus(
+      'hero_vision_ring',
+      { diameter: 2, thickness: 0.06, tessellation: 48 },
+      o_scene
+    );
+    this.o_visionMesh.material = o_visionMat;
+    this.o_visionMesh.isPickable = false;
+    this.o_visionMesh.position.set(f_startX, 0.06, f_startZ);
+    this.o_visionMesh.setEnabled(false);
+  }
+
+  public setVisionArea(is_visible: boolean, f_radius: number): void {
+    this.o_visionMesh.setEnabled(is_visible);
+    if (is_visible) {
+      this.o_visionMesh.position.set(this.o_mesh.position.x, 0.06, this.o_mesh.position.z);
+      this.o_visionMesh.scaling.set(f_radius, 1, f_radius);
+    }
   }
 
   public setScale(f_width: number, f_height: number): void {

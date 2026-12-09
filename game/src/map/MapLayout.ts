@@ -31,6 +31,7 @@ export interface IHeroEntityConfig {
   i_maxHp: number;
   i_maxMana: number;
   f_moveSpeed: number;
+  f_visionRadius?: number;
   is_blockedByObstacles?: boolean;
 }
 
@@ -41,6 +42,7 @@ export interface IFootmanEntityConfig {
   i_damage: number;
   f_attackCooldown: number;
   f_moveSpeed: number;
+  f_visionRadius?: number;
   is_blockedByObstacles?: boolean;
 }
 
@@ -145,6 +147,7 @@ export const O_DEFAULT_HERO_CONFIG: IHeroEntityConfig = {
   i_maxHp: 500,
   i_maxMana: 200,
   f_moveSpeed: 10,
+  f_visionRadius: 16,
   is_blockedByObstacles: true,
 };
 
@@ -155,6 +158,7 @@ export const O_DEFAULT_FOOTMAN_CONFIG: IFootmanEntityConfig = {
   i_damage: 18,
   f_attackCooldown: 1.1,
   f_moveSpeed: 6.5,
+  f_visionRadius: 12,
   is_blockedByObstacles: true,
 };
 
@@ -321,6 +325,7 @@ function cloneHeroConfig(o_cfg?: Partial<IHeroEntityConfig>): IHeroEntityConfig 
     i_maxHp: Math.round(o_cfg.i_maxHp ?? O_DEFAULT_HERO_CONFIG.i_maxHp),
     i_maxMana: Math.round(o_cfg.i_maxMana ?? O_DEFAULT_HERO_CONFIG.i_maxMana),
     f_moveSpeed: Number((o_cfg.f_moveSpeed ?? O_DEFAULT_HERO_CONFIG.f_moveSpeed).toFixed(2)),
+    f_visionRadius: Number((o_cfg.f_visionRadius ?? O_DEFAULT_HERO_CONFIG.f_visionRadius ?? 16).toFixed(2)),
     is_blockedByObstacles: o_cfg.is_blockedByObstacles ?? O_DEFAULT_HERO_CONFIG.is_blockedByObstacles,
   };
 }
@@ -336,6 +341,7 @@ function cloneFootmanConfig(o_cfg?: Partial<IFootmanEntityConfig>): IFootmanEnti
     i_damage: Math.round(o_cfg.i_damage ?? O_DEFAULT_FOOTMAN_CONFIG.i_damage),
     f_attackCooldown: Number((o_cfg.f_attackCooldown ?? O_DEFAULT_FOOTMAN_CONFIG.f_attackCooldown).toFixed(2)),
     f_moveSpeed: Number((o_cfg.f_moveSpeed ?? O_DEFAULT_FOOTMAN_CONFIG.f_moveSpeed).toFixed(2)),
+    f_visionRadius: Number((o_cfg.f_visionRadius ?? O_DEFAULT_FOOTMAN_CONFIG.f_visionRadius ?? 12).toFixed(2)),
     is_blockedByObstacles: o_cfg.is_blockedByObstacles ?? O_DEFAULT_FOOTMAN_CONFIG.is_blockedByObstacles,
   };
 }

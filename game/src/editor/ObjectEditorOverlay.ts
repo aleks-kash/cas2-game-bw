@@ -69,7 +69,6 @@ export class ObjectEditorOverlay {
     const a_categories: IObjectCategoryConfig[] = [
       { sid_category: 'trees', text_label: 'Деревья' },
       { sid_category: 'rocks', text_label: 'Камни' },
-      { sid_category: 'towers', text_label: 'Башни' },
       { sid_category: 'camps', text_label: 'Лагеря' },
       { sid_category: 'bases', text_label: 'Базы' },
       { sid_category: 'grass', text_label: 'Трава' },

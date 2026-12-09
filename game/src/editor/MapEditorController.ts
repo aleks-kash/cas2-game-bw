@@ -18,6 +18,7 @@ import {
 } from '../map/MapLayout';
 import { MapLayerKind, MapWorld } from '../map/MapWorld';
 import { StripMeshHelper } from '../map/StripMeshHelper';
+import { BuildingEditorOverlay } from './BuildingEditorOverlay';
 import { DevModeOverlay } from './DevModeOverlay';
 import { EntityEditorOverlay } from './EntityEditorOverlay';
 import { MagicEditorOverlay } from './MagicEditorOverlay';
@@ -80,10 +81,12 @@ export class MapEditorController {
   private readonly o_devModeOverlay: DevModeOverlay;
   private readonly o_objectEditor: ObjectEditorController;
   private readonly o_entityEditorOverlay: EntityEditorOverlay;
+  private readonly o_buildingEditorOverlay: BuildingEditorOverlay;
   private readonly o_magicEditorOverlay: MagicEditorOverlay;
   private readonly o_itemEditorOverlay: ItemEditorOverlay;
   private is_devModeOpen: boolean;
   private is_entityEditorOpen: boolean;
+  private is_buildingEditorOpen: boolean;
   private is_magicEditorOpen: boolean;
   private is_open: boolean;
   private is_panning: boolean;
@@ -354,6 +357,7 @@ export class MapEditorController {
 
     this.is_devModeOpen = false;
     this.is_entityEditorOpen = false;
+    this.is_buildingEditorOpen = false;
     this.is_magicEditorOpen = false;
     this.o_objectEditor = new ObjectEditorController(o_scene, o_hudRoot, o_layout, o_mapWorld, {
       fn_onSave: (): Promise<void> => this.saveToDisk(),
@@ -392,6 +396,49 @@ export class MapEditorController {
       },
       this.o_layout.o_data.o_heroConfig,
       this.o_layout.o_data.o_footmanConfig
+    );
+    this.o_buildingEditorOverlay = new BuildingEditorOverlay(
+      o_hudRoot,
+      {
+        fn_onBack: (): void => {
+          this.setBuildingEditorOpen(false);
+          this.o_devModeOverlay.setMenuVisible(true);
+        },
+        fn_onClose: (): void => {
+          this.setDevModeOpen(false);
+        },
+        fn_onSaveToProject: (): void => {
+          void this.saveToDisk().then(() => {
+            this.o_buildingEditorOverlay.setStatus('Сохранено в map.json');
+          });
+        },
+        fn_onTowerScaleChange: (o_scale): void => {
+          if (!this.o_layout.o_data.o_objectScales) {
+            this.o_layout.o_data.o_objectScales = {};
+          }
+          this.o_layout.o_data.o_objectScales.o_tower = o_scale;
+          this.o_mapWorld.rebuildLayer('towers');
+        },
+        fn_onTowerBlockedChange: (is_blocked): void => {
+          if (!this.o_layout.o_data.o_objectScales) {
+            this.o_layout.o_data.o_objectScales = {};
+          }
+          const o_cur = this.o_layout.o_data.o_objectScales.o_tower ?? { f_width: 1, f_height: 1 };
+          this.o_layout.o_data.o_objectScales.o_tower = {
+            ...o_cur,
+            is_impassable: is_blocked,
+          };
+        },
+        fn_onPlaceTowerModeChange: (is_active): void => {
+          this.sid_mode = is_active ? 'tower' : 'move';
+        },
+        fn_onTeamChange: (sid_team): void => {
+          this.sid_team = sid_team;
+        },
+      },
+      this.o_layout.o_data.o_objectScales?.o_tower,
+      this.o_layout.o_data.o_objectScales?.o_tower?.is_impassable ?? true,
+      this.sid_team
     );
     this.o_magicEditorOverlay = new MagicEditorOverlay(
       o_hudRoot,
@@ -448,6 +495,10 @@ export class MapEditorController {
         this.o_devModeOverlay.setMenuVisible(false);
         this.setEntityEditorOpen(true);
       },
+      fn_onOpenBuildingEditor: (): void => {
+        this.o_devModeOverlay.setMenuVisible(false);
+        this.setBuildingEditorOpen(true);
+      },
       fn_onOpenMagicEditor: (): void => {
         this.o_devModeOverlay.setMenuVisible(false);
         this.setMagicEditorOpen(true);
@@ -470,6 +521,7 @@ export class MapEditorController {
         !this.is_open &&
         !this.o_objectEditor.isOpen() &&
         !this.is_entityEditorOpen &&
+        !this.is_buildingEditorOpen &&
         !this.is_magicEditorOpen
       ) {
         return;
@@ -493,6 +545,10 @@ export class MapEditorController {
         this.o_objectEditor.handleLeftClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
         return;
       }
+      if (this.is_buildingEditorOpen && !this.is_open && this.o_buildingEditorOverlay.isPlaceTowerActive()) {
+        this.handleEditorClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
+        return;
+      }
       if (!this.is_open) {
         return;
       }
@@ -504,6 +560,7 @@ export class MapEditorController {
         !this.is_open &&
         !this.o_objectEditor.isOpen() &&
         !this.is_entityEditorOpen &&
+        !this.is_buildingEditorOpen &&
         !this.is_magicEditorOpen
       ) {
         return;
@@ -772,6 +829,7 @@ export class MapEditorController {
       this.is_open ||
       this.o_objectEditor.isOpen() ||
       this.is_entityEditorOpen ||
+      this.is_buildingEditorOpen ||
       this.is_magicEditorOpen
     );
   }
@@ -786,6 +844,10 @@ export class MapEditorController {
     return this.is_devModeOpen;
   }
 
+  public isDevModeRootOnly(): boolean {
+    return this.is_devModeOpen && !this.isActive();
+  }
+
   private setDevModeOpen(is_open: boolean): void {
     this.is_devModeOpen = is_open;
     this.o_devModeOverlay.setBannerVisible(is_open);
@@ -795,10 +857,17 @@ export class MapEditorController {
       this.o_devModeOverlay.setMenuVisible(false);
       this.setObjectEditorOpen(false);
       this.setEntityEditorOpen(false);
+      this.setBuildingEditorOpen(false);
       this.setMagicEditorOpen(false);
       this.setItemEditorOpen(false);
       this.setOpen(false);
     }
+  }
+
+  private setBuildingEditorOpen(is_open: boolean): void {
+    this.is_buildingEditorOpen = is_open;
+    this.o_buildingEditorOverlay.setVisible(is_open);
+    this.o_canvas.style.cursor = is_open ? 'crosshair' : 'default';
   }
 
   private setMagicEditorOpen(is_open: boolean): void {
@@ -2177,6 +2246,7 @@ export class MapEditorController {
     this.o_devModeOverlay.dispose();
     this.o_objectEditor.dispose();
     this.o_entityEditorOverlay.dispose();
+    this.o_buildingEditorOverlay.dispose();
     this.o_magicEditorOverlay.dispose();
     this.o_itemEditorOverlay.dispose();
     this.hideGrabbedOutline();

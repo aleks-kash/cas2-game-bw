@@ -347,6 +347,17 @@ export class EntityEditorOverlay {
           o_cfg.f_moveSpeed = f_val;
         },
       },
+      {
+        text_label: 'Область видимости',
+        f_min: 2,
+        f_max: 40,
+        f_step: 0.5,
+        is_integer: false,
+        fn_getValue: (o_cfg) => o_cfg.f_visionRadius ?? 16,
+        fn_setValue: (o_cfg, f_val) => {
+          o_cfg.f_visionRadius = f_val;
+        },
+      },
     ];
   }
 
@@ -416,6 +427,17 @@ export class EntityEditorOverlay {
         fn_getValue: (o_cfg) => o_cfg.f_moveSpeed,
         fn_setValue: (o_cfg, f_val) => {
           o_cfg.f_moveSpeed = f_val;
+        },
+      },
+      {
+        text_label: 'Область видимости',
+        f_min: 2,
+        f_max: 40,
+        f_step: 0.5,
+        is_integer: false,
+        fn_getValue: (o_cfg) => o_cfg.f_visionRadius ?? 16,
+        fn_setValue: (o_cfg, f_val) => {
+          o_cfg.f_visionRadius = f_val;
         },
       },
     ];
