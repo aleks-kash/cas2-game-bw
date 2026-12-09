@@ -234,21 +234,28 @@ export class BuildingEditorOverlay {
     o_placeBox.className = 'entity-stat-item';
     o_placeBox.style.width = '100%';
 
+    const o_teamLabel = document.createElement('div');
+    o_teamLabel.className = 'editor-subtitle';
+    o_teamLabel.textContent = 'Команда башни:';
+    o_placeBox.appendChild(o_teamLabel);
+
+    const o_inlineRow = document.createElement('div');
+    o_inlineRow.style.display = 'flex';
+    o_inlineRow.style.alignItems = 'center';
+    o_inlineRow.style.gap = '8px';
+    o_inlineRow.style.flexWrap = 'wrap';
+
     const o_addTowerBtn = document.createElement('button');
     o_addTowerBtn.type = 'button';
     o_addTowerBtn.className = this.is_placeTowerActive ? 'editor-btn active' : 'editor-btn';
     o_addTowerBtn.textContent = '+ Башня';
+    o_addTowerBtn.style.flex = '1';
     o_addTowerBtn.addEventListener('click', () => {
       this.is_placeTowerActive = !this.is_placeTowerActive;
       o_addTowerBtn.classList.toggle('active', this.is_placeTowerActive);
       this.o_callbacks.fn_onPlaceTowerModeChange(this.is_placeTowerActive);
     });
-    o_placeBox.appendChild(o_addTowerBtn);
-
-    const o_teamLabel = document.createElement('div');
-    o_teamLabel.className = 'editor-subtitle';
-    o_teamLabel.textContent = 'Команда башни:';
-    o_placeBox.appendChild(o_teamLabel);
+    o_inlineRow.appendChild(o_addTowerBtn);
 
     const o_teamRow = document.createElement('div');
     o_teamRow.className = 'editor-row';
@@ -276,7 +283,8 @@ export class BuildingEditorOverlay {
       a_teamBtns.set(o_team.sid_team, o_btn);
       o_teamRow.appendChild(o_btn);
     }
-    o_placeBox.appendChild(o_teamRow);
+    o_inlineRow.appendChild(o_teamRow);
+    o_placeBox.appendChild(o_inlineRow);
     this.o_extraRowEl.appendChild(o_placeBox);
 
     this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
