@@ -143,6 +143,26 @@ export class Game {
         getPosZ: (): number => o_base.o_position.f_z,
       });
     }
+    const o_teamNames: Record<string, string> = {
+      sid_red: 'Красные',
+      sid_blue: 'Синие',
+      sid_green: 'Зелёные',
+    };
+    o_layout.o_data.a_towers.forEach((o_tower, i_idx) => {
+      const text_team = o_teamNames[o_tower.sid_team] ?? o_tower.sid_team;
+      o_registry.register({
+        sid_id: `${o_tower.sid_team}_tower_${i_idx}`,
+        text_name: `Башня (${text_team})`,
+        text_role: 'Оборонительное сооружение',
+        get text_hp(): string {
+          const i_hp = o_tower.o_customScale?.i_maxHp ?? o_layout.o_data.o_objectScales?.o_tower?.i_maxHp ?? 1500;
+          return `Здоровье: ${i_hp} / ${i_hp}`;
+        },
+        f_pickRadius: 2.4 * (o_tower.o_customScale?.f_width ?? o_layout.o_data.o_objectScales?.o_tower?.f_width ?? 1),
+        getPosX: (): number => o_tower.o_position.f_x,
+        getPosZ: (): number => o_tower.o_position.f_z,
+      });
+    });
 
     const o_selectionOverlay = new SelectionOverlay(o_hudRoot);
     this.o_selectionInput = new SelectionInput(
@@ -167,7 +187,8 @@ export class Game {
           (f_deltaX: number, f_deltaY: number): void => {
             this.o_cameraController.panByScreenDelta(f_deltaX, f_deltaY);
           },
-          this.o_heroController
+          this.o_heroController,
+          o_registry
         );
       });
     }

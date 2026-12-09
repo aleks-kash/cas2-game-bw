@@ -10,6 +10,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { HeroController } from '../hero/HeroController';
 import { HeroView } from '../hero/HeroView';
 import { FootmanView } from '../mob/FootmanView';
+import { SelectableRegistry } from '../input/SelectableRegistry';
 import { GroundPicker } from '../input/GroundPicker';
 import {
   IFootmanEntityConfig,
@@ -56,6 +57,7 @@ export class MapEditorController {
   private readonly o_canvas: HTMLCanvasElement;
   private readonly o_scene: Scene;
   private readonly o_layout: MapLayout;
+  private readonly o_registry?: SelectableRegistry;
   private readonly o_mapWorld: MapWorld;
   private readonly o_groundPicker: GroundPicker;
   private readonly fn_panCamera: (f_deltaX: number, f_deltaY: number) => void;
@@ -132,10 +134,12 @@ export class MapEditorController {
     o_mapWorld: MapWorld,
     o_groundPicker: GroundPicker,
     fn_panCamera: (f_deltaX: number, f_deltaY: number) => void,
-    o_heroController: HeroController
+    o_heroController: HeroController,
+    o_registry?: SelectableRegistry
   ) {
     this.o_canvas = o_canvas;
     this.o_scene = o_scene;
+    this.o_registry = o_registry;
     this.o_layout = o_layout;
     this.o_mapWorld = o_mapWorld;
     this.o_groundPicker = o_groundPicker;
@@ -758,6 +762,21 @@ export class MapEditorController {
               f_z: this.o_scratchPoint.z,
               o_view: o_hero,
             });
+            const o_entRef = this.a_placedEntities[this.a_placedEntities.length - 1];
+            this.o_registry?.register({
+              sid_id: `placed_hero_${Date.now()}_${Math.random()}`,
+              text_name: 'Герой',
+              get text_role(): string {
+                return `Герой · Скорость: ${o_cfg?.f_moveSpeed ?? 10}`;
+              },
+              get text_hp(): string {
+                const i_hp = o_cfg?.i_maxHp ?? 500;
+                return `Здоровье: ${i_hp} / ${i_hp}`;
+              },
+              f_pickRadius: 2.2,
+              getPosX: (): number => o_entRef.f_x,
+              getPosZ: (): number => o_entRef.f_z,
+            });
           } else {
             const o_footman = new FootmanView(
               this.o_scene,
@@ -776,6 +795,21 @@ export class MapEditorController {
               f_x: this.o_scratchPoint.x,
               f_z: this.o_scratchPoint.z,
               o_view: o_footman,
+            });
+            const o_entRef = this.a_placedEntities[this.a_placedEntities.length - 1];
+            this.o_registry?.register({
+              sid_id: `placed_footman_${Date.now()}_${Math.random()}`,
+              text_name: 'Пехотинец',
+              get text_role(): string {
+                return `Моб · Урон: ${o_cfg?.i_damage ?? 18}`;
+              },
+              get text_hp(): string {
+                const i_hp = o_cfg?.i_maxHp ?? 220;
+                return `Здоровье: ${i_hp} / ${i_hp}`;
+              },
+              f_pickRadius: 2.0,
+              getPosX: (): number => o_entRef.f_x,
+              getPosZ: (): number => o_entRef.f_z,
             });
           }
           if (!o_event.shiftKey) {
