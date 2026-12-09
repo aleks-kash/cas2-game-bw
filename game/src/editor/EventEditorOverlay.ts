@@ -133,12 +133,174 @@ export class EventEditorOverlay {
     o_conditionsBtn.type = 'button';
     o_conditionsBtn.className = 'editor-btn';
     o_conditionsBtn.textContent = 'Условия для спавна';
+
+    const o_mobGroupBtn = document.createElement('button');
+    o_mobGroupBtn.type = 'button';
+    o_mobGroupBtn.className = 'editor-btn';
+    o_mobGroupBtn.textContent = 'Группа мобов';
+
+    const o_conditionsSection = document.createElement('div');
+    o_conditionsSection.style.display = 'none';
+    o_conditionsSection.style.flexDirection = 'column';
+    o_conditionsSection.style.gap = '8px';
+
+    const o_mobGroupSection = document.createElement('div');
+    o_mobGroupSection.style.display = 'none';
+    o_mobGroupSection.style.flexDirection = 'row';
+    o_mobGroupSection.style.gap = '12px';
+    o_mobGroupSection.style.flex = '1';
+    o_mobGroupSection.style.minHeight = '0';
+
+    const o_availableMobsCol = document.createElement('div');
+    o_availableMobsCol.style.display = 'flex';
+    o_availableMobsCol.style.flexDirection = 'column';
+    o_availableMobsCol.style.gap = '6px';
+    o_availableMobsCol.style.width = '180px';
+    o_availableMobsCol.style.borderRight = '1px solid rgba(255, 255, 255, 0.14)';
+    o_availableMobsCol.style.paddingRight = '12px';
+
+    const o_availableTitle = document.createElement('div');
+    o_availableTitle.className = 'editor-status';
+    o_availableTitle.textContent = 'Доступные мобы';
+    o_availableMobsCol.appendChild(o_availableTitle);
+
+    const o_availableList = document.createElement('div');
+    o_availableList.style.display = 'flex';
+    o_availableList.style.flexDirection = 'column';
+    o_availableList.style.gap = '6px';
+    o_availableMobsCol.appendChild(o_availableList);
+
+    const o_selectedMobsCol = document.createElement('div');
+    o_selectedMobsCol.style.display = 'flex';
+    o_selectedMobsCol.style.flexDirection = 'column';
+    o_selectedMobsCol.style.gap = '8px';
+    o_selectedMobsCol.style.flex = '1';
+
+    const o_selectedTitle = document.createElement('div');
+    o_selectedTitle.className = 'editor-status';
+    o_selectedTitle.textContent = 'Выбранные мобы';
+    o_selectedMobsCol.appendChild(o_selectedTitle);
+
+    const o_selectedList = document.createElement('div');
+    o_selectedList.style.display = 'flex';
+    o_selectedList.style.flexDirection = 'column';
+    o_selectedList.style.gap = '8px';
+    o_selectedMobsCol.appendChild(o_selectedList);
+
+    const a_availableMobs: { sid_id: string; text_name: string }[] = [
+      { sid_id: 'footman', text_name: 'Пехотинец' }
+    ];
+    const a_selectedMobs: { sid_id: string; text_name: string; i_count: number }[] = [];
+
+    const renderMobLists = (): void => {
+      o_availableList.innerHTML = '';
+      o_selectedList.innerHTML = '';
+
+      a_availableMobs.forEach((o_mob, i_idx) => {
+        const o_btn = document.createElement('button');
+        o_btn.type = 'button';
+        o_btn.className = 'editor-btn';
+        o_btn.textContent = o_mob.text_name;
+        o_btn.addEventListener('click', () => {
+          a_availableMobs.splice(i_idx, 1);
+          a_selectedMobs.push({
+            sid_id: o_mob.sid_id,
+            text_name: o_mob.text_name,
+            i_count: 1
+          });
+          renderMobLists();
+        });
+        o_availableList.appendChild(o_btn);
+      });
+
+      a_selectedMobs.forEach((o_mob, i_idx) => {
+        const o_row = document.createElement('div');
+        o_row.style.display = 'flex';
+        o_row.style.alignItems = 'center';
+        o_row.style.justifyContent = 'space-between';
+        o_row.style.gap = '8px';
+        o_row.style.padding = '6px 8px';
+        o_row.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+        o_row.style.borderRadius = '6px';
+        o_row.style.background = 'rgba(255, 255, 255, 0.04)';
+
+        const o_nameEl = document.createElement('span');
+        o_nameEl.textContent = o_mob.text_name;
+        o_nameEl.style.fontSize = '12px';
+        o_nameEl.style.flex = '1';
+
+        const o_countLabel = document.createElement('span');
+        o_countLabel.textContent = 'Кол-во:';
+        o_countLabel.style.fontSize = '12px';
+
+        const o_countInput = document.createElement('input');
+        o_countInput.type = 'number';
+        o_countInput.className = 'editor-input';
+        o_countInput.min = '1';
+        o_countInput.max = '50';
+        o_countInput.step = '1';
+        o_countInput.value = String(o_mob.i_count);
+        o_countInput.style.width = '60px';
+        o_countInput.addEventListener('input', () => {
+          o_mob.i_count = Math.max(1, Math.min(50, Math.round(Number(o_countInput.value) || 1)));
+        });
+
+        const o_removeBtn = document.createElement('button');
+        o_removeBtn.type = 'button';
+        o_removeBtn.className = 'editor-btn';
+        o_removeBtn.textContent = 'Убрать';
+        o_removeBtn.addEventListener('click', () => {
+          a_selectedMobs.splice(i_idx, 1);
+          a_availableMobs.push({
+            sid_id: o_mob.sid_id,
+            text_name: o_mob.text_name
+          });
+          renderMobLists();
+        });
+
+        o_row.appendChild(o_nameEl);
+        o_row.appendChild(o_countLabel);
+        o_row.appendChild(o_countInput);
+        o_row.appendChild(o_removeBtn);
+        o_selectedList.appendChild(o_row);
+      });
+    };
+
+    renderMobLists();
+    o_mobGroupSection.appendChild(o_availableMobsCol);
+    o_mobGroupSection.appendChild(o_selectedMobsCol);
+
+    const selectSection = (sid_section: 'conditions' | 'mob_group'): void => {
+      const is_conditions = sid_section === 'conditions';
+      const is_alreadyActive = is_conditions
+        ? o_conditionsBtn.classList.contains('is-active')
+        : o_mobGroupBtn.classList.contains('is-active');
+
+      if (is_alreadyActive) {
+        o_conditionsBtn.classList.remove('is-active');
+        o_mobGroupBtn.classList.remove('is-active');
+        o_rightArea.style.display = 'none';
+        o_conditionsSection.style.display = 'none';
+        o_mobGroupSection.style.display = 'none';
+        return;
+      }
+
+      o_conditionsBtn.classList.toggle('is-active', is_conditions);
+      o_mobGroupBtn.classList.toggle('is-active', !is_conditions);
+      o_rightArea.style.display = 'flex';
+      o_conditionsSection.style.display = is_conditions ? 'flex' : 'none';
+      o_mobGroupSection.style.display = is_conditions ? 'none' : 'flex';
+    };
+
     o_conditionsBtn.addEventListener('click', () => {
-      const is_nextActive = !o_conditionsBtn.classList.contains('is-active');
-      o_conditionsBtn.classList.toggle('is-active', is_nextActive);
-      o_rightArea.style.display = is_nextActive ? 'flex' : 'none';
+      selectSection('conditions');
     });
+    o_mobGroupBtn.addEventListener('click', () => {
+      selectSection('mob_group');
+    });
+
     o_leftArea.appendChild(o_conditionsBtn);
+    o_leftArea.appendChild(o_mobGroupBtn);
 
     const createConditionRadio = (
       sid_value: 'continuous' | 'quiet',
@@ -303,10 +465,10 @@ export class EventEditorOverlay {
       'Отсчёт через сколько появятся мобы, при условии что в области видимости нет других мобов';
     o_quietBody.appendChild(o_quietHint);
 
-    o_rightArea.appendChild(
+    o_conditionsSection.appendChild(
       createConditionRadio('continuous', 'Постоянный спавн', true)
     );
-    o_rightArea.appendChild(
+    o_conditionsSection.appendChild(
       createConditionRadio('quiet', 'Тихий спавн', false)
     );
 
@@ -315,9 +477,12 @@ export class EventEditorOverlay {
     o_divider.style.width = '100%';
     o_divider.style.background = 'rgba(255, 255, 255, 0.14)';
     o_divider.style.margin = '4px 0';
-    o_rightArea.appendChild(o_divider);
-    o_rightArea.appendChild(o_continuousBody);
-    o_rightArea.appendChild(o_quietBody);
+    o_conditionsSection.appendChild(o_divider);
+    o_conditionsSection.appendChild(o_continuousBody);
+    o_conditionsSection.appendChild(o_quietBody);
+
+    o_rightArea.appendChild(o_conditionsSection);
+    o_rightArea.appendChild(o_mobGroupSection);
 
     o_splitLayout.appendChild(o_leftArea);
     o_splitLayout.appendChild(o_rightArea);
