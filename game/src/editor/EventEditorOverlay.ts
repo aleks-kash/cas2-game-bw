@@ -3,6 +3,7 @@ export interface IEventEditorOverlayCallbacks {
   fn_onBack: () => void;
   fn_onClose: () => void;
   fn_onSelectEvent?: (sid_event: string) => void;
+  fn_onPickSpawnLocation?: () => void;
 }
 
 /**
@@ -11,9 +12,16 @@ export interface IEventEditorOverlayCallbacks {
 export class EventEditorOverlay {
   private readonly o_panelEl: HTMLDivElement;
   private readonly o_centerPanelEl: HTMLDivElement;
+  private readonly o_centerTitleEl: HTMLDivElement;
+  private readonly o_centerMobsSummaryEl: HTMLSpanElement;
   private readonly o_statusEl: HTMLDivElement;
+  private readonly o_spawnCoordsEl: HTMLSpanElement;
+  private readonly o_pickSpawnBtn: HTMLButtonElement;
+  private readonly o_newSpawnBtn: HTMLButtonElement;
   private readonly a_eventButtons: HTMLButtonElement[];
   private sid_selectedEvent: string | null;
+  private has_spawnCoords: boolean;
+  private a_selectedMobsRef: { sid_id: string; text_name: string; i_count: number }[];
 
   public constructor(
     o_container: HTMLElement,
@@ -21,6 +29,8 @@ export class EventEditorOverlay {
   ) {
     this.a_eventButtons = [];
     this.sid_selectedEvent = null;
+    this.has_spawnCoords = false;
+    this.a_selectedMobsRef = [];
 
     this.o_panelEl = document.createElement('div');
     this.o_panelEl.id = 'event_editor_panel';
@@ -88,10 +98,23 @@ export class EventEditorOverlay {
     const o_centerHeader = document.createElement('div');
     o_centerHeader.className = 'magic-center-header';
 
-    const o_centerTitle = document.createElement('div');
-    o_centerTitle.className = 'editor-title';
-    o_centerTitle.textContent = 'Создать точку спавна';
-    o_centerHeader.appendChild(o_centerTitle);
+    const o_headerLeft = document.createElement('div');
+    o_headerLeft.style.display = 'flex';
+    o_headerLeft.style.alignItems = 'center';
+    o_headerLeft.style.gap = '14px';
+    o_headerLeft.style.flexWrap = 'wrap';
+
+    this.o_centerTitleEl = document.createElement('div');
+    this.o_centerTitleEl.className = 'editor-title';
+    this.o_centerTitleEl.textContent = 'Создать точку спавна';
+    o_headerLeft.appendChild(this.o_centerTitleEl);
+
+    this.o_centerMobsSummaryEl = document.createElement('span');
+    this.o_centerMobsSummaryEl.className = 'editor-status';
+    this.o_centerMobsSummaryEl.style.display = 'none';
+    o_headerLeft.appendChild(this.o_centerMobsSummaryEl);
+
+    o_centerHeader.appendChild(o_headerLeft);
 
     const o_hideCenterBtn = document.createElement('button');
     o_hideCenterBtn.type = 'button';
@@ -200,11 +223,12 @@ export class EventEditorOverlay {
     const a_availableMobs: { sid_id: string; text_name: string }[] = [
       { sid_id: 'footman', text_name: 'Пехотинец' }
     ];
-    const a_selectedMobs: { sid_id: string; text_name: string; i_count: number }[] = [];
+    const a_selectedMobs = this.a_selectedMobsRef;
 
     const renderMobLists = (): void => {
       o_availableList.innerHTML = '';
       o_selectedList.innerHTML = '';
+      this.updateHeaderMobsSummary();
 
       a_availableMobs.forEach((o_mob, i_idx) => {
         const o_btn = document.createElement('button');
@@ -253,6 +277,7 @@ export class EventEditorOverlay {
         o_countInput.style.width = '60px';
         o_countInput.addEventListener('input', () => {
           o_mob.i_count = Math.max(1, Math.min(50, Math.round(Number(o_countInput.value) || 1)));
+          this.updateHeaderMobsSummary();
         });
 
         const o_removeBtn = document.createElement('button');
@@ -566,6 +591,54 @@ export class EventEditorOverlay {
     o_splitLayout.appendChild(o_rightArea);
     this.o_centerPanelEl.appendChild(o_splitLayout);
 
+    const o_footerDivider = document.createElement('div');
+    o_footerDivider.style.height = '1px';
+    o_footerDivider.style.width = '100%';
+    o_footerDivider.style.background = 'rgba(255, 255, 255, 0.14)';
+    o_footerDivider.style.margin = '4px 0';
+    this.o_centerPanelEl.appendChild(o_footerDivider);
+
+    const o_footerRow = document.createElement('div');
+    o_footerRow.style.display = 'flex';
+    o_footerRow.style.alignItems = 'center';
+    o_footerRow.style.gap = '12px';
+
+    this.o_pickSpawnBtn = document.createElement('button');
+    this.o_pickSpawnBtn.type = 'button';
+    this.o_pickSpawnBtn.className = 'editor-btn';
+    this.o_pickSpawnBtn.textContent = 'Указать место спавна';
+    this.o_pickSpawnBtn.style.width = 'auto';
+    this.o_pickSpawnBtn.style.padding = '6px 14px';
+    this.o_pickSpawnBtn.addEventListener('click', () => {
+      o_callbacks.fn_onPickSpawnLocation?.();
+    });
+    o_footerRow.appendChild(this.o_pickSpawnBtn);
+
+    this.o_spawnCoordsEl = document.createElement('span');
+    this.o_spawnCoordsEl.className = 'editor-status';
+    this.o_spawnCoordsEl.textContent = 'Место не выбрано';
+    o_footerRow.appendChild(this.o_spawnCoordsEl);
+
+    this.o_newSpawnBtn = document.createElement('button');
+    this.o_newSpawnBtn.type = 'button';
+    this.o_newSpawnBtn.className = 'editor-btn editor-btn-primary';
+    this.o_newSpawnBtn.textContent = 'Создать новую точку спавна';
+    this.o_newSpawnBtn.style.width = 'auto';
+    this.o_newSpawnBtn.style.padding = '6px 14px';
+    this.o_newSpawnBtn.style.marginLeft = 'auto';
+    this.o_newSpawnBtn.style.display = 'none';
+    this.o_newSpawnBtn.addEventListener('click', () => {
+      this.has_spawnCoords = false;
+      this.o_centerTitleEl.textContent = 'Создать точку спавна';
+      this.o_centerMobsSummaryEl.style.display = 'none';
+      this.o_spawnCoordsEl.textContent = 'Место не выбрано';
+      this.o_newSpawnBtn.style.display = 'none';
+      this.setStatus('Создание новой точки спавна');
+    });
+    o_footerRow.appendChild(this.o_newSpawnBtn);
+
+    this.o_centerPanelEl.appendChild(o_footerRow);
+
     o_container.appendChild(this.o_panelEl);
     o_container.appendChild(this.o_centerPanelEl);
   }
@@ -581,6 +654,40 @@ export class EventEditorOverlay {
 
   public setStatus(text_status: string): void {
     this.o_statusEl.textContent = text_status;
+  }
+
+  public setPickSpawnActive(is_active: boolean): void {
+    this.o_pickSpawnBtn.classList.toggle('is-active', is_active);
+    this.o_centerPanelEl.style.display = is_active ? 'none' : 'flex';
+    if (is_active) {
+      this.setStatus('Кликните по карте, чтобы указать место спавна');
+    }
+  }
+
+  public setSpawnCoordinates(f_x: number, f_z: number): void {
+    this.has_spawnCoords = true;
+    this.o_centerTitleEl.textContent = `X: ${f_x.toFixed(1)}, Z: ${f_z.toFixed(1)}`;
+    this.o_spawnCoordsEl.textContent = '';
+    this.o_newSpawnBtn.style.display = 'inline-block';
+    this.updateHeaderMobsSummary();
+    this.setStatus('Место спавна указано');
+  }
+
+  private updateHeaderMobsSummary(): void {
+    if (!this.has_spawnCoords) {
+      this.o_centerMobsSummaryEl.style.display = 'none';
+      return;
+    }
+    this.o_centerMobsSummaryEl.style.display = 'inline';
+    if (this.a_selectedMobsRef.length === 0) {
+      this.o_centerMobsSummaryEl.textContent = 'None';
+      return;
+    }
+    const a_preview = this.a_selectedMobsRef
+      .slice(0, 3)
+      .map((o_mob) => `${o_mob.text_name} ×${o_mob.i_count}`);
+    const text_suffix = this.a_selectedMobsRef.length > 3 ? ' ...' : '';
+    this.o_centerMobsSummaryEl.textContent = `${a_preview.join(', ')}${text_suffix}`;
   }
 
   public getSelectedEvent(): string | null {

@@ -112,6 +112,9 @@ export class MapEditorController {
   private is_buildingEditorOpen: boolean;
   private is_magicEditorOpen: boolean;
   private is_eventEditorOpen: boolean;
+  private is_pickingEventSpawn: boolean;
+  private readonly o_eventSpawnMarkerMesh: Mesh;
+  private readonly a_placedEventSpawnMarkers: Mesh[];
   private is_open: boolean;
   private is_panning: boolean;
   private is_paintingGrass: boolean;
@@ -525,6 +528,44 @@ export class MapEditorController {
     this.is_buildingEditorOpen = false;
     this.is_magicEditorOpen = false;
     this.is_eventEditorOpen = false;
+    this.is_pickingEventSpawn = false;
+    this.a_placedEventSpawnMarkers = [];
+    this.o_eventSpawnMarkerMesh = MeshBuilder.CreateCylinder(
+      'event_spawn_marker',
+      { diameter: 1.1, height: 0.08, tessellation: 24 },
+      o_scene
+    );
+    const o_eventSpawnMarkerMat = new StandardMaterial('event_spawn_marker_mat', o_scene);
+    o_eventSpawnMarkerMat.diffuseColor = new Color3(0.35, 0.95, 0.8);
+    o_eventSpawnMarkerMat.emissiveColor = new Color3(0.25, 0.85, 0.7);
+    o_eventSpawnMarkerMat.alpha = 0.9;
+    this.o_eventSpawnMarkerMesh.material = o_eventSpawnMarkerMat;
+    this.o_eventSpawnMarkerMesh.isPickable = false;
+
+    const o_ringMat = new StandardMaterial('event_spawn_ring_mat', o_scene);
+    o_ringMat.diffuseColor = new Color3(0.45, 0.88, 1.0);
+    o_ringMat.emissiveColor = new Color3(0.3, 0.75, 0.95);
+    o_ringMat.alpha = 0.85;
+
+    const o_innerRing = MeshBuilder.CreateTorus(
+      'event_spawn_inner_ring',
+      { diameter: 2.0, thickness: 0.14, tessellation: 32 },
+      o_scene
+    );
+    o_innerRing.material = o_ringMat;
+    o_innerRing.isPickable = false;
+    o_innerRing.parent = this.o_eventSpawnMarkerMesh;
+
+    const o_outerRing = MeshBuilder.CreateTorus(
+      'event_spawn_outer_ring',
+      { diameter: 3.1, thickness: 0.14, tessellation: 32 },
+      o_scene
+    );
+    o_outerRing.material = o_ringMat;
+    o_outerRing.isPickable = false;
+    o_outerRing.parent = this.o_eventSpawnMarkerMesh;
+
+    this.o_eventSpawnMarkerMesh.setEnabled(false);
     this.o_objectEditor = new ObjectEditorController(o_scene, o_hudRoot, o_layout, o_mapWorld, {
       fn_onSave: (): Promise<void> => this.saveToDisk(),
       fn_onBack: (): void => {
@@ -670,6 +711,12 @@ export class MapEditorController {
       fn_onClose: (): void => {
         this.setDevModeOpen(false);
       },
+      fn_onPickSpawnLocation: (): void => {
+        this.is_pickingEventSpawn = true;
+        this.o_eventEditorOverlay.setPickSpawnActive(true);
+        this.o_eventSpawnMarkerMesh.setEnabled(true);
+        this.o_canvas.style.cursor = 'none';
+      },
     });
     this.o_devModeOverlay = new DevModeOverlay(o_hudRoot, {
       fn_onOpenMapEditor: (): void => {
@@ -741,6 +788,31 @@ export class MapEditorController {
         !this.is_magicEditorOpen &&
         !this.is_eventEditorOpen
       ) {
+        return;
+      }
+      if (this.is_eventEditorOpen && this.is_pickingEventSpawn && o_event.button === 0) {
+        if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
+          this.o_eventEditorOverlay.setSpawnCoordinates(this.o_scratchPoint.x, this.o_scratchPoint.z);
+          const o_placedMarker = this.o_eventSpawnMarkerMesh.clone(
+            `event_spawn_placed_${this.a_placedEventSpawnMarkers.length}`,
+            null,
+            false
+          );
+          if (o_placedMarker) {
+            o_placedMarker.position.set(
+              this.o_scratchPoint.x,
+              this.o_scratchPoint.y + 0.06,
+              this.o_scratchPoint.z
+            );
+            o_placedMarker.isPickable = false;
+            o_placedMarker.setEnabled(true);
+            this.a_placedEventSpawnMarkers.push(o_placedMarker);
+          }
+          this.o_eventSpawnMarkerMesh.setEnabled(false);
+          this.is_pickingEventSpawn = false;
+          this.o_eventEditorOverlay.setPickSpawnActive(false);
+          this.o_canvas.style.cursor = '';
+        }
         return;
       }
       if (o_event.button === 2) {
@@ -871,6 +943,15 @@ export class MapEditorController {
         !this.is_eventEditorOpen
       ) {
         return;
+      }
+      if (this.is_eventEditorOpen && this.is_pickingEventSpawn) {
+        if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
+          this.o_eventSpawnMarkerMesh.position.set(
+            this.o_scratchPoint.x,
+            this.o_scratchPoint.y + 0.06,
+            this.o_scratchPoint.z
+          );
+        }
       }
       if (this.is_entityEditorOpen && !this.is_open && this.o_entityEditorOverlay.isPlaceEntityActive()) {
         if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
@@ -1286,6 +1367,11 @@ export class MapEditorController {
 
   private setEventEditorOpen(is_open: boolean): void {
     this.is_eventEditorOpen = is_open;
+    this.is_pickingEventSpawn = false;
+    this.o_eventSpawnMarkerMesh.setEnabled(false);
+    this.a_placedEventSpawnMarkers.forEach((o_marker) => {
+      o_marker.setEnabled(is_open);
+    });
     this.is_panning = false;
     document.body.style.cursor = '';
     this.o_canvas.style.cursor = '';
@@ -2652,6 +2738,10 @@ export class MapEditorController {
     this.o_magicEditorOverlay.dispose();
     this.o_itemEditorOverlay.dispose();
     this.o_eventEditorOverlay.dispose();
+    this.o_eventSpawnMarkerMesh.dispose();
+    this.a_placedEventSpawnMarkers.forEach((o_marker) => {
+      o_marker.dispose();
+    });
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
     this.o_anchorBubbleMesh.dispose();
