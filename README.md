@@ -18,7 +18,13 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.10] — Collisions & Obstacle-Avoidance Pathfinding (Current)
+### [v0.0.11] — Vision Radius, Building Editor & Map Placement (Current)
+* Added **Vision Radius** (`f_visionRadius`) for Hero, Footman, and Towers, with team-colored boundary rings visible only in root Developer Mode (`F2`) and a toggleable **Merged Vision** mode (`MergedVisionIndicator`) that merges overlapping team boundaries without interior intersections.
+* Added **Building Editor** (`BuildingEditorOverlay` + `BuildingPreviewCanvas`) with tower scale, HP, vision radius, obstacle collision, team selection, and per-tower map inspector (team change & delete).
+* Added **Map Placement** for both **Buildings (Towers)** and **Entities (Hero & Footman)** with a 3D cursor ghost preview, `Shift` multi-placement, `Esc` cancel, and in-game selection (`SelectableRegistry`).
+* Hid dashed path lines and intermediate waypoints in normal gameplay (visible only in Developer Mode).
+
+### [v0.0.10] — Collisions & Obstacle-Avoidance Pathfinding
 * Implemented **Collisions & Obstacle-Avoidance Pathfinding** via `ObstaclePathfinder` (local-grid A* search with line-of-sight smoothing and obstacle push-out) integrated into `HeroController` and `MapLayout.getImpassableObstacles()`.
 * Added `is_blockedByObstacles` toggle in **Entity Editor** and `MapLayout` config.
 * Added **Footman** mob configuration (`IFootmanEntityConfig`), editor entry with live 2D preview (`EntityPreviewCanvas`), and `FootmanView` 3D mesh.
