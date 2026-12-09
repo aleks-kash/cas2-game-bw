@@ -69,6 +69,8 @@ export class MapEditorController {
   private readonly o_widthNodeMesh: Mesh;
   private readonly o_selectedNodeMesh: Mesh;
   private readonly o_dragPreviewMesh: Mesh;
+  private readonly o_towerGhostMesh: Mesh;
+  private readonly o_towerGhostMat: StandardMaterial;
   private readonly o_brushRingMesh: Mesh;
   private readonly o_outlineMat: StandardMaterial;
   private o_grabbedOutlineMesh: Mesh | null;
@@ -301,6 +303,37 @@ export class MapEditorController {
     this.o_dragPreviewMesh.isPickable = false;
     this.o_dragPreviewMesh.setEnabled(false);
 
+    this.o_towerGhostMat = new StandardMaterial('editor_tower_ghost_mat', o_scene);
+    this.o_towerGhostMat.alpha = 0.55;
+    this.o_towerGhostMat.specularColor = Color3.Black();
+    this.o_towerGhostMat.disableLighting = true;
+
+    const o_ghostBody = MeshBuilder.CreateCylinder(
+      'editor_tower_ghost_body',
+      { height: 4.0, diameterBottom: 2.4, diameterTop: 2.0, tessellation: 12 },
+      o_scene
+    );
+    o_ghostBody.position.y = 2.0;
+    o_ghostBody.bakeCurrentTransformIntoVertices();
+
+    const o_ghostRoof = MeshBuilder.CreateCylinder(
+      'editor_tower_ghost_roof',
+      { height: 1.8, diameterBottom: 2.7, diameterTop: 0, tessellation: 12 },
+      o_scene
+    );
+    o_ghostRoof.position.y = 4.9;
+    o_ghostRoof.bakeCurrentTransformIntoVertices();
+
+    const o_mergedGhost = Mesh.MergeMeshes([o_ghostBody, o_ghostRoof], true, true, undefined, false, false);
+    if (!o_mergedGhost) {
+      throw new Error('Не удалось создать призрак башни');
+    }
+    this.o_towerGhostMesh = o_mergedGhost;
+    this.o_towerGhostMesh.name = 'editor_tower_ghost';
+    this.o_towerGhostMesh.material = this.o_towerGhostMat;
+    this.o_towerGhostMesh.isPickable = false;
+    this.o_towerGhostMesh.setEnabled(false);
+
     this.o_brushRingMesh = MeshBuilder.CreateTorus(
       'editor_brush_ring',
       { diameter: 2, thickness: 0.08, tessellation: 28 },
@@ -433,6 +466,9 @@ export class MapEditorController {
         },
         fn_onPlaceTowerModeChange: (is_active): void => {
           this.sid_mode = is_active ? 'tower' : 'move';
+          if (!is_active) {
+            this.o_towerGhostMesh.setEnabled(false);
+          }
         },
         fn_onTeamChange: (sid_team): void => {
           this.sid_team = sid_team;
@@ -519,6 +555,14 @@ export class MapEditorController {
     }
 
     this.fn_onKeyDown = (o_event: KeyboardEvent): void => {
+      if (
+        o_event.code === 'Escape' &&
+        this.is_buildingEditorOpen &&
+        this.o_buildingEditorOverlay.isPlaceTowerActive()
+      ) {
+        this.o_buildingEditorOverlay.finishTowerPlacement();
+        return;
+      }
       if (o_event.code === 'F2') {
         o_event.preventDefault();
         this.setDevModeOpen(!this.is_devModeOpen);
@@ -579,6 +623,20 @@ export class MapEditorController {
         !this.is_buildingEditorOpen &&
         !this.is_magicEditorOpen
       ) {
+        return;
+      }
+      if (this.is_buildingEditorOpen && !this.is_open && this.o_buildingEditorOverlay.isPlaceTowerActive()) {
+        if (this.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, this.o_scratchPoint)) {
+          const o_scale = this.o_layout.o_data.o_objectScales?.o_tower;
+          const o_col = this.o_layout.getTeamColor(this.sid_team);
+          this.o_towerGhostMat.emissiveColor.set(o_col.f_r, o_col.f_g, o_col.f_b);
+          this.o_towerGhostMat.diffuseColor.set(o_col.f_r, o_col.f_g, o_col.f_b);
+          this.o_towerGhostMesh.position.set(this.o_scratchPoint.x, 0, this.o_scratchPoint.z);
+          this.o_towerGhostMesh.scaling.set(o_scale?.f_width ?? 1, o_scale?.f_height ?? 1, o_scale?.f_width ?? 1);
+          this.o_towerGhostMesh.setEnabled(true);
+        } else {
+          this.o_towerGhostMesh.setEnabled(false);
+        }
         return;
       }
       if (this.is_panning) {
@@ -890,6 +948,7 @@ export class MapEditorController {
     this.o_buildingEditorOverlay.setVisible(is_open);
     if (!is_open) {
       this.o_objectEditor.clearSelection();
+      this.o_towerGhostMesh.setEnabled(false);
     }
     this.o_canvas.style.cursor = is_open ? 'crosshair' : 'default';
   }
@@ -2280,6 +2339,7 @@ export class MapEditorController {
     this.o_selectedNodeMesh.dispose();
     this.o_brushRingMesh.dispose();
     this.o_dragPreviewMesh.dispose();
+    this.o_towerGhostMesh.dispose(false, true);
     this.o_nodeMarkerMesh.dispose();
   }
 }
