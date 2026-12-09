@@ -557,6 +557,9 @@ export class MapEditorController {
       if (this.is_buildingEditorOpen && !this.is_open) {
         if (this.o_buildingEditorOverlay.isPlaceTowerActive()) {
           this.handleEditorClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
+          if (!o_event.shiftKey) {
+            this.o_buildingEditorOverlay.finishTowerPlacement();
+          }
         } else {
           this.o_objectEditor.handleLeftClick(this.o_scratchPoint.x, this.o_scratchPoint.z, true);
         }

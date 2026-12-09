@@ -192,6 +192,11 @@ export class BuildingEditorOverlay {
     this.o_callbacks.fn_onPlaceTowerModeChange(is_active);
   }
 
+  public finishTowerPlacement(): void {
+    this.setPlaceTowerActive(false);
+    this.o_centerModalEl.style.display = 'flex';
+  }
+
   public setStatus(text_status: string): void {
     this.o_statusEl.textContent = text_status;
   }
@@ -263,11 +268,6 @@ export class BuildingEditorOverlay {
     o_placeBox.className = 'entity-stat-item';
     o_placeBox.style.width = '100%';
 
-    const o_teamLabel = document.createElement('div');
-    o_teamLabel.className = 'editor-subtitle';
-    o_teamLabel.textContent = 'Команда башни:';
-    o_placeBox.appendChild(o_teamLabel);
-
     const o_inlineRow = document.createElement('div');
     o_inlineRow.style.display = 'flex';
     o_inlineRow.style.alignItems = 'center';
@@ -277,12 +277,15 @@ export class BuildingEditorOverlay {
     const o_addTowerBtn = document.createElement('button');
     o_addTowerBtn.type = 'button';
     o_addTowerBtn.className = this.is_placeTowerActive ? 'editor-btn active' : 'editor-btn';
-    o_addTowerBtn.textContent = '+ Башня';
+    o_addTowerBtn.textContent = '+ Добавить';
     o_addTowerBtn.style.flex = '1';
     o_addTowerBtn.addEventListener('click', () => {
       this.is_placeTowerActive = !this.is_placeTowerActive;
       o_addTowerBtn.classList.toggle('active', this.is_placeTowerActive);
       this.o_callbacks.fn_onPlaceTowerModeChange(this.is_placeTowerActive);
+      if (this.is_placeTowerActive) {
+        this.o_centerModalEl.style.display = 'none';
+      }
     });
     o_inlineRow.appendChild(o_addTowerBtn);
 
