@@ -52,11 +52,11 @@ export class BuildingEditorOverlay {
     this.o_panelEl.style.display = 'none';
 
     const o_headerRow = document.createElement('div');
-    o_headerRow.className = 'editor-breadcrumb-row';
+    o_headerRow.className = 'editor-title editor-breadcrumbs';
 
     const o_backBtn = document.createElement('button');
     o_backBtn.type = 'button';
-    o_backBtn.className = 'editor-back-link';
+    o_backBtn.className = 'editor-breadcrumb-back';
     o_backBtn.textContent = 'Назад';
     o_backBtn.addEventListener('click', () => {
       this.o_callbacks.fn_onBack();
@@ -64,10 +64,9 @@ export class BuildingEditorOverlay {
 
     const o_sep = document.createElement('span');
     o_sep.className = 'editor-breadcrumb-sep';
-    o_sep.textContent = '->';
+    o_sep.textContent = ' -> ';
 
     const o_title = document.createElement('span');
-    o_title.className = 'editor-title';
     o_title.textContent = 'Редактор зданий';
 
     o_headerRow.appendChild(o_backBtn);
@@ -76,7 +75,7 @@ export class BuildingEditorOverlay {
     this.o_panelEl.appendChild(o_headerRow);
 
     const o_listEl = document.createElement('div');
-    o_listEl.className = 'entity-list';
+    o_listEl.className = 'magic-spell-list';
 
     this.o_towerBtnEl = document.createElement('button');
     this.o_towerBtnEl.type = 'button';

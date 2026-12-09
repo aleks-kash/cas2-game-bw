@@ -545,8 +545,12 @@ export class MapEditorController {
         this.o_objectEditor.handleLeftClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
         return;
       }
-      if (this.is_buildingEditorOpen && !this.is_open && this.o_buildingEditorOverlay.isPlaceTowerActive()) {
-        this.handleEditorClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
+      if (this.is_buildingEditorOpen && !this.is_open) {
+        if (this.o_buildingEditorOverlay.isPlaceTowerActive()) {
+          this.handleEditorClick(this.o_scratchPoint.x, this.o_scratchPoint.z);
+        } else {
+          this.o_objectEditor.handleLeftClick(this.o_scratchPoint.x, this.o_scratchPoint.z, true);
+        }
         return;
       }
       if (!this.is_open) {
@@ -867,6 +871,9 @@ export class MapEditorController {
   private setBuildingEditorOpen(is_open: boolean): void {
     this.is_buildingEditorOpen = is_open;
     this.o_buildingEditorOverlay.setVisible(is_open);
+    if (!is_open) {
+      this.o_objectEditor.clearSelection();
+    }
     this.o_canvas.style.cursor = is_open ? 'crosshair' : 'default';
   }
 

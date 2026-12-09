@@ -253,11 +253,11 @@ export class ObjectEditorController {
     this.refreshCustomMarkers();
   }
 
-  public handleLeftClick(f_x: number, f_z: number): void {
-    if (!this.is_open) {
+  public handleLeftClick(f_x: number, f_z: number, is_buildingsOnly: boolean = false): void {
+    if (!this.is_open && !is_buildingsOnly) {
       return;
     }
-    const o_picked = this.findNearestObject(f_x, f_z);
+    const o_picked = this.findNearestObject(f_x, f_z, is_buildingsOnly);
     if (!o_picked) {
       this.clearSelection();
       return;
@@ -316,7 +316,11 @@ export class ObjectEditorController {
     this.showSelectionVisual(sid_category, this.o_selected.i_index);
   }
 
-  private findNearestObject(f_x: number, f_z: number): ISelectedObjectRef | null {
+  private findNearestObject(
+    f_x: number,
+    f_z: number,
+    is_buildingsOnly: boolean = false
+  ): ISelectedObjectRef | null {
     const o_data = this.o_layout.o_data;
     let o_best: ISelectedObjectRef | null = null;
     let f_bestDistRatio = 1.0;
@@ -341,11 +345,14 @@ export class ObjectEditorController {
       }
     };
 
-    const f_towerCatW = this.getCategoryScale('towers').f_width;
-    o_data.a_towers.forEach((o_tower, i_idx) => {
-      const f_w = o_tower.o_customScale?.f_width ?? f_towerCatW;
-      consider('towers', i_idx, o_tower.o_position.f_x, o_tower.o_position.f_z, 2.4 * f_w);
-    });
+    if (is_buildingsOnly) {
+      const f_towerCatW = this.getCategoryScale('towers').f_width;
+      o_data.a_towers.forEach((o_tower, i_idx) => {
+        const f_w = o_tower.o_customScale?.f_width ?? f_towerCatW;
+        consider('towers', i_idx, o_tower.o_position.f_x, o_tower.o_position.f_z, 2.4 * f_w);
+      });
+      return o_best;
+    }
 
     const f_treeCatW = this.getCategoryScale('trees').f_width;
     o_data.a_trees.forEach((o_tree, i_idx) => {
