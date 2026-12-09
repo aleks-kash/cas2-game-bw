@@ -18,7 +18,15 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.11] — Vision Radius, Building Editor & Map Placement (Current)
+### [v0.0.12] — Event Editor & Mob Spawn Points (Current)
+* Added **Event Editor** (`EventEditorOverlay`) to Developer Mode (`F2`) with right-side event menu (`Точка спавна`) and full editor mode isolation (mouse panning, blocked gameplay input).
+* Added **Mob Spawn Point** creation and editing:
+  * **Spawn Conditions:** Continuous spawn (`1–120s` interval) and Quiet spawn (visibility radius with live 3D green ring, no-mobs check, and countdown timer).
+  * **Mob Group:** Available/selected mob lists with per-mob quantity controls.
+  * **Action & Waypoints:** `Без действия` or `Бежать к выбранной точке` with interactive map waypoint picking (`Shift` multi-placement, `Esc` cancel), 3D waypoint markers, and route line visualization.
+  * **Map Placement & Management:** Cursor-following 3D target marker, click-to-edit placed spawn points with per-point saved settings, relocation, and deletion.
+
+### [v0.0.11] — Vision Radius, Building Editor & Map Placement
 * Added **Vision Radius** (`f_visionRadius`) for Hero, Footman, and Towers, with team-colored boundary rings visible only in root Developer Mode (`F2`) and a toggleable **Merged Vision** mode (`MergedVisionIndicator`) that merges overlapping team boundaries without interior intersections.
 * Added **Building Editor** (`BuildingEditorOverlay` + `BuildingPreviewCanvas`) with tower scale, HP, vision radius, obstacle collision, team selection, and per-tower map inspector (team change & delete).
 * Added **Map Placement** for both **Buildings (Towers)** and **Entities (Hero & Footman)** with a 3D cursor ghost preview, `Shift` multi-placement, `Esc` cancel, and in-game selection (`SelectableRegistry`).
