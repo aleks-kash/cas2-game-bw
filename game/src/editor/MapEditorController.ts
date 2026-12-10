@@ -27,7 +27,7 @@ import { DevModeOverlay } from './DevModeOverlay';
 import { EntityEditorOverlay } from './EntityEditorOverlay';
 import { MagicEditorOverlay } from './MagicEditorOverlay';
 import { ItemEditorOverlay } from './ItemEditorOverlay';
-import { EventEditorOverlay, ISpawnPointWaypoint } from './EventEditorOverlay';
+import { EventEditorOverlay, ISpawnPointConfig, ISpawnPointWaypoint } from './EventEditorOverlay';
 import { IItemDefinition } from './ItemTypes';
 import { EditorToolMode, MapEditorOverlay } from './MapEditorOverlay';
 import { ObjectEditorController } from './ObjectEditorController';
@@ -877,6 +877,32 @@ export class MapEditorController {
         }
       },
     });
+    const a_savedSpawns = this.o_layout.getSpawnPoints() as ISpawnPointConfig[];
+    if (a_savedSpawns.length > 0) {
+      this.o_eventEditorOverlay.setSpawnPoints(a_savedSpawns);
+      for (const o_pt of a_savedSpawns) {
+        const f_x = o_pt.f_x;
+        const f_z = o_pt.f_z;
+        if (!Number.isFinite(f_x) || !Number.isFinite(f_z)) {
+          continue;
+        }
+        const o_placedMarker = this.o_eventSpawnMarkerMesh.clone(
+          `event_spawn_placed_${this.a_placedEventSpawnMarkers.length}`,
+          null,
+          false
+        );
+        if (o_placedMarker) {
+          o_placedMarker.position.set(f_x, 0.06, f_z);
+          o_placedMarker.isPickable = false;
+          o_placedMarker.setEnabled(this.is_devModeOpen || this.is_eventEditorOpen);
+          this.attachSpawnTimerLabel(o_placedMarker, o_pt.i_intervalSec || 10);
+          this.a_placedEventSpawnMarkers.push(o_placedMarker);
+          if (!this.o_activeEventSpawnMarker) {
+            this.o_activeEventSpawnMarker = o_placedMarker;
+          }
+        }
+      }
+    }
     this.o_devModeOverlay = new DevModeOverlay(o_hudRoot, {
       fn_onOpenMapEditor: (): void => {
         this.o_devModeOverlay.setMenuVisible(false);
@@ -2919,6 +2945,7 @@ export class MapEditorController {
 
   private async saveToDisk(): Promise<void> {
     try {
+      this.o_layout.setSpawnPoints(this.o_eventEditorOverlay.getSpawnPoints());
       const o_res = await fetch('/__dev/save-map', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2934,6 +2961,7 @@ export class MapEditorController {
   }
 
   private downloadJson(): void {
+    this.o_layout.setSpawnPoints(this.o_eventEditorOverlay.getSpawnPoints());
     const s_json = JSON.stringify(this.o_layout.toSaveData(), null, 2);
     const o_blob = new Blob([s_json], { type: 'application/json' });
     const s_url = URL.createObjectURL(o_blob);

@@ -15080,5 +15080,19 @@
         }
       ]
     }
+  ],
+  "a_spawnPoints": [
+    {
+      "f_x": -63.68697995405251,
+      "f_z": -43.537901185620754,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [],
+      "sid_action": "none",
+      "a_waypoints": []
+    }
   ]
 }

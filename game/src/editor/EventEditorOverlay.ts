@@ -1099,6 +1099,21 @@ export class EventEditorOverlay {
     o_callbacks.fn_onSelectEvent?.(sid_event);
   }
 
+  public getSpawnPoints(): ISpawnPointConfig[] {
+    return this.a_spawnPoints.map((o_pt) => structuredClone(o_pt));
+  }
+
+  public setSpawnPoints(a_spawnPoints: ISpawnPointConfig[]): void {
+    this.a_spawnPoints.length = 0;
+    for (const o_pt of a_spawnPoints) {
+      this.a_spawnPoints.push(structuredClone(o_pt));
+    }
+    this.i_activeSpawnIndex = this.a_spawnPoints.length > 0 ? 0 : -1;
+    if (this.i_activeSpawnIndex >= 0) {
+      this.fn_loadConfigToForm(this.a_spawnPoints[this.i_activeSpawnIndex]);
+    }
+  }
+
   private createBreadcrumbs(o_callbacks: IEventEditorOverlayCallbacks): HTMLDivElement {
     const o_headerEl = document.createElement('div');
     o_headerEl.className = 'editor-title editor-breadcrumbs';

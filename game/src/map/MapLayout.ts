@@ -256,6 +256,7 @@ export interface IMapSaveData {
   o_footmanConfig?: IFootmanEntityConfig;
   a_spells?: ISpellDefinition[];
   a_items?: IItemDefinition[];
+  a_spawnPoints?: unknown[];
 }
 
 export interface IMapLayoutData {
@@ -462,6 +463,7 @@ function distanceToPolyline(
  */
 export class MapLayout {
   public readonly o_data: IMapLayoutData;
+  private a_spawnPoints: unknown[];
 
   public constructor(o_rng: SeededRandom) {
     const f_mapSize = 200;
@@ -646,6 +648,10 @@ export class MapLayout {
       a_spells: hydrateSpells(o_rawSaved.a_spells),
       a_items: hydrateItems(o_rawSaved.a_items),
     };
+
+    this.a_spawnPoints = Array.isArray(o_rawSaved.a_spawnPoints)
+      ? o_rawSaved.a_spawnPoints
+      : [];
 
     if (!has_savedData) {
       this.generateDefaultTreesAndRocks(o_rng);
@@ -855,7 +861,16 @@ export class MapLayout {
       o_footmanConfig: cloneFootmanConfig(this.o_data.o_footmanConfig),
       a_spells: this.o_data.a_spells.map((o_spell) => cloneSpell(o_spell)),
       a_items: this.o_data.a_items.map((o_item) => cloneItem(o_item)),
+      a_spawnPoints: this.a_spawnPoints.length > 0 ? this.a_spawnPoints : undefined,
     };
+  }
+
+  public getSpawnPoints(): unknown[] {
+    return this.a_spawnPoints;
+  }
+
+  public setSpawnPoints(a_spawnPoints: unknown[]): void {
+    this.a_spawnPoints = a_spawnPoints;
   }
 
   public getImpassableObstacles(): IMapObstacle[] {
