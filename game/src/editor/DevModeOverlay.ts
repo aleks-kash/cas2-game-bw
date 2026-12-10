@@ -10,6 +10,7 @@ export interface IDevModeOverlayCallbacks {
   fn_onShowMobVisionChange?: (is_visible: boolean) => void;
   fn_onShowMobHealthBarChange?: (is_visible: boolean) => void;
   fn_onShowDamageNumbersChange?: (is_visible: boolean) => void;
+  fn_onShowHitboxesChange?: (is_visible: boolean) => void;
 }
 
 /**
@@ -182,7 +183,7 @@ export class DevModeOverlay {
       o_callbacks.fn_onShowMobHealthBarChange?.(o_hpCheckbox.checked);
     });
     const o_hpSpan = document.createElement('span');
-    o_hpSpan.textContent = 'Полоска здоровья над мобами';
+    o_hpSpan.textContent = 'Полоска здоровья';
     o_hpLabel.appendChild(o_hpCheckbox);
     o_hpLabel.appendChild(o_hpSpan);
     o_visionGroup.appendChild(o_hpLabel);
@@ -200,6 +201,20 @@ export class DevModeOverlay {
     o_dmgLabel.appendChild(o_dmgCheckbox);
     o_dmgLabel.appendChild(o_dmgSpan);
     o_visionGroup.appendChild(o_dmgLabel);
+
+    const o_hitboxLabel = document.createElement('label');
+    o_hitboxLabel.className = 'editor-checkbox-row';
+    const o_hitboxCheckbox = document.createElement('input');
+    o_hitboxCheckbox.type = 'checkbox';
+    o_hitboxCheckbox.checked = false;
+    o_hitboxCheckbox.addEventListener('change', () => {
+      o_callbacks.fn_onShowHitboxesChange?.(o_hitboxCheckbox.checked);
+    });
+    const o_hitboxSpan = document.createElement('span');
+    o_hitboxSpan.textContent = 'Показать хитбоксы';
+    o_hitboxLabel.appendChild(o_hitboxCheckbox);
+    o_hitboxLabel.appendChild(o_hitboxSpan);
+    o_visionGroup.appendChild(o_hitboxLabel);
 
     this.o_menuPanelEl.appendChild(o_visionGroup);
 

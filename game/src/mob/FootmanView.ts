@@ -117,14 +117,14 @@ export class FootmanView {
       o_mat = new StandardMaterial(`footman_mat_${s_colorKey}`, o_scene);
       if (o_teamColor) {
         o_mat.diffuseColor = new Color3(
-          0.3 + o_teamColor.f_r * 0.7,
-          0.3 + o_teamColor.f_g * 0.7,
-          0.3 + o_teamColor.f_b * 0.7
+          o_teamColor.f_r,
+          o_teamColor.f_g,
+          o_teamColor.f_b
         );
         o_mat.emissiveColor = new Color3(
-          o_teamColor.f_r * 0.75,
-          o_teamColor.f_g * 0.75,
-          o_teamColor.f_b * 0.75
+          o_teamColor.f_r * 0.9,
+          o_teamColor.f_g * 0.9,
+          o_teamColor.f_b * 0.9
         );
       } else {
         o_mat.diffuseColor = Color3.White();

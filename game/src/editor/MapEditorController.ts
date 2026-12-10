@@ -140,6 +140,7 @@ export class MapEditorController {
   private is_showMobHealthBar = false;
   private is_showMobVision = false;
   private is_showDamageNumbers = true;
+  private is_showHitboxes = false;
   private f_heroHp: number | null = null;
   private readonly o_towerCombatMap = new Map<
     object,
@@ -147,6 +148,13 @@ export class MapEditorController {
   >();
   private o_towerHpBgMat: StandardMaterial | null = null;
   private o_towerHpFillMat: StandardMaterial | null = null;
+  private readonly a_towerDebris: Array<{
+    o_mesh: Mesh;
+    f_vx: number;
+    f_vy: number;
+    f_vz: number;
+    f_elapsed: number;
+  }> = [];
   private is_entityEditorOpen: boolean;
   private is_buildingEditorOpen: boolean;
   private is_magicEditorOpen: boolean;
@@ -764,7 +772,12 @@ export class MapEditorController {
           if (!this.o_layout.o_data.o_objectScales) {
             this.o_layout.o_data.o_objectScales = {};
           }
-          this.o_layout.o_data.o_objectScales.o_tower = o_scale;
+          const is_prevImpassable =
+            this.o_layout.o_data.o_objectScales.o_tower?.is_impassable ?? true;
+          this.o_layout.o_data.o_objectScales.o_tower = {
+            ...o_scale,
+            is_impassable: o_scale.is_impassable ?? is_prevImpassable,
+          };
           this.o_layout.invalidateObstacleCache();
           this.o_mapWorld.rebuildLayer('towers');
         },
@@ -880,6 +893,10 @@ export class MapEditorController {
         }
         this.clearEventRouteVisuals();
     this.o_floatingDamageManager.dispose();
+    for (const o_deb of this.a_towerDebris) {
+      o_deb.o_mesh.dispose(false, true);
+    }
+    this.a_towerDebris.length = 0;
       },
       fn_onPickWaypoint: (): void => {
         this.is_pickingEventWaypoint = true;
@@ -1018,6 +1035,9 @@ export class MapEditorController {
       },
       fn_onShowDamageNumbersChange: (is_visible): void => {
         this.is_showDamageNumbers = is_visible;
+      },
+      fn_onShowHitboxesChange: (is_visible): void => {
+        this.is_showHitboxes = is_visible;
       },
     });
 
@@ -3188,7 +3208,8 @@ export class MapEditorController {
     const f_mobAttackCooldown = o_footCfg?.f_attackCooldown ?? 1.0;
     const i_mobMaxHp = o_footCfg?.i_maxHp ?? 120;
     const f_attackRange = 2.4;
-    const a_staticObs = is_blockedByObs ? this.o_layout.getImpassableObstacles() : [];
+    const a_staticObs =
+      is_blockedByObs || this.is_showHitboxes ? this.o_layout.getImpassableObstacles() : [];
 
     for (let i_i = 0; i_i < this.a_placedEntities.length; i_i++) {
       const o_ent = this.a_placedEntities[i_i];
@@ -3280,11 +3301,15 @@ export class MapEditorController {
         let f_effectiveRange = f_attackRange;
         if (i_enemyTowerIdx >= 0) {
           const o_t = a_towers[i_enemyTowerIdx];
+          const f_towerW =
+            o_t.o_customScale?.f_width ??
+            this.o_layout.o_data.o_objectScales?.o_tower?.f_width ??
+            1.0;
           const f_colR =
             o_t.o_customScale?.f_collisionRadius ??
             this.o_layout.o_data.o_objectScales?.o_tower?.f_collisionRadius ??
-            2.2;
-          f_effectiveRange = f_attackRange + f_colR;
+            2.2 * f_towerW;
+          f_effectiveRange = f_attackRange + f_colR + f_mobRadius;
         }
         if (f_enemyDist <= f_effectiveRange) {
           if ((o_ent.f_attackTimer ?? 0) <= 0) {
@@ -3327,6 +3352,7 @@ export class MapEditorController {
                 o_tState.o_fill?.dispose(false, false);
                 o_tState.o_bg?.dispose(false, false);
                 this.o_towerCombatMap.delete(o_tower);
+                this.spawnTowerDestructionDebris(o_tower.o_position.f_x, o_tower.o_position.f_z, o_tower.o_color);
                 a_towers.splice(i_enemyTowerIdx, 1);
                 this.o_layout.invalidateObstacleCache();
                 this.o_mapWorld.rebuildLayer('towers');
@@ -3607,6 +3633,7 @@ export class MapEditorController {
     this.updateCollisionDebugRings(f_heroX, f_heroZ, f_heroRadius, f_mobRadius, a_staticObs);
     this.updateSelectedMobDebug();
     this.o_floatingDamageManager.update(f_dt);
+    this.updateTowerDebris(f_dt);
     if (this.is_showMobVision && this.sid_visionMode === 'individual') {
       for (const o_ent of this.a_placedEntities) {
         if (o_ent.o_view instanceof FootmanView) {
@@ -3668,7 +3695,7 @@ export class MapEditorController {
   ): void {
     this.o_mobSimulation.updateCollisionDebugRings(
       this.o_scene,
-      this.is_entityEditorOpen,
+      this.is_entityEditorOpen || this.is_showHitboxes,
       f_heroX,
       f_heroZ,
       f_heroRadius,
@@ -3742,6 +3769,54 @@ export class MapEditorController {
     }
   }
 
+  private spawnTowerDestructionDebris(
+    f_x: number,
+    f_z: number,
+    o_color: { f_r: number; f_g: number; f_b: number }
+  ): void {
+    const o_mat = new StandardMaterial('tower_debris_mat', this.o_scene);
+    o_mat.diffuseColor = new Color3(o_color.f_r, o_color.f_g, o_color.f_b);
+    o_mat.emissiveColor = new Color3(o_color.f_r * 0.35, o_color.f_g * 0.35, o_color.f_b * 0.35);
+
+    const i_count = 10;
+    for (let i_i = 0; i_i < i_count; i_i++) {
+      const f_ang = (i_i / i_count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const f_speed = 2.5 + Math.random() * 3.5;
+      const f_size = 0.55 + Math.random() * 0.55;
+      const o_box = MeshBuilder.CreateBox(`tower_debris_${i_i}`, { size: f_size }, this.o_scene);
+      o_box.material = o_mat;
+      o_box.position.set(f_x + Math.cos(f_ang) * 0.6, 1.5 + Math.random() * 3.5, f_z + Math.sin(f_ang) * 0.6);
+      o_box.isPickable = false;
+      this.a_towerDebris.push({
+        o_mesh: o_box,
+        f_vx: Math.cos(f_ang) * f_speed,
+        f_vy: 4.0 + Math.random() * 4.0,
+        f_vz: Math.sin(f_ang) * f_speed,
+        f_elapsed: 0,
+      });
+    }
+  }
+
+  private updateTowerDebris(f_dt: number): void {
+    const f_duration = 0.75;
+    for (let i_i = this.a_towerDebris.length - 1; i_i >= 0; i_i--) {
+      const o_deb = this.a_towerDebris[i_i];
+      o_deb.f_elapsed += f_dt;
+      o_deb.f_vy -= 14.0 * f_dt;
+      o_deb.o_mesh.position.x += o_deb.f_vx * f_dt;
+      o_deb.o_mesh.position.y = Math.max(0.15, o_deb.o_mesh.position.y + o_deb.f_vy * f_dt);
+      o_deb.o_mesh.position.z += o_deb.f_vz * f_dt;
+      o_deb.o_mesh.rotation.x += 4.5 * f_dt;
+      o_deb.o_mesh.rotation.z += 3.5 * f_dt;
+      const f_scale = Math.max(0, 1 - o_deb.f_elapsed / f_duration);
+      o_deb.o_mesh.scaling.setAll(f_scale);
+      if (o_deb.f_elapsed >= f_duration) {
+        o_deb.o_mesh.dispose(false, true);
+        this.a_towerDebris.splice(i_i, 1);
+      }
+    }
+  }
+
   private syncTowerHealthBars(is_visible: boolean): void {
     for (const o_tower of this.o_layout.o_data.a_towers) {
       const o_state = this.getOrCreateTowerState(o_tower);
@@ -3810,6 +3885,10 @@ export class MapEditorController {
     });
     this.clearEventRouteVisuals();
     this.o_floatingDamageManager.dispose();
+    for (const o_deb of this.a_towerDebris) {
+      o_deb.o_mesh.dispose(false, true);
+    }
+    this.a_towerDebris.length = 0;
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
     this.o_anchorBubbleMesh.dispose();
