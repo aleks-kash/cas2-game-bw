@@ -23,6 +23,7 @@ interface IDevEditorHandle {
   isDevModeOpen(): boolean;
   isDevModeRootOnly(): boolean;
   getVisionMode(): 'individual' | 'merged';
+  getMobVisionCircles?(): IVisionCircle[];
   dispose(): void;
 }
 
@@ -254,6 +255,9 @@ export class Game {
           sid_team: 'sid_blue',
           o_color: this.o_layout.getTeamColor('sid_blue'),
         });
+        if (this.o_devEditor?.getMobVisionCircles) {
+          a_circles.push(...this.o_devEditor.getMobVisionCircles());
+        }
         this.o_mergedVision.update(true, a_circles);
       } else {
         this.o_mergedVision.update(false, []);

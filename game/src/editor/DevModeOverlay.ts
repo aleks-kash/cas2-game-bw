@@ -7,6 +7,7 @@ export interface IDevModeOverlayCallbacks {
   fn_onOpenItemEditor?: () => void;
   fn_onOpenEventEditor?: () => void;
   fn_onVisionModeChange?: (sid_mode: 'individual' | 'merged') => void;
+  fn_onShowMobVisionChange?: (is_visible: boolean) => void;
   fn_onShowMobHealthBarChange?: (is_visible: boolean) => void;
   fn_onShowDamageNumbersChange?: (is_visible: boolean) => void;
 }
@@ -75,36 +76,102 @@ export class DevModeOverlay {
     o_visionGroup.style.paddingTop = '8px';
     o_visionGroup.style.borderTop = '1px solid rgba(255, 255, 255, 0.12)';
 
-    const createRadio = (
-      sid_value: 'individual' | 'merged',
-      text_label: string,
-      is_checked: boolean
-    ): HTMLLabelElement => {
-      const o_label = document.createElement('label');
-      o_label.className = 'editor-checkbox-row';
-      const o_radio = document.createElement('input');
-      o_radio.type = 'radio';
-      o_radio.name = 'dev_vision_mode';
-      o_radio.value = sid_value;
-      o_radio.checked = is_checked;
-      o_radio.addEventListener('change', () => {
-        if (o_radio.checked) {
-          o_callbacks.fn_onVisionModeChange?.(sid_value);
-        }
-      });
-      const o_span = document.createElement('span');
-      o_span.textContent = text_label;
-      o_label.appendChild(o_radio);
-      o_label.appendChild(o_span);
-      return o_label;
+    let is_visionExpanded = false;
+    const o_visionAccordionBox = document.createElement('div');
+    o_visionAccordionBox.style.display = 'flex';
+    o_visionAccordionBox.style.flexDirection = 'column';
+    o_visionAccordionBox.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+    o_visionAccordionBox.style.borderRadius = '8px';
+    o_visionAccordionBox.style.background = 'rgba(255, 255, 255, 0.03)';
+    o_visionAccordionBox.style.overflow = 'hidden';
+
+    const o_visionAccordionBtn = document.createElement('button');
+    o_visionAccordionBtn.type = 'button';
+    o_visionAccordionBtn.className = 'editor-btn';
+    o_visionAccordionBtn.style.width = '100%';
+    o_visionAccordionBtn.style.textAlign = 'left';
+    o_visionAccordionBtn.style.border = 'none';
+    o_visionAccordionBtn.style.borderRadius = '0';
+    o_visionAccordionBtn.textContent = '▸ Радиус видимости';
+
+    const o_visionBody = document.createElement('div');
+    o_visionBody.style.display = 'none';
+    o_visionBody.style.flexDirection = 'column';
+    o_visionBody.style.gap = '8px';
+    o_visionBody.style.padding = '8px';
+    o_visionBody.style.borderTop = '1px solid rgba(255, 255, 255, 0.12)';
+    o_visionBody.style.background = 'rgba(0, 0, 0, 0.2)';
+
+    const o_visionBtnsRow = document.createElement('div');
+    o_visionBtnsRow.style.display = 'flex';
+    o_visionBtnsRow.style.gap = '6px';
+
+    o_visionAccordionBtn.addEventListener('click', () => {
+      is_visionExpanded = !is_visionExpanded;
+      o_visionBody.style.display = is_visionExpanded ? 'flex' : 'none';
+      o_visionAccordionBtn.textContent = is_visionExpanded
+        ? '▾ Радиус видимости'
+        : '▸ Радиус видимости';
+    });
+
+    let sid_activeVision: 'individual' | 'merged' = 'individual';
+    const o_personalBtn = document.createElement('button');
+    o_personalBtn.type = 'button';
+    o_personalBtn.className = 'editor-btn active';
+    o_personalBtn.textContent = 'Персональный';
+    o_personalBtn.style.flex = '1';
+
+    const o_mergedBtn = document.createElement('button');
+    o_mergedBtn.type = 'button';
+    o_mergedBtn.className = 'editor-btn';
+    o_mergedBtn.textContent = 'Объединённый';
+    o_mergedBtn.style.flex = '1';
+
+    const applyVisionBtnVisual = (o_btn: HTMLButtonElement, is_active: boolean): void => {
+      o_btn.classList.toggle('active', is_active);
+      o_btn.style.background = is_active ? 'rgba(74, 222, 128, 0.22)' : 'rgba(255, 255, 255, 0.04)';
+      o_btn.style.borderColor = is_active ? '#4ade80' : 'rgba(255, 255, 255, 0.18)';
+      o_btn.style.boxShadow = is_active ? '0 0 0 1px #4ade80' : 'none';
+      o_btn.style.color = is_active ? '#ffffff' : 'rgba(255, 255, 255, 0.72)';
     };
 
-    o_visionGroup.appendChild(
-      createRadio('individual', 'Отображать радиус видимости', true)
-    );
-    o_visionGroup.appendChild(
-      createRadio('merged', 'Объединённая область видимости', false)
-    );
+    const setVisionMode = (sid_mode: 'individual' | 'merged'): void => {
+      if (sid_activeVision === sid_mode) {
+        return;
+      }
+      sid_activeVision = sid_mode;
+      applyVisionBtnVisual(o_personalBtn, sid_mode === 'individual');
+      applyVisionBtnVisual(o_mergedBtn, sid_mode === 'merged');
+      o_callbacks.fn_onVisionModeChange?.(sid_mode);
+    };
+
+    applyVisionBtnVisual(o_personalBtn, true);
+    applyVisionBtnVisual(o_mergedBtn, false);
+
+    o_personalBtn.addEventListener('click', () => setVisionMode('individual'));
+    o_mergedBtn.addEventListener('click', () => setVisionMode('merged'));
+
+    o_visionBtnsRow.appendChild(o_personalBtn);
+    o_visionBtnsRow.appendChild(o_mergedBtn);
+    o_visionBody.appendChild(o_visionBtnsRow);
+
+    const o_mobVisionLabel = document.createElement('label');
+    o_mobVisionLabel.className = 'editor-checkbox-row';
+    const o_mobVisionCheckbox = document.createElement('input');
+    o_mobVisionCheckbox.type = 'checkbox';
+    o_mobVisionCheckbox.checked = false;
+    o_mobVisionCheckbox.addEventListener('change', () => {
+      o_callbacks.fn_onShowMobVisionChange?.(o_mobVisionCheckbox.checked);
+    });
+    const o_mobVisionSpan = document.createElement('span');
+    o_mobVisionSpan.textContent = 'Область видимости мобов';
+    o_mobVisionLabel.appendChild(o_mobVisionCheckbox);
+    o_mobVisionLabel.appendChild(o_mobVisionSpan);
+    o_visionBody.appendChild(o_mobVisionLabel);
+
+    o_visionAccordionBox.appendChild(o_visionAccordionBtn);
+    o_visionAccordionBox.appendChild(o_visionBody);
+    o_visionGroup.appendChild(o_visionAccordionBox);
 
     const o_hpLabel = document.createElement('label');
     o_hpLabel.className = 'editor-checkbox-row';

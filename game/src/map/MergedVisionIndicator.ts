@@ -45,6 +45,7 @@ export class MergedVisionIndicator {
       { sid_team: 'sid_blue', o_color: new Color3(0.22, 0.55, 1.0) },
       { sid_team: 'sid_red', o_color: new Color3(0.95, 0.25, 0.25) },
       { sid_team: 'sid_green', o_color: new Color3(0.25, 0.85, 0.35) },
+      { sid_team: 'sid_neutral', o_color: new Color3(0.55, 0.35, 0.17) },
     ];
 
     for (const o_team of a_teams) {

@@ -11,7 +11,7 @@ import { MeshColorHelper } from '../map/MeshColorHelper';
  */
 export class FootmanView {
   private static readonly o_teamMatCache = new Map<string, StandardMaterial>();
-  private static o_sharedVisionMat: StandardMaterial | null = null;
+  private static readonly o_teamVisionMatCache = new Map<string, StandardMaterial>();
   private static o_sharedHpBgMat: StandardMaterial | null = null;
   private static o_sharedHpFillMat: StandardMaterial | null = null;
   private static o_templateMesh: Mesh | null = null;
@@ -142,15 +142,20 @@ export class FootmanView {
 
     this.o_mesh = o_merged;
 
-    if (!FootmanView.o_sharedVisionMat || FootmanView.o_sharedVisionMat.getScene() !== o_scene) {
-      const o_visionMat = new StandardMaterial('footman_vision_mat', o_scene);
-      o_visionMat.emissiveColor = new Color3(0.25, 0.85, 1.0);
-      o_visionMat.diffuseColor = new Color3(0.25, 0.85, 1.0);
+    const f_vr = o_teamColor ? o_teamColor.f_r : 0.85;
+    const f_vg = o_teamColor ? o_teamColor.f_g : 0.25;
+    const f_vb = o_teamColor ? o_teamColor.f_b : 0.25;
+    const sid_visionKey = `${f_vr.toFixed(2)}_${f_vg.toFixed(2)}_${f_vb.toFixed(2)}`;
+    let o_visionMat = FootmanView.o_teamVisionMatCache.get(sid_visionKey);
+    if (!o_visionMat || o_visionMat.getScene() !== o_scene) {
+      o_visionMat = new StandardMaterial(`footman_vision_mat_${sid_visionKey}`, o_scene);
+      o_visionMat.emissiveColor = new Color3(f_vr, f_vg, f_vb);
+      o_visionMat.diffuseColor = new Color3(f_vr, f_vg, f_vb);
       o_visionMat.specularColor = Color3.Black();
       o_visionMat.disableLighting = true;
       o_visionMat.alpha = 0.45;
       o_visionMat.freeze();
-      FootmanView.o_sharedVisionMat = o_visionMat;
+      FootmanView.o_teamVisionMatCache.set(sid_visionKey, o_visionMat);
     }
 
     this.o_visionMesh = MeshBuilder.CreateTorus(
@@ -158,7 +163,7 @@ export class FootmanView {
       { diameter: 2, thickness: 0.06, tessellation: 48 },
       o_scene
     );
-    this.o_visionMesh.material = FootmanView.o_sharedVisionMat;
+    this.o_visionMesh.material = o_visionMat;
     this.o_visionMesh.isPickable = false;
     this.o_visionMesh.position.set(f_startX, 0.06, f_startZ);
     this.o_visionMesh.setEnabled(false);

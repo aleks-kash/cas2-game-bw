@@ -137,6 +137,7 @@ export class MapEditorController {
   private readonly o_floatingDamageManager: FloatingDamageManager;
   private sid_visionMode: 'individual' | 'merged';
   private is_showMobHealthBar = false;
+  private is_showMobVision = false;
   private is_showDamageNumbers = true;
   private f_heroHp: number | null = null;
   private is_entityEditorOpen: boolean;
@@ -988,6 +989,15 @@ export class MapEditorController {
       },
       fn_onVisionModeChange: (sid_mode): void => {
         this.sid_visionMode = sid_mode;
+      },
+      fn_onShowMobVisionChange: (is_visible): void => {
+        this.is_showMobVision = is_visible;
+        const f_mobVisionRadius = this.o_layout.o_data.o_footmanConfig?.f_visionRadius ?? 12;
+        for (const o_ent of this.a_placedEntities) {
+          if (o_ent.o_view instanceof FootmanView) {
+            o_ent.o_view.setVisionArea(is_visible, f_mobVisionRadius);
+          }
+        }
       },
       fn_onShowMobHealthBarChange: (is_visible): void => {
         this.is_showMobHealthBar = is_visible;
@@ -3511,6 +3521,19 @@ export class MapEditorController {
     this.updateCollisionDebugRings(f_heroX, f_heroZ, f_heroRadius, f_mobRadius, a_staticObs);
     this.updateSelectedMobDebug();
     this.o_floatingDamageManager.update(f_dt);
+    if (this.is_showMobVision && this.sid_visionMode === 'individual') {
+      for (const o_ent of this.a_placedEntities) {
+        if (o_ent.o_view instanceof FootmanView) {
+          o_ent.o_view.setVisionArea(true, f_mobVisionRadius);
+        }
+      }
+    } else {
+      for (const o_ent of this.a_placedEntities) {
+        if (o_ent.o_view instanceof FootmanView) {
+          o_ent.o_view.setVisionArea(false, f_mobVisionRadius);
+        }
+      }
+    }
   }
 
   private updateSelectedMobDebug(): void {
@@ -3567,6 +3590,41 @@ export class MapEditorController {
       this.a_placedEntities,
       a_staticObs
     );
+  }
+
+  public getMobVisionCircles(): {
+    f_x: number;
+    f_z: number;
+    f_radius: number;
+    sid_team: string;
+    o_color: { f_r: number; f_g: number; f_b: number };
+  }[] {
+    if (!this.is_showMobVision) {
+      return [];
+    }
+    const f_radius = this.o_layout.o_data.o_footmanConfig?.f_visionRadius ?? 12;
+    const a_result: {
+      f_x: number;
+      f_z: number;
+      f_radius: number;
+      sid_team: string;
+      o_color: { f_r: number; f_g: number; f_b: number };
+    }[] = [];
+    for (const o_ent of this.a_placedEntities) {
+      if (o_ent.o_view instanceof FootmanView) {
+        const sid_normTeam = o_ent.sid_team.startsWith('sid_')
+          ? o_ent.sid_team
+          : `sid_${o_ent.sid_team}`;
+        a_result.push({
+          f_x: o_ent.f_x,
+          f_z: o_ent.f_z,
+          f_radius,
+          sid_team: sid_normTeam,
+          o_color: this.o_layout.getTeamColor(sid_normTeam),
+        });
+      }
+    }
+    return a_result;
   }
 
   public getImpassableEntityObstacles(): { f_x: number; f_z: number; f_radius: number }[] {
