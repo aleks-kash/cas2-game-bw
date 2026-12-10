@@ -269,6 +269,16 @@ export class FootmanView {
     }
   }
 
+  public setDeathProgress(f_t: number): void {
+    const f_clamped = Math.max(0, Math.min(1, f_t));
+    this.o_mesh.rotation.x = f_clamped * (Math.PI * 0.5);
+    this.o_mesh.position.y = -0.35 * f_clamped;
+    this.o_visionMesh.setEnabled(false);
+    if (this.o_hpBgMesh) {
+      this.o_hpBgMesh.setEnabled(false);
+    }
+  }
+
   public setScale(f_width: number, f_height: number): void {
     this.o_mesh.scaling.set(f_width, f_height, f_width);
   }

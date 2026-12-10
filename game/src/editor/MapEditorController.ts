@@ -104,6 +104,7 @@ export class MapEditorController {
     f_hp?: number;
     f_maxHp?: number;
     f_attackTimer?: number;
+    f_deathTimer?: number;
     f_smoothDirZ?: number;
   }>;
   private i_selectedEntityIdx: number;
@@ -140,6 +141,12 @@ export class MapEditorController {
   private is_showMobVision = false;
   private is_showDamageNumbers = true;
   private f_heroHp: number | null = null;
+  private readonly o_towerCombatMap = new Map<
+    object,
+    { f_hp: number; f_maxHp: number; o_bg: Mesh | null; o_fill: Mesh | null }
+  >();
+  private o_towerHpBgMat: StandardMaterial | null = null;
+  private o_towerHpFillMat: StandardMaterial | null = null;
   private is_entityEditorOpen: boolean;
   private is_buildingEditorOpen: boolean;
   private is_magicEditorOpen: boolean;
@@ -1007,6 +1014,7 @@ export class MapEditorController {
             o_ent.o_view.setHealthBarVisible(is_visible, 1);
           }
         }
+        this.syncTowerHealthBars(is_visible);
       },
       fn_onShowDamageNumbersChange: (is_visible): void => {
         this.is_showDamageNumbers = is_visible;
@@ -3189,17 +3197,25 @@ export class MapEditorController {
         o_ent.f_maxHp = i_mobMaxHp;
       }
       if (o_ent.f_hp <= 0) {
+        if (o_ent.f_deathTimer === undefined) {
+          o_ent.f_deathTimer = 0;
+        }
+        o_ent.f_deathTimer += f_dt;
+        if (o_ent.o_view instanceof FootmanView) {
+          o_ent.o_view.setDeathProgress(o_ent.f_deathTimer / 0.6);
+        }
         continue;
       }
       if (o_ent.f_attackTimer !== undefined && o_ent.f_attackTimer > 0) {
         o_ent.f_attackTimer = Math.max(0, o_ent.f_attackTimer - f_dt);
       }
 
-      // Check for closest enemy mob or enemy hero within vision radius
+      // Check for closest enemy mob, enemy tower, or enemy hero within vision radius
       let f_enemyX = 0;
       let f_enemyZ = 0;
       let f_enemyDist = f_mobVisionRadius + 0.001;
       let i_enemyMobIdx = -1;
+      let i_enemyTowerIdx = -1;
       let is_enemyHero = false;
 
       if (o_ent.sid_team !== 'sid_blue' && this.f_heroHp > 0) {
@@ -3226,6 +3242,30 @@ export class MapEditorController {
           f_enemyX = o_other.f_x;
           f_enemyZ = o_other.f_z;
           i_enemyMobIdx = i_j;
+          i_enemyTowerIdx = -1;
+          is_enemyHero = false;
+        }
+      }
+
+      const a_towers = this.o_layout.o_data.a_towers;
+      for (let i_t = 0; i_t < a_towers.length; i_t++) {
+        const o_tower = a_towers[i_t];
+        const sid_towerTeam = o_tower.sid_team.startsWith('sid_')
+          ? o_tower.sid_team
+          : `sid_${o_tower.sid_team}`;
+        const sid_mobTeam = o_ent.sid_team.startsWith('sid_')
+          ? o_ent.sid_team
+          : `sid_${o_ent.sid_team}`;
+        if (sid_towerTeam === sid_mobTeam) {
+          continue;
+        }
+        const f_td = Math.hypot(o_tower.o_position.f_x - o_ent.f_x, o_tower.o_position.f_z - o_ent.f_z);
+        if (f_td < f_enemyDist) {
+          f_enemyDist = f_td;
+          f_enemyX = o_tower.o_position.f_x;
+          f_enemyZ = o_tower.o_position.f_z;
+          i_enemyTowerIdx = i_t;
+          i_enemyMobIdx = -1;
           is_enemyHero = false;
         }
       }
@@ -3236,8 +3276,17 @@ export class MapEditorController {
       let f_dz = 0;
       let f_dist = 0;
 
-      if (is_enemyHero || i_enemyMobIdx >= 0) {
-        if (f_enemyDist <= f_attackRange) {
+      if (is_enemyHero || i_enemyMobIdx >= 0 || i_enemyTowerIdx >= 0) {
+        let f_effectiveRange = f_attackRange;
+        if (i_enemyTowerIdx >= 0) {
+          const o_t = a_towers[i_enemyTowerIdx];
+          const f_colR =
+            o_t.o_customScale?.f_collisionRadius ??
+            this.o_layout.o_data.o_objectScales?.o_tower?.f_collisionRadius ??
+            2.2;
+          f_effectiveRange = f_attackRange + f_colR;
+        }
+        if (f_enemyDist <= f_effectiveRange) {
           if ((o_ent.f_attackTimer ?? 0) <= 0) {
             o_ent.f_attackTimer = f_mobAttackCooldown;
             if (is_enemyHero) {
@@ -3260,6 +3309,27 @@ export class MapEditorController {
                   o_targetMob.f_z,
                   i_mobDamage
                 );
+              }
+            } else if (i_enemyTowerIdx >= 0) {
+              const o_tower = a_towers[i_enemyTowerIdx];
+              const o_tState = this.getOrCreateTowerState(o_tower);
+              o_tState.f_hp = Math.max(0, o_tState.f_hp - i_mobDamage);
+              this.updateTowerHealthBarVisual(o_tower, o_tState, this.is_showMobHealthBar);
+              if (this.is_showDamageNumbers) {
+                this.o_floatingDamageManager.spawnDamageNumber(
+                  o_tower.o_position.f_x,
+                  6.2,
+                  o_tower.o_position.f_z,
+                  i_mobDamage
+                );
+              }
+              if (o_tState.f_hp <= 0) {
+                o_tState.o_fill?.dispose(false, false);
+                o_tState.o_bg?.dispose(false, false);
+                this.o_towerCombatMap.delete(o_tower);
+                a_towers.splice(i_enemyTowerIdx, 1);
+                this.o_layout.invalidateObstacleCache();
+                this.o_mapWorld.rebuildLayer('towers');
               }
             }
           }
@@ -3521,6 +3591,19 @@ export class MapEditorController {
       }
     }
 
+    for (let i_k = this.a_placedEntities.length - 1; i_k >= 0; i_k--) {
+      const o_dead = this.a_placedEntities[i_k];
+      if ((o_dead.f_hp ?? 1) <= 0 && (o_dead.f_deathTimer ?? 0) >= 0.6) {
+        o_dead.o_view.dispose();
+        this.a_placedEntities.splice(i_k, 1);
+        if (this.i_selectedEntityIdx === i_k) {
+          this.clearEntitySelection();
+        } else if (this.i_selectedEntityIdx > i_k) {
+          this.i_selectedEntityIdx -= 1;
+        }
+      }
+    }
+
     this.updateCollisionDebugRings(f_heroX, f_heroZ, f_heroRadius, f_mobRadius, a_staticObs);
     this.updateSelectedMobDebug();
     this.o_floatingDamageManager.update(f_dt);
@@ -3593,6 +3676,77 @@ export class MapEditorController {
       this.a_placedEntities,
       a_staticObs
     );
+  }
+
+  private getOrCreateTowerState(o_tower: {
+    o_customScale?: { i_maxHp?: number };
+  }): { f_hp: number; f_maxHp: number; o_bg: Mesh | null; o_fill: Mesh | null } {
+    let o_state = this.o_towerCombatMap.get(o_tower);
+    if (!o_state) {
+      const f_maxHp = o_tower.o_customScale?.i_maxHp ?? this.o_layout.o_data.o_objectScales?.o_tower?.i_maxHp ?? 1500;
+      o_state = { f_hp: f_maxHp, f_maxHp, o_bg: null, o_fill: null };
+      this.o_towerCombatMap.set(o_tower, o_state);
+    }
+    return o_state;
+  }
+
+  private updateTowerHealthBarVisual(
+    o_tower: { o_position: { f_x: number; f_z: number }; o_customScale?: { f_height?: number } },
+    o_state: { f_hp: number; f_maxHp: number; o_bg: Mesh | null; o_fill: Mesh | null },
+    is_visible: boolean
+  ): void {
+    if (!is_visible) {
+      if (o_state.o_bg) {
+        o_state.o_bg.setEnabled(false);
+      }
+      return;
+    }
+    if (!o_state.o_bg || o_state.o_bg.isDisposed()) {
+      if (!this.o_towerHpBgMat) {
+        const o_bgMat = new StandardMaterial('tower_hp_bg_mat', this.o_scene);
+        o_bgMat.diffuseColor = new Color3(0, 0, 0);
+        o_bgMat.emissiveColor = new Color3(0, 0, 0);
+        o_bgMat.specularColor = new Color3(0, 0, 0);
+        o_bgMat.disableLighting = true;
+        this.o_towerHpBgMat = o_bgMat;
+      }
+      if (!this.o_towerHpFillMat) {
+        const o_fillMat = new StandardMaterial('tower_hp_fill_mat', this.o_scene);
+        o_fillMat.diffuseColor = new Color3(0.9, 0.15, 0.15);
+        o_fillMat.emissiveColor = new Color3(0.9, 0.15, 0.15);
+        o_fillMat.specularColor = new Color3(0, 0, 0);
+        o_fillMat.disableLighting = true;
+        this.o_towerHpFillMat = o_fillMat;
+      }
+      const f_h = o_tower.o_customScale?.f_height ?? this.o_layout.o_data.o_objectScales?.o_tower?.f_height ?? 1;
+      const o_bg = MeshBuilder.CreatePlane('tower_hp_bg', { width: 2.6, height: 0.24 }, this.o_scene);
+      o_bg.material = this.o_towerHpBgMat;
+      o_bg.position.set(o_tower.o_position.f_x, 11.5 * f_h + 2.0, o_tower.o_position.f_z);
+      o_bg.billboardMode = Mesh.BILLBOARDMODE_ALL;
+      o_bg.isPickable = false;
+
+      const o_fill = MeshBuilder.CreatePlane('tower_hp_fill', { width: 2.45, height: 0.16 }, this.o_scene);
+      o_fill.material = this.o_towerHpFillMat;
+      o_fill.parent = o_bg;
+      o_fill.position.set(0, 0, -0.01);
+      o_fill.isPickable = false;
+
+      o_state.o_bg = o_bg;
+      o_state.o_fill = o_fill;
+    }
+    o_state.o_bg.setEnabled(true);
+    if (o_state.o_fill) {
+      const f_ratio = Math.max(0, Math.min(1, o_state.f_hp / o_state.f_maxHp));
+      o_state.o_fill.scaling.x = f_ratio;
+      o_state.o_fill.position.x = -1.225 * (1 - f_ratio);
+    }
+  }
+
+  private syncTowerHealthBars(is_visible: boolean): void {
+    for (const o_tower of this.o_layout.o_data.a_towers) {
+      const o_state = this.getOrCreateTowerState(o_tower);
+      this.updateTowerHealthBarVisual(o_tower, o_state, is_visible);
+    }
   }
 
   public getMobVisionCircles(): {
