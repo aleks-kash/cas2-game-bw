@@ -12,6 +12,7 @@ import { MeshColorHelper } from '../map/MeshColorHelper';
 export class FootmanView {
   private static readonly o_teamMatCache = new Map<string, StandardMaterial>();
   private static o_sharedVisionMat: StandardMaterial | null = null;
+  private static o_templateMesh: Mesh | null = null;
 
   private readonly o_mesh: Mesh;
   private readonly o_visionMesh: Mesh;
@@ -23,7 +24,12 @@ export class FootmanView {
     f_startFacing: number,
     o_teamColor?: IRgbColor
   ) {
-    const o_torso = MeshBuilder.CreateBox(
+    if (
+      !FootmanView.o_templateMesh ||
+      FootmanView.o_templateMesh.getScene() !== o_scene ||
+      FootmanView.o_templateMesh.isDisposed()
+    ) {
+      const o_torso = MeshBuilder.CreateBox(
       'footman_torso',
       { width: 0.72, height: 1.05, depth: 0.45 },
       o_scene
@@ -86,9 +92,18 @@ export class FootmanView {
       false
     );
 
-    if (!o_merged) {
-      throw new Error('Не удалось собрать меш пехотинца');
+      if (!o_merged) {
+        throw new Error('Не удалось собрать меш пехотинца');
+      }
+      o_merged.setEnabled(false);
+      FootmanView.o_templateMesh = o_merged;
     }
+
+    const o_merged = FootmanView.o_templateMesh.clone('mob_footman', null, true);
+    if (!o_merged) {
+      throw new Error('Не удалось клонировать меш пехотинца');
+    }
+    o_merged.setEnabled(true);
 
     const s_colorKey = o_teamColor
       ? `${o_teamColor.f_r.toFixed(2)}_${o_teamColor.f_g.toFixed(2)}_${o_teamColor.f_b.toFixed(2)}`
@@ -143,6 +158,16 @@ export class FootmanView {
     this.o_visionMesh.isPickable = false;
     this.o_visionMesh.position.set(f_startX, 0.06, f_startZ);
     this.o_visionMesh.setEnabled(false);
+  }
+
+  public setPositionAndFacing(f_x: number, f_z: number, f_facing: number): void {
+    this.o_mesh.position.x = f_x;
+    this.o_mesh.position.z = f_z;
+    this.o_mesh.rotation.y = f_facing;
+    if (this.o_visionMesh.isEnabled()) {
+      this.o_visionMesh.position.x = f_x;
+      this.o_visionMesh.position.z = f_z;
+    }
   }
 
   public setTeamColor(o_teamColor: IRgbColor): void {

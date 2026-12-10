@@ -59,6 +59,8 @@ export class MapEditorController {
   private readonly o_canvas: HTMLCanvasElement;
   private readonly o_scene: Scene;
   private readonly o_layout: MapLayout;
+  private readonly o_heroRef: HeroController;
+  private readonly a_entityObstaclesBuffer: { f_x: number; f_z: number; f_radius: number }[] = [];
   private readonly o_registry?: SelectableRegistry;
   private readonly o_mapWorld: MapWorld;
   private readonly o_groundPicker: GroundPicker;
@@ -85,6 +87,8 @@ export class MapEditorController {
     f_x: number;
     f_z: number;
     o_view: HeroView | FootmanView;
+    a_waypoints?: ISpawnPointWaypoint[];
+    i_waypointIdx?: number;
   }>;
   private i_selectedEntityIdx: number;
   private readonly o_entitySelectRingMesh: Mesh;
@@ -123,7 +127,7 @@ export class MapEditorController {
   private i_spawnTimerIntervalId: number;
   private o_activeEventSpawnMarker: Mesh | null;
   private readonly a_eventWaypointMeshes: Mesh[];
-  private o_eventRouteLine: LinesMesh | null;
+  private o_eventRouteLine: Mesh | null;
   private is_open: boolean;
   private is_panning: boolean;
   private is_paintingGrass: boolean;
@@ -156,6 +160,7 @@ export class MapEditorController {
     this.o_scene = o_scene;
     this.o_registry = o_registry;
     this.o_layout = o_layout;
+    this.o_heroRef = o_heroController;
     this.o_mapWorld = o_mapWorld;
     this.o_groundPicker = o_groundPicker;
     this.fn_panCamera = fn_panCamera;
@@ -909,6 +914,13 @@ export class MapEditorController {
           }
         }
       }
+      const o_first = a_savedSpawns[0];
+      if (o_first && o_first.a_waypoints && o_first.a_waypoints.length > 0) {
+        this.rebuildEventRouteVisuals(o_first.a_waypoints, {
+          f_x: o_first.f_x,
+          f_z: o_first.f_z,
+        });
+      }
     }
     this.o_devModeOverlay = new DevModeOverlay(o_hudRoot, {
       fn_onOpenMapEditor: (): void => {
@@ -1521,6 +1533,22 @@ export class MapEditorController {
       if (this.has_activeSpawnRadius) {
         this.o_eventSpawnRadiusMesh.setEnabled(true);
       }
+      if (this.a_eventWaypointMeshes.length === 0) {
+        const a_spawns = this.o_eventEditorOverlay.getSpawnPoints();
+        const o_first = a_spawns[0];
+        if (o_first && o_first.a_waypoints && o_first.a_waypoints.length > 0) {
+          this.rebuildEventRouteVisuals(o_first.a_waypoints, {
+            f_x: o_first.f_x,
+            f_z: o_first.f_z,
+          });
+        }
+      }
+      this.a_eventWaypointMeshes.forEach((o_mesh) => {
+        o_mesh.setEnabled(true);
+      });
+      if (this.o_eventRouteLine) {
+        this.o_eventRouteLine.setEnabled(true);
+      }
     } else {
       this.o_devModeOverlay.setMenuVisible(false);
       this.setObjectEditorOpen(false);
@@ -1621,10 +1649,10 @@ export class MapEditorController {
       o_marker.setEnabled(is_open || this.is_devModeOpen);
     });
     this.a_eventWaypointMeshes.forEach((o_mesh) => {
-      o_mesh.setEnabled(is_open);
+      o_mesh.setEnabled(is_open || this.is_devModeOpen);
     });
     if (this.o_eventRouteLine) {
-      this.o_eventRouteLine.setEnabled(is_open);
+      this.o_eventRouteLine.setEnabled(is_open || this.is_devModeOpen);
     }
     this.is_panning = false;
     document.body.style.cursor = '';
@@ -3091,12 +3119,18 @@ export class MapEditorController {
         if (o_footCfg) {
           o_foot.setScale(o_footCfg.f_width, o_footCfg.f_height);
         }
+        const a_waypoints =
+          o_bestCfg.sid_action !== 'none' && o_bestCfg.a_waypoints && o_bestCfg.a_waypoints.length > 0
+            ? o_bestCfg.a_waypoints
+            : undefined;
         this.a_placedEntities.push({
           sid_kind: o_mob.sid_id,
           sid_team,
           f_x,
           f_z,
           o_view: o_foot,
+          a_waypoints,
+          i_waypointIdx: a_waypoints ? 0 : undefined,
         });
         const o_entRef = this.a_placedEntities[this.a_placedEntities.length - 1];
         this.o_registry?.register({
@@ -3117,8 +3151,110 @@ export class MapEditorController {
     }
   }
 
+  public update(f_deltaSeconds: number): void {
+    const f_dt = Math.min(Math.max(f_deltaSeconds, 0), 0.05);
+    const o_footCfg = this.o_layout.o_data.o_footmanConfig;
+    const f_speed = o_footCfg?.f_moveSpeed ?? 6.5;
+    const is_blockedByObs = o_footCfg?.is_blockedByObstacles ?? true;
+    const f_mobRadius = 0.75 * (o_footCfg?.f_width ?? 0.9);
+    const is_heroImpassable = this.o_layout.o_data.o_heroConfig?.is_impassable ?? true;
+    const f_heroX = this.o_heroRef.getPosX();
+    const f_heroZ = this.o_heroRef.getPosZ();
+    const f_heroRadius = 0.55;
+    const a_staticObs = is_blockedByObs ? this.o_layout.getImpassableObstacles() : [];
+
+    for (let i_i = 0; i_i < this.a_placedEntities.length; i_i++) {
+      const o_ent = this.a_placedEntities[i_i];
+      if (!o_ent.a_waypoints || o_ent.i_waypointIdx === undefined) {
+        continue;
+      }
+      if (o_ent.i_waypointIdx >= o_ent.a_waypoints.length) {
+        continue;
+      }
+      const o_wp = o_ent.a_waypoints[o_ent.i_waypointIdx];
+      const f_dx = o_wp.f_x - o_ent.f_x;
+      const f_dz = o_wp.f_z - o_ent.f_z;
+      const f_dist = Math.hypot(f_dx, f_dz);
+      if (f_dist < 2.6) {
+        o_ent.i_waypointIdx += 1;
+        continue;
+      }
+      const f_step = Math.min(f_dist, f_speed * f_dt);
+      const f_ratio = f_step / f_dist;
+      let f_nextX = o_ent.f_x + f_dx * f_ratio;
+      let f_nextZ = o_ent.f_z + f_dz * f_ratio;
+
+      // Collide with hero
+      if (is_heroImpassable) {
+        const f_hx = f_nextX - f_heroX;
+        const f_hz = f_nextZ - f_heroZ;
+        const f_hDist = Math.hypot(f_hx, f_hz);
+        const f_minH = f_mobRadius + f_heroRadius;
+        if (f_hDist < f_minH) {
+          if (f_hDist > 0.0001) {
+            const f_push = f_minH / f_hDist;
+            f_nextX = f_heroX + f_hx * f_push;
+            f_nextZ = f_heroZ + f_hz * f_push;
+            // Tangent slide around hero so mobs don't get stuck head-on
+            const f_tx = -f_hz / f_hDist;
+            const f_tz = f_hx / f_hDist;
+            const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
+            f_nextX += f_tx * f_sign * f_step * 0.7;
+            f_nextZ += f_tz * f_sign * f_step * 0.7;
+          } else {
+            f_nextX = f_heroX + f_minH;
+          }
+        }
+      }
+
+      // Collide with other entities/mobs
+      for (let i_j = 0; i_j < this.a_placedEntities.length; i_j++) {
+        if (i_i === i_j) {
+          continue;
+        }
+        const o_other = this.a_placedEntities[i_j];
+        const f_mx = f_nextX - o_other.f_x;
+        const f_mz = f_nextZ - o_other.f_z;
+        const f_mDist = Math.hypot(f_mx, f_mz);
+        const f_minM = f_mobRadius * 2;
+        if (f_mDist < f_minM) {
+          if (f_mDist > 0.0001) {
+            const f_push = f_minM / f_mDist;
+            f_nextX = o_other.f_x + f_mx * f_push;
+            f_nextZ = o_other.f_z + f_mz * f_push;
+          } else {
+            f_nextX = o_other.f_x + f_minM;
+          }
+        }
+      }
+
+      // Collide with static obstacles (AABB pre-check before hypot)
+      for (let i_k = 0; i_k < a_staticObs.length; i_k++) {
+        const o_obs = a_staticObs[i_k];
+        const f_ox = f_nextX - o_obs.f_x;
+        const f_oz = f_nextZ - o_obs.f_z;
+        const f_minO = f_mobRadius + o_obs.f_radius;
+        if (Math.abs(f_ox) >= f_minO || Math.abs(f_oz) >= f_minO) {
+          continue;
+        }
+        const f_oDist = Math.hypot(f_ox, f_oz);
+        if (f_oDist < f_minO && f_oDist > 0.0001) {
+          const f_push = f_minO / f_oDist;
+          f_nextX = o_obs.f_x + f_ox * f_push;
+          f_nextZ = o_obs.f_z + f_oz * f_push;
+        }
+      }
+
+      o_ent.f_x = f_nextX;
+      o_ent.f_z = f_nextZ;
+      if (o_ent.o_view instanceof FootmanView) {
+        o_ent.o_view.setPositionAndFacing(o_ent.f_x, o_ent.f_z, Math.atan2(f_dx, f_dz));
+      }
+    }
+  }
+
   public getImpassableEntityObstacles(): { f_x: number; f_z: number; f_radius: number }[] {
-    const a_obstacles: { f_x: number; f_z: number; f_radius: number }[] = [];
+    this.a_entityObstaclesBuffer.length = 0;
     const o_heroCfg = this.o_layout.o_data.o_heroConfig;
     const o_footCfg = this.o_layout.o_data.o_footmanConfig;
     for (const o_ent of this.a_placedEntities) {
@@ -3129,14 +3265,14 @@ export class MapEditorController {
       if (is_impassable) {
         const f_width =
           o_ent.sid_kind === 'hero' ? (o_heroCfg?.f_width ?? 1.0) : (o_footCfg?.f_width ?? 0.9);
-        a_obstacles.push({
+        this.a_entityObstaclesBuffer.push({
           f_x: o_ent.f_x,
           f_z: o_ent.f_z,
           f_radius: 0.95 * f_width,
         });
       }
     }
-    return a_obstacles;
+    return this.a_entityObstaclesBuffer;
   }
 
   public dispose(): void {
@@ -3193,7 +3329,7 @@ export class MapEditorController {
     o_spawnCoords: { f_x: number; f_z: number } | null
   ): void {
     this.clearEventRouteVisuals();
-    if (!this.is_eventEditorOpen) {
+    if (!this.is_eventEditorOpen && !this.is_devModeOpen) {
       return;
     }
 
@@ -3203,13 +3339,13 @@ export class MapEditorController {
     }
 
     const o_wpMat = new StandardMaterial('event_wp_mat', this.o_scene);
-    o_wpMat.diffuseColor = new Color3(1.0, 0.72, 0.2);
-    o_wpMat.emissiveColor = new Color3(0.8, 0.5, 0.1);
+    o_wpMat.diffuseColor = new Color3(0.05, 0.05, 0.05);
+    o_wpMat.emissiveColor = new Color3(0.02, 0.02, 0.02);
 
     a_waypoints.forEach((o_wp, i_idx) => {
       const o_wpMesh = MeshBuilder.CreateCylinder(
         `event_wp_${i_idx}`,
-        { diameter: 0.9, height: 0.2, tessellation: 16 },
+        { diameter: 1.1, height: 0.22, tessellation: 16 },
         this.o_scene
       );
       o_wpMesh.position.set(o_wp.f_x, 0.12, o_wp.f_z);
@@ -3220,13 +3356,14 @@ export class MapEditorController {
     });
 
     if (a_linePoints.length >= 2) {
-      this.o_eventRouteLine = MeshBuilder.CreateLines(
+      const o_dashed = MeshBuilder.CreateDashedLines(
         'event_route_line',
-        { points: a_linePoints },
+        { points: a_linePoints, dashSize: 2, gapSize: 1, dashNb: 80 },
         this.o_scene
       );
-      this.o_eventRouteLine.color = new Color3(1.0, 0.78, 0.25);
-      this.o_eventRouteLine.isPickable = false;
+      o_dashed.color = new Color3(0.05, 0.05, 0.05);
+      o_dashed.isPickable = false;
+      this.o_eventRouteLine = o_dashed;
     }
   }
 }

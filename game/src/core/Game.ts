@@ -230,6 +230,7 @@ export class Game {
       const is_mergedVision = is_devModeRootOnly && sid_visionMode === 'merged';
 
       this.o_mapWorld.setTowerVisionVisible(is_individualVision);
+      this.o_devEditor?.update(f_deltaSeconds);
       this.o_heroController.update(
         f_deltaSeconds,
         this.getCombinedObstacles(),
