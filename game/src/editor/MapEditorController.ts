@@ -3081,8 +3081,11 @@ export class MapEditorController {
       return;
     }
 
-    const sid_team = 'neutral';
-    const o_teamColor = this.o_layout.getTeamColor(sid_team);
+    const sid_team = o_bestCfg.sid_team ?? 'sid_neutral';
+    const o_teamColor =
+      sid_team === 'sid_neutral'
+        ? { f_r: 0.55, f_g: 0.35, f_b: 0.17 }
+        : this.o_layout.getTeamColor(sid_team);
     const o_footCfg = this.o_layout.o_data.o_footmanConfig;
     const f_minSpacing = 1.6;
 

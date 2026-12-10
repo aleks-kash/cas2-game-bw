@@ -108,7 +108,11 @@ export class EventEditorOverlay {
       o_btn.className = 'editor-btn';
       o_btn.textContent = o_event.text_label;
       o_btn.addEventListener('click', () => {
+        const is_hadActiveSpawn = this.i_activeSpawnIndex >= 0;
         this.selectEvent(o_event.sid_id, o_btn, o_callbacks);
+        if (o_event.sid_id === 'spawn_point' && is_hadActiveSpawn) {
+          this.o_newSpawnBtn.click();
+        }
       });
       this.a_eventButtons.push(o_btn);
       o_listEl.appendChild(o_btn);
