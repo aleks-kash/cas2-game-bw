@@ -89,6 +89,9 @@ export class MapEditorController {
     o_view: HeroView | FootmanView;
     a_waypoints?: ISpawnPointWaypoint[];
     i_waypointIdx?: number;
+    f_stuckAnchorX?: number;
+    f_stuckAnchorZ?: number;
+    f_stuckSeconds?: number;
   }>;
   private i_selectedEntityIdx: number;
   private readonly o_entitySelectRingMesh: Mesh;
@@ -3249,6 +3252,29 @@ export class MapEditorController {
       o_ent.f_z = f_nextZ;
       if (o_ent.o_view instanceof FootmanView) {
         o_ent.o_view.setPositionAndFacing(o_ent.f_x, o_ent.f_z, Math.atan2(f_dx, f_dz));
+      }
+
+      if (o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1) {
+        if (o_ent.f_stuckAnchorX === undefined || o_ent.f_stuckAnchorZ === undefined) {
+          o_ent.f_stuckAnchorX = o_ent.f_x;
+          o_ent.f_stuckAnchorZ = o_ent.f_z;
+          o_ent.f_stuckSeconds = 0;
+        } else {
+          const f_moved = Math.hypot(
+            o_ent.f_x - o_ent.f_stuckAnchorX,
+            o_ent.f_z - o_ent.f_stuckAnchorZ,
+          );
+          if (f_moved > 0.25) {
+            o_ent.f_stuckAnchorX = o_ent.f_x;
+            o_ent.f_stuckAnchorZ = o_ent.f_z;
+            o_ent.f_stuckSeconds = 0;
+          } else {
+            o_ent.f_stuckSeconds = (o_ent.f_stuckSeconds ?? 0) + f_dt;
+            if (o_ent.f_stuckSeconds >= 5) {
+              o_ent.i_waypointIdx = o_ent.a_waypoints.length;
+            }
+          }
+        }
       }
     }
   }
