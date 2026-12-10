@@ -85,21 +85,41 @@ export class HeroMovement {
 
     if (this.is_blockedByObstacles && a_obstacles.length > 0) {
       const f_heroRadius = 0.55;
-      for (const o_obs of a_obstacles) {
-        const f_ox = f_nextX - o_obs.f_x;
-        const f_oz = f_nextZ - o_obs.f_z;
-        const f_oDist = Math.hypot(f_ox, f_oz);
-        const f_minDist = f_heroRadius + o_obs.f_radius;
-        if (f_oDist < f_minDist) {
-          if (f_oDist > 0.0001) {
-            const f_push = f_minDist / f_oDist;
-            f_nextX = o_obs.f_x + f_ox * f_push;
-            f_nextZ = o_obs.f_z + f_oz * f_push;
-          } else {
-            f_nextX = o_obs.f_x + f_minDist;
+      for (let i_iter = 0; i_iter < 3; i_iter++) {
+        for (const o_obs of a_obstacles) {
+          const f_ox = f_nextX - o_obs.f_x;
+          const f_oz = f_nextZ - o_obs.f_z;
+          const f_oDist = Math.hypot(f_ox, f_oz);
+          const f_minDist = f_heroRadius + o_obs.f_radius;
+          if (f_oDist < f_minDist) {
+            if (f_oDist > 0.0001) {
+              const f_push = f_minDist / f_oDist;
+              f_nextX = o_obs.f_x + f_ox * f_push;
+              f_nextZ = o_obs.f_z + f_oz * f_push;
+            } else {
+              f_nextX = o_obs.f_x + f_minDist;
+            }
+            is_arrived = false;
           }
-          is_arrived = false;
         }
+      }
+
+      // Prevent teleporting through dense obstacle rings: if still overlapping or jumped too far, stay put
+      const f_movedDist = Math.hypot(f_nextX - this.f_posX, f_nextZ - this.f_posZ);
+      let is_stillBlocked = f_movedDist > Math.max(f_step * 1.5, 0.25);
+      if (!is_stillBlocked) {
+        for (const o_obs of a_obstacles) {
+          const f_oDist = Math.hypot(f_nextX - o_obs.f_x, f_nextZ - o_obs.f_z);
+          if (f_oDist < f_heroRadius + o_obs.f_radius - 0.02) {
+            is_stillBlocked = true;
+            break;
+          }
+        }
+      }
+      if (is_stillBlocked) {
+        f_nextX = this.f_posX;
+        f_nextZ = this.f_posZ;
+        is_arrived = false;
       }
     }
 

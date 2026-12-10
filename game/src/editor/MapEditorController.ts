@@ -542,7 +542,7 @@ export class MapEditorController {
     this.a_placedEventSpawnMarkers = [];
     this.i_spawnTimerIntervalId = window.setInterval(() => {
       for (const o_marker of this.a_placedEventSpawnMarkers) {
-        if (!o_marker.isEnabled() || !o_marker.metadata) {
+        if (!o_marker.metadata) {
           continue;
         }
         const i_interval = Number(o_marker.metadata.i_intervalSec) || 10;
@@ -554,7 +554,9 @@ export class MapEditorController {
           if (f_heroDist <= this.f_activeSpawnRadius) {
             o_marker.metadata.i_zeroHoldSec = 0;
             o_marker.metadata.i_remainingSec = i_interval;
-            this.updateSpawnTimerLabel(o_marker, i_interval);
+            if (o_marker.isEnabled()) {
+              this.updateSpawnTimerLabel(o_marker, i_interval);
+            }
             continue;
           }
         }
@@ -578,7 +580,9 @@ export class MapEditorController {
           }
         }
         o_marker.metadata.i_remainingSec = i_remaining;
-        this.updateSpawnTimerLabel(o_marker, i_remaining);
+        if (o_marker.isEnabled()) {
+          this.updateSpawnTimerLabel(o_marker, i_remaining);
+        }
       }
     }, 1000);
     this.o_activeEventSpawnMarker = null;
@@ -3128,7 +3132,7 @@ export class MapEditorController {
         a_obstacles.push({
           f_x: o_ent.f_x,
           f_z: o_ent.f_z,
-          f_radius: 0.75 * f_width,
+          f_radius: 0.95 * f_width,
         });
       }
     }
