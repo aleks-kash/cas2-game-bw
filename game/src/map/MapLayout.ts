@@ -25,6 +25,7 @@ export interface IObjectScaleOverride {
   is_impassable?: boolean;
   i_maxHp?: number;
   f_visionRadius?: number;
+  f_collisionRadius?: number;
 }
 
 export interface IHeroEntityConfig {
@@ -361,6 +362,9 @@ function cloneScaleOverride(o_scale?: IObjectScaleOverride): IObjectScaleOverrid
   };
   if (o_scale.is_impassable !== undefined) {
     o_cloned.is_impassable = Boolean(o_scale.is_impassable);
+  }
+  if (o_scale.f_collisionRadius !== undefined) {
+    o_cloned.f_collisionRadius = Number(o_scale.f_collisionRadius.toFixed(2));
   }
   return o_cloned;
 }
@@ -897,7 +901,7 @@ export class MapLayout {
         o_customScale?: IObjectScaleOverride;
       }[]
     ): void => {
-      const o_cat = o_scales?.[sid_cat];
+      const o_cat = sid_cat === 'towers' ? (o_scales?.o_tower ?? o_scales?.[sid_cat]) : o_scales?.[sid_cat];
       const f_catW = o_cat?.f_width ?? 1.0;
       const is_catImpassable = o_cat?.is_impassable ?? false;
 
@@ -912,10 +916,11 @@ export class MapLayout {
           continue;
         }
         const f_w = o_item.o_customScale?.f_width ?? f_catW;
+        const f_radius = o_item.o_customScale?.f_collisionRadius ?? o_cat?.f_collisionRadius ?? f_baseRadius * f_w;
         a_obstacles.push({
           f_x,
           f_z,
-          f_radius: f_baseRadius * f_w,
+          f_radius,
         });
       }
     };

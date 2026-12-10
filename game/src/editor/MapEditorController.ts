@@ -739,6 +739,7 @@ export class MapEditorController {
             this.o_layout.o_data.o_objectScales = {};
           }
           this.o_layout.o_data.o_objectScales.o_tower = o_scale;
+          this.o_layout.invalidateObstacleCache();
           this.o_mapWorld.rebuildLayer('towers');
         },
         fn_onTowerBlockedChange: (is_blocked): void => {
@@ -750,6 +751,7 @@ export class MapEditorController {
             ...o_cur,
             is_impassable: is_blocked,
           };
+          this.o_layout.invalidateObstacleCache();
         },
         fn_onPlaceTowerModeChange: (is_active): void => {
           this.sid_mode = is_active ? 'tower' : 'move';

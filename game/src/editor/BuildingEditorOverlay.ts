@@ -260,6 +260,20 @@ export class BuildingEditorOverlay {
       )
     );
 
+    this.o_statsGridEl.appendChild(
+      this.createSliderControl(
+        'Радиус коллизии',
+        0.5,
+        15,
+        0.1,
+        this.o_towerScale.f_collisionRadius ?? 2.2,
+        (f_val) => {
+          this.o_towerScale.f_collisionRadius = Number(f_val.toFixed(2));
+          this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+        }
+      )
+    );
+
     this.o_extraRowEl.innerHTML = '';
 
     const o_checkbox = this.createCheckboxControl('Непроходимый', this.is_towerBlocked, (is_checked) => {
