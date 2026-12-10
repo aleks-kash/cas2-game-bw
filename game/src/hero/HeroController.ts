@@ -136,6 +136,10 @@ export class HeroController {
     );
   }
 
+  public setHealthBarVisible(is_visible: boolean, f_hpRatio = 1): void {
+    this.o_view.setHealthBarVisible(is_visible, f_hpRatio);
+  }
+
   public getPosX(): number {
     return this.o_movement.f_posX;
   }

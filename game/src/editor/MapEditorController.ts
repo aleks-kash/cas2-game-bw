@@ -26,6 +26,11 @@ import { StripMeshHelper } from '../map/StripMeshHelper';
 import { BuildingEditorOverlay } from './BuildingEditorOverlay';
 import { DevModeOverlay } from './DevModeOverlay';
 import { EntityEditorOverlay } from './EntityEditorOverlay';
+import { EditorOverlayCoordinator } from './EditorOverlayCoordinator';
+import { EditorVisualsManager } from './EditorVisualsManager';
+import { MapGeometryEditor } from './MapGeometryEditor';
+import { MapPersistenceService } from './MapPersistenceService';
+import { MobSimulationController } from './MobSimulationController';
 import { MagicEditorOverlay } from './MagicEditorOverlay';
 import { ItemEditorOverlay } from './ItemEditorOverlay';
 import { EventEditorOverlay, ISpawnPointConfig, ISpawnPointWaypoint } from './EventEditorOverlay';
@@ -61,7 +66,6 @@ export class MapEditorController {
   private readonly o_scene: Scene;
   private readonly o_layout: MapLayout;
   private readonly o_heroRef: HeroController;
-  private readonly a_entityObstaclesBuffer: { f_x: number; f_z: number; f_radius: number }[] = [];
   private readonly o_registry?: SelectableRegistry;
   private readonly o_mapWorld: MapWorld;
   private readonly o_groundPicker: GroundPicker;
@@ -111,8 +115,6 @@ export class MapEditorController {
   private readonly a_nodeMatrices: Float32Array;
   private readonly i_maxNodes: number;
   private readonly o_scratchPoint: Vector3;
-  private readonly a_collisionDebugMeshes: Mesh[];
-  private o_collisionDebugMat: StandardMaterial | null;
   private o_selectedMobPathLine: LinesMesh | null;
   private readonly o_scratchMatrix: Matrix;
   private readonly o_devModeOverlay: DevModeOverlay;
@@ -123,7 +125,13 @@ export class MapEditorController {
   private readonly o_itemEditorOverlay: ItemEditorOverlay;
   private readonly o_eventEditorOverlay: EventEditorOverlay;
   private is_devModeOpen: boolean;
+  private readonly o_persistenceService = new MapPersistenceService();
+  private readonly o_mobSimulation = new MobSimulationController();
+  private readonly o_geometryEditor = new MapGeometryEditor();
+  private readonly o_visualsManager: EditorVisualsManager;
+  private readonly o_overlayCoordinator: EditorOverlayCoordinator;
   private sid_visionMode: 'individual' | 'merged';
+  private is_showMobHealthBar = false;
   private is_entityEditorOpen: boolean;
   private is_buildingEditorOpen: boolean;
   private is_magicEditorOpen: boolean;
@@ -169,6 +177,8 @@ export class MapEditorController {
   ) {
     this.o_canvas = o_canvas;
     this.o_scene = o_scene;
+    this.o_visualsManager = new EditorVisualsManager(o_scene);
+    this.o_overlayCoordinator = new EditorOverlayCoordinator(o_canvas);
     this.o_registry = o_registry;
     this.o_layout = o_layout;
     this.o_heroRef = o_heroController;
@@ -970,6 +980,15 @@ export class MapEditorController {
       fn_onVisionModeChange: (sid_mode): void => {
         this.sid_visionMode = sid_mode;
       },
+      fn_onShowMobHealthBarChange: (is_visible): void => {
+        this.is_showMobHealthBar = is_visible;
+        this.o_heroRef.setHealthBarVisible(is_visible, 1);
+        for (const o_ent of this.a_placedEntities) {
+          if (o_ent.o_view instanceof FootmanView) {
+            o_ent.o_view.setHealthBarVisible(is_visible, 1);
+          }
+        }
+      },
     });
 
     if (localStorage.getItem('cas2_dev_mode_open') === '1') {
@@ -1628,27 +1647,25 @@ export class MapEditorController {
 
   private setMagicEditorOpen(is_open: boolean): void {
     this.is_magicEditorOpen = is_open;
-    this.is_panning = false;
-    document.body.style.cursor = '';
-    this.o_canvas.style.cursor = '';
-    this.o_magicEditorOverlay.setVisible(is_open);
-    if (is_open) {
-      sessionStorage.setItem('cast_run_editor_open', 'magic');
-    } else if (sessionStorage.getItem('cast_run_editor_open') === 'magic') {
-      sessionStorage.removeItem('cast_run_editor_open');
-    }
+    this.o_overlayCoordinator.toggleModalEditor(
+      'magic',
+      is_open,
+      (is_vis) => this.o_magicEditorOverlay.setVisible(is_vis),
+      () => {
+        this.is_panning = false;
+      }
+    );
   }
 
   private setItemEditorOpen(is_open: boolean): void {
-    this.is_panning = false;
-    document.body.style.cursor = '';
-    this.o_canvas.style.cursor = '';
-    this.o_itemEditorOverlay.setVisible(is_open);
-    if (is_open) {
-      sessionStorage.setItem('cast_run_editor_open', 'item');
-    } else if (sessionStorage.getItem('cast_run_editor_open') === 'item') {
-      sessionStorage.removeItem('cast_run_editor_open');
-    }
+    this.o_overlayCoordinator.toggleModalEditor(
+      'item',
+      is_open,
+      (is_vis) => this.o_itemEditorOverlay.setVisible(is_vis),
+      () => {
+        this.is_panning = false;
+      }
+    );
   }
 
   private setEventEditorOpen(is_open: boolean): void {
@@ -1772,12 +1789,7 @@ export class MapEditorController {
   }
 
   private getSegmentNormal(a_points: readonly IMapPoint[], i_idx: number): { f_nx: number; f_nz: number } {
-    const o_prev = a_points[Math.max(0, i_idx - 1)];
-    const o_next = a_points[Math.min(a_points.length - 1, i_idx + 1)];
-    const f_tx = o_next.f_x - o_prev.f_x;
-    const f_tz = o_next.f_z - o_prev.f_z;
-    const f_len = Math.hypot(f_tx, f_tz) || 1;
-    return { f_nx: -f_tz / f_len, f_nz: f_tx / f_len };
+    return this.o_geometryEditor.getSegmentNormal(a_points, i_idx);
   }
 
   private getWidthHandles(): IEditableTarget[] {
@@ -2276,39 +2288,11 @@ export class MapEditorController {
   }
 
   private distanceToPoints(f_x: number, f_z: number, a_points: readonly IMapPoint[]): number {
-    let f_minSq = Number.POSITIVE_INFINITY;
-    for (let i_idx = 0; i_idx < a_points.length - 1; i_idx++) {
-      const o_start = a_points[i_idx];
-      const o_end = a_points[i_idx + 1];
-      const f_dx = o_end.f_x - o_start.f_x;
-      const f_dz = o_end.f_z - o_start.f_z;
-      const f_lenSq = f_dx * f_dx + f_dz * f_dz;
-      let f_proj = f_lenSq === 0 ? 0 : ((f_x - o_start.f_x) * f_dx + (f_z - o_start.f_z) * f_dz) / f_lenSq;
-      if (f_proj < 0) f_proj = 0;
-      if (f_proj > 1) f_proj = 1;
-      const f_rx = f_x - (o_start.f_x + f_proj * f_dx);
-      const f_rz = f_z - (o_start.f_z + f_proj * f_dz);
-      const f_sq = f_rx * f_rx + f_rz * f_rz;
-      if (f_sq < f_minSq) {
-        f_minSq = f_sq;
-      }
-    }
-    return Math.sqrt(f_minSq);
+    return this.o_geometryEditor.distanceToPoints(f_x, f_z, a_points);
   }
 
   private findNearestPointIndex(f_x: number, f_z: number, a_points: readonly IMapPoint[]): number {
-    let i_best = 0;
-    let f_bestSq = Number.POSITIVE_INFINITY;
-    for (let i_idx = 0; i_idx < a_points.length; i_idx++) {
-      const f_dx = f_x - a_points[i_idx].f_x;
-      const f_dz = f_z - a_points[i_idx].f_z;
-      const f_sq = f_dx * f_dx + f_dz * f_dz;
-      if (f_sq < f_bestSq) {
-        f_bestSq = f_sq;
-        i_best = i_idx;
-      }
-    }
-    return i_best;
+    return this.o_geometryEditor.findNearestPointIndex(f_x, f_z, a_points);
   }
 
   private hideGrabbedOutline(): void {
@@ -2995,33 +2979,15 @@ export class MapEditorController {
   }
 
   private async saveToDisk(): Promise<void> {
-    try {
-      this.o_layout.setSpawnPoints(this.o_eventEditorOverlay.getSpawnPoints());
-      const o_res = await fetch('/__dev/save-map', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(this.o_layout.toSaveData()),
-      });
-      if (!o_res.ok) {
-        throw new Error(`HTTP ${o_res.status}`);
-      }
-      this.o_overlay.setStatus('Сохранено в map.json');
-    } catch (e_err) {
-      this.o_overlay.setStatus(`Ошибка сохранения: ${String(e_err)}`);
-    }
+    this.o_layout.setSpawnPoints(this.o_eventEditorOverlay.getSpawnPoints());
+    const text_status = await this.o_persistenceService.saveToDisk(this.o_layout);
+    this.o_overlay.setStatus(text_status);
   }
 
   private downloadJson(): void {
     this.o_layout.setSpawnPoints(this.o_eventEditorOverlay.getSpawnPoints());
-    const s_json = JSON.stringify(this.o_layout.toSaveData(), null, 2);
-    const o_blob = new Blob([s_json], { type: 'application/json' });
-    const s_url = URL.createObjectURL(o_blob);
-    const o_link = document.createElement('a');
-    o_link.href = s_url;
-    o_link.download = 'map.json';
-    o_link.click();
-    URL.revokeObjectURL(s_url);
-    this.o_overlay.setStatus('Файл map.json скачан');
+    const text_status = this.o_persistenceService.downloadJson(this.o_layout);
+    this.o_overlay.setStatus(text_status);
   }
 
   private attachSpawnTimerLabel(o_marker: Mesh, i_intervalSec: number): void {
@@ -3134,6 +3100,9 @@ export class MapEditorController {
         const o_foot = new FootmanView(this.o_scene, f_x, f_z, 0, o_teamColor);
         if (o_footCfg) {
           o_foot.setScale(o_footCfg.f_width, o_footCfg.f_height);
+        }
+        if (this.is_showMobHealthBar) {
+          o_foot.setHealthBarVisible(true, 1);
         }
         const a_waypoints =
           o_bestCfg.sid_action !== 'none' && o_bestCfg.a_waypoints && o_bestCfg.a_waypoints.length > 0
@@ -3472,74 +3441,22 @@ export class MapEditorController {
     f_heroZ: number,
     f_heroRadius: number,
     f_mobRadius: number,
-    a_staticObs: readonly { f_x: number; f_z: number; f_radius: number }[],
+    a_staticObs: readonly { f_x: number; f_z: number; f_radius: number }[]
   ): void {
-    if (!this.is_entityEditorOpen) {
-      for (const o_mesh of this.a_collisionDebugMeshes) {
-        o_mesh.isVisible = false;
-      }
-      return;
-    }
-
-    if (!this.o_collisionDebugMat) {
-      const o_mat = new StandardMaterial('collision_debug_mat', this.o_scene);
-      o_mat.emissiveColor = Color3.FromHexString('#ff4d4d');
-      o_mat.disableLighting = true;
-      o_mat.alpha = 0.85;
-      this.o_collisionDebugMat = o_mat;
-    }
-
-    let i_idx = 0;
-    const fn_placeRing = (f_x: number, f_z: number, f_r: number): void => {
-      let o_mesh = this.a_collisionDebugMeshes[i_idx];
-      if (!o_mesh) {
-        o_mesh = MeshBuilder.CreateTorus(
-          `collision_debug_${i_idx}`,
-          { diameter: 2, thickness: 0.06, tessellation: 24 },
-          this.o_scene,
-        );
-        o_mesh.material = this.o_collisionDebugMat;
-        o_mesh.isPickable = false;
-        this.a_collisionDebugMeshes.push(o_mesh);
-      }
-      o_mesh.isVisible = true;
-      o_mesh.position.set(f_x, 0.12, f_z);
-      o_mesh.scaling.set(f_r, 1, f_r);
-      i_idx += 1;
-    };
-
-    fn_placeRing(f_heroX, f_heroZ, f_heroRadius);
-    for (const o_ent of this.a_placedEntities) {
-      fn_placeRing(o_ent.f_x, o_ent.f_z, f_mobRadius);
-    }
-    for (const o_obs of a_staticObs) {
-      fn_placeRing(o_obs.f_x, o_obs.f_z, o_obs.f_radius);
-    }
-    for (let i_j = i_idx; i_j < this.a_collisionDebugMeshes.length; i_j++) {
-      this.a_collisionDebugMeshes[i_j].isVisible = false;
-    }
+    this.o_mobSimulation.updateCollisionDebugRings(
+      this.o_scene,
+      this.is_entityEditorOpen,
+      f_heroX,
+      f_heroZ,
+      f_heroRadius,
+      f_mobRadius,
+      this.a_placedEntities,
+      a_staticObs
+    );
   }
 
   public getImpassableEntityObstacles(): { f_x: number; f_z: number; f_radius: number }[] {
-    this.a_entityObstaclesBuffer.length = 0;
-    const o_heroCfg = this.o_layout.o_data.o_heroConfig;
-    const o_footCfg = this.o_layout.o_data.o_footmanConfig;
-    for (const o_ent of this.a_placedEntities) {
-      const is_impassable =
-        o_ent.sid_kind === 'hero'
-          ? (o_heroCfg?.is_impassable ?? true)
-          : (o_footCfg?.is_impassable ?? true);
-      if (is_impassable) {
-        const f_width =
-          o_ent.sid_kind === 'hero' ? (o_heroCfg?.f_width ?? 1.0) : (o_footCfg?.f_width ?? 0.9);
-        this.a_entityObstaclesBuffer.push({
-          f_x: o_ent.f_x,
-          f_z: o_ent.f_z,
-          f_radius: 0.95 * f_width,
-        });
-      }
-    }
-    return this.a_entityObstaclesBuffer;
+    return this.o_mobSimulation.getImpassableEntityObstacles(this.o_layout, this.a_placedEntities);
   }
 
   public dispose(): void {
@@ -3581,57 +3498,18 @@ export class MapEditorController {
   }
 
   private clearEventRouteVisuals(): void {
-    this.a_eventWaypointMeshes.forEach((o_mesh) => {
-      o_mesh.dispose();
-    });
-    this.a_eventWaypointMeshes.length = 0;
-    if (this.o_eventRouteLine) {
-      this.o_eventRouteLine.dispose();
-      this.o_eventRouteLine = null;
-    }
+    this.o_visualsManager.clearEventRouteVisuals();
   }
 
   private rebuildEventRouteVisuals(
     a_waypoints: ISpawnPointWaypoint[],
     o_spawnCoords: { f_x: number; f_z: number } | null
   ): void {
-    this.clearEventRouteVisuals();
-    if (!this.is_eventEditorOpen && !this.is_devModeOpen) {
-      return;
-    }
-
-    const a_linePoints: Vector3[] = [];
-    if (o_spawnCoords) {
-      a_linePoints.push(new Vector3(o_spawnCoords.f_x, 0.2, o_spawnCoords.f_z));
-    }
-
-    const o_wpMat = new StandardMaterial('event_wp_mat', this.o_scene);
-    o_wpMat.diffuseColor = new Color3(0.05, 0.05, 0.05);
-    o_wpMat.emissiveColor = new Color3(0.02, 0.02, 0.02);
-
-    a_waypoints.forEach((o_wp, i_idx) => {
-      const o_wpMesh = MeshBuilder.CreateCylinder(
-        `event_wp_${i_idx}`,
-        { diameter: 1.1, height: 0.22, tessellation: 16 },
-        this.o_scene
-      );
-      o_wpMesh.position.set(o_wp.f_x, 0.12, o_wp.f_z);
-      o_wpMesh.material = o_wpMat;
-      o_wpMesh.isPickable = false;
-      this.a_eventWaypointMeshes.push(o_wpMesh);
-      a_linePoints.push(new Vector3(o_wp.f_x, 0.2, o_wp.f_z));
-    });
-
-    if (a_linePoints.length >= 2) {
-      const o_dashed = MeshBuilder.CreateDashedLines(
-        'event_route_line',
-        { points: a_linePoints, dashSize: 2, gapSize: 1, dashNb: 80 },
-        this.o_scene
-      );
-      o_dashed.color = new Color3(0.05, 0.05, 0.05);
-      o_dashed.isPickable = false;
-      this.o_eventRouteLine = o_dashed;
-    }
+    this.o_visualsManager.rebuildEventRouteVisuals(
+      this.is_eventEditorOpen || this.is_devModeOpen,
+      o_spawnCoords ?? undefined,
+      a_waypoints
+    );
   }
 }
 

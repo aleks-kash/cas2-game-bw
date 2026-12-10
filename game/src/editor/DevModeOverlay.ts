@@ -7,6 +7,7 @@ export interface IDevModeOverlayCallbacks {
   fn_onOpenItemEditor?: () => void;
   fn_onOpenEventEditor?: () => void;
   fn_onVisionModeChange?: (sid_mode: 'individual' | 'merged') => void;
+  fn_onShowMobHealthBarChange?: (is_visible: boolean) => void;
 }
 
 /**
@@ -103,6 +104,21 @@ export class DevModeOverlay {
     o_visionGroup.appendChild(
       createRadio('merged', 'Объединённая область видимости', false)
     );
+
+    const o_hpLabel = document.createElement('label');
+    o_hpLabel.className = 'editor-checkbox-row';
+    const o_hpCheckbox = document.createElement('input');
+    o_hpCheckbox.type = 'checkbox';
+    o_hpCheckbox.checked = false;
+    o_hpCheckbox.addEventListener('change', () => {
+      o_callbacks.fn_onShowMobHealthBarChange?.(o_hpCheckbox.checked);
+    });
+    const o_hpSpan = document.createElement('span');
+    o_hpSpan.textContent = 'Полоска здоровья над мобами';
+    o_hpLabel.appendChild(o_hpCheckbox);
+    o_hpLabel.appendChild(o_hpSpan);
+    o_visionGroup.appendChild(o_hpLabel);
+
     this.o_menuPanelEl.appendChild(o_visionGroup);
 
     o_container.appendChild(this.o_menuPanelEl);

@@ -12,10 +12,14 @@ import { MeshColorHelper } from '../map/MeshColorHelper';
 export class FootmanView {
   private static readonly o_teamMatCache = new Map<string, StandardMaterial>();
   private static o_sharedVisionMat: StandardMaterial | null = null;
+  private static o_sharedHpBgMat: StandardMaterial | null = null;
+  private static o_sharedHpFillMat: StandardMaterial | null = null;
   private static o_templateMesh: Mesh | null = null;
 
   private readonly o_mesh: Mesh;
   private readonly o_visionMesh: Mesh;
+  private o_hpBgMesh: Mesh | null = null;
+  private o_hpFillMesh: Mesh | null = null;
 
   public constructor(
     o_scene: Scene,
@@ -194,11 +198,79 @@ export class FootmanView {
     }
   }
 
+  public setHealthBarVisible(is_visible: boolean, f_hpRatio = 1): void {
+    if (!is_visible) {
+      if (this.o_hpBgMesh) {
+        this.o_hpBgMesh.setEnabled(false);
+      }
+      return;
+    }
+
+    if (!this.o_hpBgMesh || this.o_hpBgMesh.isDisposed()) {
+      const o_scene = this.o_mesh.getScene();
+      if (
+        !FootmanView.o_sharedHpBgMat ||
+        FootmanView.o_sharedHpBgMat.getScene() !== o_scene
+      ) {
+        const o_bgMat = new StandardMaterial('footman_hp_bg_mat', o_scene);
+        o_bgMat.diffuseColor = new Color3(0, 0, 0);
+        o_bgMat.emissiveColor = new Color3(0, 0, 0);
+        o_bgMat.specularColor = new Color3(0, 0, 0);
+        o_bgMat.disableLighting = true;
+        FootmanView.o_sharedHpBgMat = o_bgMat;
+      }
+      if (
+        !FootmanView.o_sharedHpFillMat ||
+        FootmanView.o_sharedHpFillMat.getScene() !== o_scene
+      ) {
+        const o_fillMat = new StandardMaterial('footman_hp_fill_mat', o_scene);
+        o_fillMat.diffuseColor = new Color3(0.9, 0.15, 0.15);
+        o_fillMat.emissiveColor = new Color3(0.9, 0.15, 0.15);
+        o_fillMat.specularColor = new Color3(0, 0, 0);
+        o_fillMat.disableLighting = true;
+        FootmanView.o_sharedHpFillMat = o_fillMat;
+      }
+
+      const o_bg = MeshBuilder.CreatePlane(
+        'footman_hp_bg',
+        { width: 1.35, height: 0.16 },
+        o_scene
+      );
+      o_bg.material = FootmanView.o_sharedHpBgMat;
+      o_bg.parent = this.o_mesh;
+      o_bg.position.set(0, 2.55, 0);
+      o_bg.billboardMode = Mesh.BILLBOARDMODE_ALL;
+      o_bg.isPickable = false;
+
+      const o_fill = MeshBuilder.CreatePlane(
+        'footman_hp_fill',
+        { width: 1.25, height: 0.1 },
+        o_scene
+      );
+      o_fill.material = FootmanView.o_sharedHpFillMat;
+      o_fill.parent = o_bg;
+      o_fill.position.set(0, 0, -0.01);
+      o_fill.isPickable = false;
+
+      this.o_hpBgMesh = o_bg;
+      this.o_hpFillMesh = o_fill;
+    }
+
+    this.o_hpBgMesh.setEnabled(true);
+    if (this.o_hpFillMesh) {
+      const f_clamped = Math.max(0, Math.min(1, f_hpRatio));
+      this.o_hpFillMesh.scaling.x = f_clamped;
+      this.o_hpFillMesh.position.x = -0.625 * (1 - f_clamped);
+    }
+  }
+
   public setScale(f_width: number, f_height: number): void {
     this.o_mesh.scaling.set(f_width, f_height, f_width);
   }
 
   public dispose(): void {
+    this.o_hpFillMesh?.dispose(false, false);
+    this.o_hpBgMesh?.dispose(false, false);
     this.o_mesh.dispose(false, true);
     this.o_visionMesh.dispose(false, true);
   }

@@ -12,6 +12,7 @@ export interface ISpawnPointWaypoint {
 export interface ISpawnPointConfig {
   f_x: number;
   f_z: number;
+  sid_team?: string;
   sid_condition: 'continuous' | 'quiet';
   i_intervalSec: number;
   f_quietRadius: number;
@@ -229,8 +230,8 @@ export class EventEditorOverlay {
 
     const o_mobGroupSection = document.createElement('div');
     o_mobGroupSection.style.display = 'none';
-    o_mobGroupSection.style.flexDirection = 'row';
-    o_mobGroupSection.style.gap = '12px';
+    o_mobGroupSection.style.flexDirection = 'column';
+    o_mobGroupSection.style.gap = '10px';
     o_mobGroupSection.style.flex = '1';
     o_mobGroupSection.style.minHeight = '0';
 
@@ -357,8 +358,60 @@ export class EventEditorOverlay {
     };
 
     renderMobLists();
-    o_mobGroupSection.appendChild(o_availableMobsCol);
-    o_mobGroupSection.appendChild(o_selectedMobsCol);
+
+    const o_teamRow = document.createElement('div');
+    o_teamRow.style.display = 'flex';
+    o_teamRow.style.alignItems = 'center';
+    o_teamRow.style.gap = '8px';
+    o_teamRow.style.flexWrap = 'wrap';
+    o_teamRow.style.paddingBottom = '8px';
+    o_teamRow.style.borderBottom = '1px solid rgba(255, 255, 255, 0.14)';
+
+    const a_teams = [
+      { sid_team: 'sid_red', text_label: 'Красные', s_bg: 'rgba(217, 72, 72, 0.25)', s_border: '#d94848' },
+      { sid_team: 'sid_blue', text_label: 'Синие', s_bg: 'rgba(74, 133, 232, 0.25)', s_border: '#4a85e8' },
+      { sid_team: 'sid_green', text_label: 'Зелёные', s_bg: 'rgba(73, 182, 101, 0.25)', s_border: '#49b665' },
+      { sid_team: 'sid_neutral', text_label: 'Нейтральная', s_bg: 'rgba(139, 90, 43, 0.3)', s_border: '#8b5a2b' },
+    ];
+    let sid_selectedTeam = 'sid_red';
+    const a_teamBtns = new Map<string, HTMLButtonElement>();
+    const applyTeamVisual = (): void => {
+      for (const [sid_key, o_btn] of a_teamBtns.entries()) {
+        const is_sel = sid_key === sid_selectedTeam;
+        o_btn.classList.toggle('active', is_sel);
+        o_btn.style.boxShadow = is_sel ? '0 0 0 2px #ffffff' : 'none';
+        o_btn.style.opacity = is_sel ? '1' : '0.55';
+      }
+    };
+    for (const o_team of a_teams) {
+      const o_teamBtn = document.createElement('button');
+      o_teamBtn.type = 'button';
+      o_teamBtn.className = 'editor-btn';
+      o_teamBtn.textContent = o_team.text_label;
+      o_teamBtn.style.background = o_team.s_bg;
+      o_teamBtn.style.borderColor = o_team.s_border;
+      o_teamBtn.addEventListener('click', () => {
+        sid_selectedTeam = o_team.sid_team;
+        if (this.i_activeSpawnIndex >= 0 && this.a_spawnPoints[this.i_activeSpawnIndex]) {
+          this.a_spawnPoints[this.i_activeSpawnIndex].sid_team = sid_selectedTeam;
+        }
+        applyTeamVisual();
+      });
+      a_teamBtns.set(o_team.sid_team, o_teamBtn);
+      o_teamRow.appendChild(o_teamBtn);
+    }
+    applyTeamVisual();
+    o_mobGroupSection.appendChild(o_teamRow);
+
+    const o_mobsColsRow = document.createElement('div');
+    o_mobsColsRow.style.display = 'flex';
+    o_mobsColsRow.style.flexDirection = 'row';
+    o_mobsColsRow.style.gap = '12px';
+    o_mobsColsRow.style.flex = '1';
+    o_mobsColsRow.style.minHeight = '0';
+    o_mobsColsRow.appendChild(o_availableMobsCol);
+    o_mobsColsRow.appendChild(o_selectedMobsCol);
+    o_mobGroupSection.appendChild(o_mobsColsRow);
 
     const selectSection = (sid_section: 'conditions' | 'mob_group' | 'action'): void => {
       const is_conditions = sid_section === 'conditions';

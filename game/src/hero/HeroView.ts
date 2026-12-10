@@ -10,8 +10,13 @@ import { MeshColorHelper } from '../map/MeshColorHelper';
  * Low-poly wizard hero stub mesh scaled larger than regular lane mobs.
  */
 export class HeroView {
+  private static o_sharedHpBgMat: StandardMaterial | null = null;
+  private static o_sharedHpFillMat: StandardMaterial | null = null;
+
   private readonly o_mesh: Mesh;
   private readonly o_visionMesh: Mesh;
+  private o_hpBgMesh: Mesh | null = null;
+  private o_hpFillMesh: Mesh | null = null;
   private f_lastX: number;
   private f_lastZ: number;
   private f_lastFacing: number;
@@ -190,7 +195,61 @@ export class HeroView {
     }
   }
 
+  public setHealthBarVisible(is_visible: boolean, f_hpRatio = 1): void {
+    if (!is_visible) {
+      if (this.o_hpBgMesh) {
+        this.o_hpBgMesh.setEnabled(false);
+      }
+      return;
+    }
+
+    if (!this.o_hpBgMesh || this.o_hpBgMesh.isDisposed()) {
+      const o_scene = this.o_mesh.getScene();
+      if (!HeroView.o_sharedHpBgMat || HeroView.o_sharedHpBgMat.getScene() !== o_scene) {
+        const o_bgMat = new StandardMaterial('hero_hp_bg_mat', o_scene);
+        o_bgMat.diffuseColor = new Color3(0, 0, 0);
+        o_bgMat.emissiveColor = new Color3(0, 0, 0);
+        o_bgMat.specularColor = new Color3(0, 0, 0);
+        o_bgMat.disableLighting = true;
+        HeroView.o_sharedHpBgMat = o_bgMat;
+      }
+      if (!HeroView.o_sharedHpFillMat || HeroView.o_sharedHpFillMat.getScene() !== o_scene) {
+        const o_fillMat = new StandardMaterial('hero_hp_fill_mat', o_scene);
+        o_fillMat.diffuseColor = new Color3(0.9, 0.15, 0.15);
+        o_fillMat.emissiveColor = new Color3(0.9, 0.15, 0.15);
+        o_fillMat.specularColor = new Color3(0, 0, 0);
+        o_fillMat.disableLighting = true;
+        HeroView.o_sharedHpFillMat = o_fillMat;
+      }
+
+      const o_bg = MeshBuilder.CreatePlane('hero_hp_bg', { width: 1.5, height: 0.18 }, o_scene);
+      o_bg.material = HeroView.o_sharedHpBgMat;
+      o_bg.parent = this.o_mesh;
+      o_bg.position.set(0, 4.2, 0);
+      o_bg.billboardMode = Mesh.BILLBOARDMODE_ALL;
+      o_bg.isPickable = false;
+
+      const o_fill = MeshBuilder.CreatePlane('hero_hp_fill', { width: 1.4, height: 0.12 }, o_scene);
+      o_fill.material = HeroView.o_sharedHpFillMat;
+      o_fill.parent = o_bg;
+      o_fill.position.set(0, 0, -0.01);
+      o_fill.isPickable = false;
+
+      this.o_hpBgMesh = o_bg;
+      this.o_hpFillMesh = o_fill;
+    }
+
+    this.o_hpBgMesh.setEnabled(true);
+    if (this.o_hpFillMesh) {
+      const f_clamped = Math.max(0, Math.min(1, f_hpRatio));
+      this.o_hpFillMesh.scaling.x = f_clamped;
+      this.o_hpFillMesh.position.x = -0.7 * (1 - f_clamped);
+    }
+  }
+
   public dispose(): void {
+    this.o_hpFillMesh?.dispose(false, false);
+    this.o_hpBgMesh?.dispose(false, false);
     this.o_mesh.dispose(false, true);
     this.o_visionMesh.dispose(false, true);
   }
