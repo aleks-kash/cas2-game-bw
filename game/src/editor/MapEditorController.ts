@@ -100,6 +100,9 @@ export class MapEditorController {
     i_pathComputedIdx?: number;
     i_avoidSide?: number;
     f_smoothDirX?: number;
+    f_hp?: number;
+    f_maxHp?: number;
+    f_attackTimer?: number;
     f_smoothDirZ?: number;
   }>;
   private i_selectedEntityIdx: number;
@@ -132,6 +135,7 @@ export class MapEditorController {
   private readonly o_overlayCoordinator: EditorOverlayCoordinator;
   private sid_visionMode: 'individual' | 'merged';
   private is_showMobHealthBar = false;
+  private f_heroHp: number | null = null;
   private is_entityEditorOpen: boolean;
   private is_buildingEditorOpen: boolean;
   private is_magicEditorOpen: boolean;
@@ -3146,41 +3150,129 @@ export class MapEditorController {
     const f_heroX = this.o_heroRef.getPosX();
     const f_heroZ = this.o_heroRef.getPosZ();
     const f_heroRadius = 0.55;
+    const i_heroMaxHp = this.o_layout.o_data.o_heroConfig?.i_maxHp ?? 500;
+    if (this.f_heroHp === null) {
+      this.f_heroHp = i_heroMaxHp;
+    }
+    const f_mobVisionRadius = o_footCfg?.f_visionRadius ?? 12;
+    const i_mobDamage = o_footCfg?.i_damage ?? 12;
+    const f_mobAttackCooldown = o_footCfg?.f_attackCooldown ?? 1.0;
+    const i_mobMaxHp = o_footCfg?.i_maxHp ?? 120;
+    const f_attackRange = 2.4;
     const a_staticObs = is_blockedByObs ? this.o_layout.getImpassableObstacles() : [];
 
     for (let i_i = 0; i_i < this.a_placedEntities.length; i_i++) {
       const o_ent = this.a_placedEntities[i_i];
-      if (!o_ent.a_waypoints || o_ent.i_waypointIdx === undefined) {
+      if (o_ent.f_hp === undefined) {
+        o_ent.f_hp = i_mobMaxHp;
+        o_ent.f_maxHp = i_mobMaxHp;
+      }
+      if (o_ent.f_hp <= 0) {
         continue;
       }
-      if (o_ent.i_waypointIdx >= o_ent.a_waypoints.length) {
-        continue;
+      if (o_ent.f_attackTimer !== undefined && o_ent.f_attackTimer > 0) {
+        o_ent.f_attackTimer = Math.max(0, o_ent.f_attackTimer - f_dt);
       }
-      const o_wp = o_ent.a_waypoints[o_ent.i_waypointIdx];
-      if (is_blockedByObs && o_ent.i_pathComputedIdx !== o_ent.i_waypointIdx) {
-        o_ent.i_pathComputedIdx = o_ent.i_waypointIdx;
-        const a_subPath = ObstaclePathfinder.findPath(
-          o_ent.f_x,
-          o_ent.f_z,
-          o_wp.f_x,
-          o_wp.f_z,
-          a_staticObs,
-        );
-        if (a_subPath.length > 1) {
-          const a_inserted: ISpawnPointWaypoint[] = a_subPath.map((o_pt) => ({
-            f_x: o_pt.f_x,
-            f_z: o_pt.f_z,
-          }));
-          o_ent.a_waypoints.splice(o_ent.i_waypointIdx, 1, ...a_inserted);
-          continue;
+
+      // Check for closest enemy mob or enemy hero within vision radius
+      let f_enemyX = 0;
+      let f_enemyZ = 0;
+      let f_enemyDist = f_mobVisionRadius + 0.001;
+      let i_enemyMobIdx = -1;
+      let is_enemyHero = false;
+
+      if (o_ent.sid_team !== 'sid_blue' && this.f_heroHp > 0) {
+        const f_hd = Math.hypot(f_heroX - o_ent.f_x, f_heroZ - o_ent.f_z);
+        if (f_hd < f_enemyDist) {
+          f_enemyDist = f_hd;
+          f_enemyX = f_heroX;
+          f_enemyZ = f_heroZ;
+          is_enemyHero = true;
         }
       }
-      const f_dx = o_wp.f_x - o_ent.f_x;
-      const f_dz = o_wp.f_z - o_ent.f_z;
-      const f_dist = Math.hypot(f_dx, f_dz);
-      if (f_dist < 2.6) {
-        o_ent.i_waypointIdx += 1;
-        continue;
+
+      for (let i_j = 0; i_j < this.a_placedEntities.length; i_j++) {
+        if (i_j === i_i) {
+          continue;
+        }
+        const o_other = this.a_placedEntities[i_j];
+        if (o_other.sid_team === o_ent.sid_team || (o_other.f_hp ?? i_mobMaxHp) <= 0) {
+          continue;
+        }
+        const f_md = Math.hypot(o_other.f_x - o_ent.f_x, o_other.f_z - o_ent.f_z);
+        if (f_md < f_enemyDist) {
+          f_enemyDist = f_md;
+          f_enemyX = o_other.f_x;
+          f_enemyZ = o_other.f_z;
+          i_enemyMobIdx = i_j;
+          is_enemyHero = false;
+        }
+      }
+
+      let f_targetX = 0;
+      let f_targetZ = 0;
+      let f_dx = 0;
+      let f_dz = 0;
+      let f_dist = 0;
+
+      if (is_enemyHero || i_enemyMobIdx >= 0) {
+        if (f_enemyDist <= f_attackRange) {
+          if ((o_ent.f_attackTimer ?? 0) <= 0) {
+            o_ent.f_attackTimer = f_mobAttackCooldown;
+            if (is_enemyHero) {
+              this.f_heroHp = Math.max(0, this.f_heroHp - i_mobDamage);
+              this.o_heroRef.setHealthBarVisible(this.is_showMobHealthBar, this.f_heroHp / i_heroMaxHp);
+            } else if (i_enemyMobIdx >= 0) {
+              const o_targetMob = this.a_placedEntities[i_enemyMobIdx];
+              const f_max = o_targetMob.f_maxHp ?? i_mobMaxHp;
+              o_targetMob.f_hp = Math.max(0, (o_targetMob.f_hp ?? f_max) - i_mobDamage);
+              if (o_targetMob.o_view instanceof FootmanView) {
+                o_targetMob.o_view.setHealthBarVisible(this.is_showMobHealthBar, o_targetMob.f_hp / f_max);
+              }
+            }
+          }
+          continue;
+        }
+        f_targetX = f_enemyX;
+        f_targetZ = f_enemyZ;
+        f_dx = f_targetX - o_ent.f_x;
+        f_dz = f_targetZ - o_ent.f_z;
+        f_dist = Math.hypot(f_dx, f_dz);
+      } else {
+        if (!o_ent.a_waypoints || o_ent.i_waypointIdx === undefined) {
+          continue;
+        }
+        if (o_ent.i_waypointIdx >= o_ent.a_waypoints.length) {
+          continue;
+        }
+        const o_wp = o_ent.a_waypoints[o_ent.i_waypointIdx];
+        if (is_blockedByObs && o_ent.i_pathComputedIdx !== o_ent.i_waypointIdx) {
+          o_ent.i_pathComputedIdx = o_ent.i_waypointIdx;
+          const a_subPath = ObstaclePathfinder.findPath(
+            o_ent.f_x,
+            o_ent.f_z,
+            o_wp.f_x,
+            o_wp.f_z,
+            a_staticObs
+          );
+          if (a_subPath.length > 1) {
+            const a_inserted: ISpawnPointWaypoint[] = a_subPath.map((o_pt) => ({
+              f_x: o_pt.f_x,
+              f_z: o_pt.f_z,
+            }));
+            o_ent.a_waypoints.splice(o_ent.i_waypointIdx, 1, ...a_inserted);
+            continue;
+          }
+        }
+        f_targetX = o_wp.f_x;
+        f_targetZ = o_wp.f_z;
+        f_dx = f_targetX - o_ent.f_x;
+        f_dz = f_targetZ - o_ent.f_z;
+        f_dist = Math.hypot(f_dx, f_dz);
+        if (f_dist < 2.6) {
+          o_ent.i_waypointIdx += 1;
+          continue;
+        }
       }
       const f_step = Math.min(f_dist, f_speed * f_dt);
       const f_dirX = f_dx / f_dist;
@@ -3231,7 +3323,9 @@ export class MapEditorController {
       }
 
       const is_nearFinal =
-        o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1 && f_dist < f_mobRadius * 4.5;
+        o_ent.a_waypoints !== undefined &&
+        o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1 &&
+        f_dist < f_mobRadius * 4.5;
       if (!is_nearFinal && (f_leftBlock > 0 || f_rightBlock > 0)) {
         if (o_ent.i_avoidSide === undefined) {
           o_ent.i_avoidSide = f_rightBlock > f_leftBlock ? -1 : 1;
@@ -3371,7 +3465,7 @@ export class MapEditorController {
         o_ent.o_view.setPositionAndFacing(o_ent.f_x, o_ent.f_z, f_facing);
       }
 
-      if (o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1) {
+      if (o_ent.a_waypoints && o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1) {
         if (o_ent.f_stuckAnchorX === undefined || o_ent.f_stuckAnchorZ === undefined) {
           o_ent.f_stuckAnchorX = o_ent.f_x;
           o_ent.f_stuckAnchorZ = o_ent.f_z;
