@@ -2983,7 +2983,7 @@ export class MapEditorController {
       this.o_scene
     );
     o_plane.parent = o_marker;
-    o_plane.position.set(0, 1.9, 0);
+    o_plane.position.set(0, 3.4, 0);
     o_plane.billboardMode = Mesh.BILLBOARDMODE_ALL;
     o_plane.isPickable = false;
 
@@ -3048,16 +3048,40 @@ export class MapEditorController {
     const sid_team = 'neutral';
     const o_teamColor = this.o_layout.getTeamColor(sid_team);
     const o_footCfg = this.o_layout.o_data.o_footmanConfig;
-    let i_totalIdx = 0;
+    const f_minSpacing = 1.6;
+
+    const fn_isFreeSpot = (f_px: number, f_pz: number): boolean => {
+      for (const o_ent of this.a_placedEntities) {
+        if (Math.hypot(o_ent.f_x - f_px, o_ent.f_z - f_pz) < f_minSpacing) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const fn_findFreeSpot = (): { f_x: number; f_z: number } => {
+      if (fn_isFreeSpot(o_marker.position.x, o_marker.position.z)) {
+        return { f_x: o_marker.position.x, f_z: o_marker.position.z };
+      }
+      for (let i_ring = 1; i_ring <= 8; i_ring++) {
+        const f_r = i_ring * f_minSpacing;
+        const i_steps = 6 * i_ring;
+        for (let i_s = 0; i_s < i_steps; i_s++) {
+          const f_ang = (i_s / i_steps) * Math.PI * 2;
+          const f_cx = o_marker.position.x + Math.cos(f_ang) * f_r;
+          const f_cz = o_marker.position.z + Math.sin(f_ang) * f_r;
+          if (fn_isFreeSpot(f_cx, f_cz)) {
+            return { f_x: f_cx, f_z: f_cz };
+          }
+        }
+      }
+      return { f_x: o_marker.position.x, f_z: o_marker.position.z };
+    };
 
     for (const o_mob of o_bestCfg.a_mobs) {
       const i_count = Math.max(1, o_mob.i_count || 1);
       for (let i_i = 0; i_i < i_count; i_i++) {
-        const f_angle = i_totalIdx * 1.4;
-        const f_offset = i_totalIdx === 0 ? 0 : 1.2 + Math.floor(i_totalIdx / 6) * 0.8;
-        const f_x = o_marker.position.x + Math.cos(f_angle) * f_offset;
-        const f_z = o_marker.position.z + Math.sin(f_angle) * f_offset;
-        i_totalIdx++;
+        const { f_x, f_z } = fn_findFreeSpot();
 
         const o_foot = new FootmanView(this.o_scene, f_x, f_z, 0, o_teamColor);
         if (o_footCfg) {
