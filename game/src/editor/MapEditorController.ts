@@ -573,6 +573,9 @@ export class MapEditorController {
         } else {
           o_marker.metadata.i_zeroHoldSec = 0;
           i_remaining -= 1;
+          if (i_remaining === 0) {
+            this.spawnMobsAtMarker(o_marker);
+          }
         }
         o_marker.metadata.i_remainingSec = i_remaining;
         this.updateSpawnTimerLabel(o_marker, i_remaining);
@@ -3025,6 +3028,65 @@ export class MapEditorController {
     o_ctx.fillStyle = '#ffffff';
     o_ctx.fillText(`${i_intervalSec}`, 128, 64);
     o_tex.update();
+  }
+
+  private spawnMobsAtMarker(o_marker: Mesh): void {
+    const a_spawns = this.o_eventEditorOverlay.getSpawnPoints();
+    let o_bestCfg: ISpawnPointConfig | null = null;
+    let f_bestDist = 2.0;
+    for (const o_pt of a_spawns) {
+      const f_dist = Math.hypot(o_pt.f_x - o_marker.position.x, o_pt.f_z - o_marker.position.z);
+      if (f_dist < f_bestDist) {
+        f_bestDist = f_dist;
+        o_bestCfg = o_pt;
+      }
+    }
+    if (!o_bestCfg || o_bestCfg.a_mobs.length === 0) {
+      return;
+    }
+
+    const sid_team = 'neutral';
+    const o_teamColor = this.o_layout.getTeamColor(sid_team);
+    const o_footCfg = this.o_layout.o_data.o_footmanConfig;
+    let i_totalIdx = 0;
+
+    for (const o_mob of o_bestCfg.a_mobs) {
+      const i_count = Math.max(1, o_mob.i_count || 1);
+      for (let i_i = 0; i_i < i_count; i_i++) {
+        const f_angle = i_totalIdx * 1.4;
+        const f_offset = i_totalIdx === 0 ? 0 : 1.2 + Math.floor(i_totalIdx / 6) * 0.8;
+        const f_x = o_marker.position.x + Math.cos(f_angle) * f_offset;
+        const f_z = o_marker.position.z + Math.sin(f_angle) * f_offset;
+        i_totalIdx++;
+
+        const o_foot = new FootmanView(this.o_scene, f_x, f_z, 0, o_teamColor);
+        if (o_footCfg) {
+          o_foot.setScale(o_footCfg.f_width, o_footCfg.f_height);
+        }
+        this.a_placedEntities.push({
+          sid_kind: o_mob.sid_id,
+          sid_team,
+          f_x,
+          f_z,
+          o_view: o_foot,
+        });
+        const o_entRef = this.a_placedEntities[this.a_placedEntities.length - 1];
+        this.o_registry?.register({
+          sid_id: `spawned_${o_mob.sid_id}_${Date.now()}_${Math.random()}`,
+          text_name: o_mob.text_name || 'Пехотинец',
+          get text_role(): string {
+            return `Моб · Скорость: ${o_footCfg?.f_moveSpeed ?? 8}`;
+          },
+          get text_hp(): string {
+            const i_hp = o_footCfg?.i_maxHp ?? 120;
+            return `Здоровье: ${i_hp} / ${i_hp}`;
+          },
+          f_pickRadius: 1.8,
+          getPosX: (): number => o_entRef.f_x,
+          getPosZ: (): number => o_entRef.f_z,
+        });
+      }
+    }
   }
 
   public dispose(): void {

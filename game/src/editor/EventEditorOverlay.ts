@@ -1100,6 +1100,11 @@ export class EventEditorOverlay {
   }
 
   public getSpawnPoints(): ISpawnPointConfig[] {
+    if (this.i_activeSpawnIndex >= 0 && this.i_activeSpawnIndex < this.a_spawnPoints.length) {
+      this.a_spawnPoints[this.i_activeSpawnIndex].a_mobs = this.a_selectedMobsRef.map((o_m) => ({
+        ...o_m,
+      }));
+    }
     return this.a_spawnPoints.map((o_pt) => structuredClone(o_pt));
   }
 
