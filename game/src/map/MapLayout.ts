@@ -466,6 +466,7 @@ function distanceToPolyline(
 export class MapLayout {
   public readonly o_data: IMapLayoutData;
   private a_spawnPoints: unknown[];
+  private a_cachedObstacles: IMapObstacle[] | null = null;
 
   public constructor(o_rng: SeededRandom) {
     const f_mapSize = 200;
@@ -875,7 +876,14 @@ export class MapLayout {
     this.a_spawnPoints = a_spawnPoints;
   }
 
+  public invalidateObstacleCache(): void {
+    this.a_cachedObstacles = null;
+  }
+
   public getImpassableObstacles(): IMapObstacle[] {
+    if (this.a_cachedObstacles) {
+      return this.a_cachedObstacles;
+    }
     const a_obstacles: IMapObstacle[] = [];
     const o_scales = this.o_data.o_objectScales;
 
@@ -919,6 +927,7 @@ export class MapLayout {
     collect('bases', 6.5, this.o_data.a_bases);
     collect('grass', 0.6, this.o_data.a_grass);
 
+    this.a_cachedObstacles = a_obstacles;
     return a_obstacles;
   }
 

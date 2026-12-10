@@ -43,6 +43,7 @@ export class Game {
   private readonly o_mergedVision: MergedVisionIndicator;
   private readonly o_hud: HudOverlay;
   private readonly o_loadingScreen: LoadingScreen;
+  private readonly a_combinedObstacles: { f_x: number; f_z: number; f_radius: number }[] = [];
   private readonly fn_onResize: () => void;
   private o_devEditor: IDevEditorHandle | null;
 
@@ -102,10 +103,7 @@ export class Game {
           f_x,
           f_z,
           is_queued,
-          [
-            ...this.o_layout.getImpassableObstacles(),
-            ...(this.o_devEditor?.getImpassableEntityObstacles() ?? []),
-          ]
+          this.getCombinedObstacles()
         );
       },
       (): boolean => this.o_devEditor?.isActive() ?? false
@@ -234,10 +232,7 @@ export class Game {
       this.o_mapWorld.setTowerVisionVisible(is_individualVision);
       this.o_heroController.update(
         f_deltaSeconds,
-        [
-          ...this.o_layout.getImpassableObstacles(),
-          ...(this.o_devEditor?.getImpassableEntityObstacles() ?? []),
-        ],
+        this.getCombinedObstacles(),
         is_devMode,
         is_individualVision
       );
@@ -265,6 +260,22 @@ export class Game {
       this.o_scene.render();
       this.o_hud.update(f_deltaMs, this.o_engine.getFps());
     });
+  }
+
+  private getCombinedObstacles(): readonly { f_x: number; f_z: number; f_radius: number }[] {
+    const a_static = this.o_layout.getImpassableObstacles();
+    const a_entities = this.o_devEditor?.getImpassableEntityObstacles();
+    if (!a_entities || a_entities.length === 0) {
+      return a_static;
+    }
+    this.a_combinedObstacles.length = 0;
+    for (let i_i = 0; i_i < a_static.length; i_i++) {
+      this.a_combinedObstacles.push(a_static[i_i]);
+    }
+    for (let i_i = 0; i_i < a_entities.length; i_i++) {
+      this.a_combinedObstacles.push(a_entities[i_i]);
+    }
+    return this.a_combinedObstacles;
   }
 
   public dispose(): void {

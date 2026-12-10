@@ -10,6 +10,9 @@ import { MeshColorHelper } from '../map/MeshColorHelper';
  * Low-poly footman mob stub mesh with armor, helmet, shield, and sword.
  */
 export class FootmanView {
+  private static readonly o_teamMatCache = new Map<string, StandardMaterial>();
+  private static o_sharedVisionMat: StandardMaterial | null = null;
+
   private readonly o_mesh: Mesh;
   private readonly o_visionMesh: Mesh;
 
@@ -87,23 +90,30 @@ export class FootmanView {
       throw new Error('Не удалось собрать меш пехотинца');
     }
 
-    const o_mat = new StandardMaterial('footman_mat', o_scene);
-    if (o_teamColor) {
-      o_mat.diffuseColor = new Color3(
-        0.3 + o_teamColor.f_r * 0.7,
-        0.3 + o_teamColor.f_g * 0.7,
-        0.3 + o_teamColor.f_b * 0.7
-      );
-      o_mat.emissiveColor = new Color3(
-        o_teamColor.f_r * 0.75,
-        o_teamColor.f_g * 0.75,
-        o_teamColor.f_b * 0.75
-      );
-    } else {
-      o_mat.diffuseColor = Color3.White();
+    const s_colorKey = o_teamColor
+      ? `${o_teamColor.f_r.toFixed(2)}_${o_teamColor.f_g.toFixed(2)}_${o_teamColor.f_b.toFixed(2)}`
+      : 'default';
+    let o_mat = FootmanView.o_teamMatCache.get(s_colorKey);
+    if (!o_mat || o_mat.getScene() !== o_scene) {
+      o_mat = new StandardMaterial(`footman_mat_${s_colorKey}`, o_scene);
+      if (o_teamColor) {
+        o_mat.diffuseColor = new Color3(
+          0.3 + o_teamColor.f_r * 0.7,
+          0.3 + o_teamColor.f_g * 0.7,
+          0.3 + o_teamColor.f_b * 0.7
+        );
+        o_mat.emissiveColor = new Color3(
+          o_teamColor.f_r * 0.75,
+          o_teamColor.f_g * 0.75,
+          o_teamColor.f_b * 0.75
+        );
+      } else {
+        o_mat.diffuseColor = Color3.White();
+      }
+      o_mat.specularColor = new Color3(0.2, 0.2, 0.2);
+      o_mat.freeze();
+      FootmanView.o_teamMatCache.set(s_colorKey, o_mat);
     }
-    o_mat.specularColor = new Color3(0.2, 0.2, 0.2);
-    o_mat.freeze();
 
     o_merged.name = 'mob_footman';
     o_merged.material = o_mat;
@@ -113,20 +123,23 @@ export class FootmanView {
 
     this.o_mesh = o_merged;
 
-    const o_visionMat = new StandardMaterial('footman_vision_mat', o_scene);
-    o_visionMat.emissiveColor = new Color3(0.25, 0.85, 1.0);
-    o_visionMat.diffuseColor = new Color3(0.25, 0.85, 1.0);
-    o_visionMat.specularColor = Color3.Black();
-    o_visionMat.disableLighting = true;
-    o_visionMat.alpha = 0.45;
-    o_visionMat.freeze();
+    if (!FootmanView.o_sharedVisionMat || FootmanView.o_sharedVisionMat.getScene() !== o_scene) {
+      const o_visionMat = new StandardMaterial('footman_vision_mat', o_scene);
+      o_visionMat.emissiveColor = new Color3(0.25, 0.85, 1.0);
+      o_visionMat.diffuseColor = new Color3(0.25, 0.85, 1.0);
+      o_visionMat.specularColor = Color3.Black();
+      o_visionMat.disableLighting = true;
+      o_visionMat.alpha = 0.45;
+      o_visionMat.freeze();
+      FootmanView.o_sharedVisionMat = o_visionMat;
+    }
 
     this.o_visionMesh = MeshBuilder.CreateTorus(
       'footman_vision_ring',
       { diameter: 2, thickness: 0.06, tessellation: 48 },
       o_scene
     );
-    this.o_visionMesh.material = o_visionMat;
+    this.o_visionMesh.material = FootmanView.o_sharedVisionMat;
     this.o_visionMesh.isPickable = false;
     this.o_visionMesh.position.set(f_startX, 0.06, f_startZ);
     this.o_visionMesh.setEnabled(false);
