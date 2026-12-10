@@ -117,7 +117,9 @@ export class MapEditorController {
   private is_pickingEventWaypoint: boolean;
   private readonly o_eventSpawnMarkerMesh: Mesh;
   private readonly o_eventSpawnRadiusMesh: Mesh;
+  private has_activeSpawnRadius: boolean;
   private readonly a_placedEventSpawnMarkers: Mesh[];
+  private i_spawnTimerIntervalId: number;
   private o_activeEventSpawnMarker: Mesh | null;
   private readonly a_eventWaypointMeshes: Mesh[];
   private o_eventRouteLine: LinesMesh | null;
@@ -537,6 +539,32 @@ export class MapEditorController {
     this.is_pickingEventSpawn = false;
     this.is_pickingEventWaypoint = false;
     this.a_placedEventSpawnMarkers = [];
+    this.i_spawnTimerIntervalId = window.setInterval(() => {
+      for (const o_marker of this.a_placedEventSpawnMarkers) {
+        if (!o_marker.isEnabled() || !o_marker.metadata) {
+          continue;
+        }
+        const i_interval = Number(o_marker.metadata.i_intervalSec) || 10;
+        let i_remaining = Number(o_marker.metadata.i_remainingSec);
+        if (!Number.isFinite(i_remaining)) {
+          i_remaining = i_interval;
+        }
+        if (i_remaining <= 0) {
+          const i_hold = Number(o_marker.metadata.i_zeroHoldSec) || 0;
+          if (i_hold < 1) {
+            o_marker.metadata.i_zeroHoldSec = i_hold + 1;
+          } else {
+            o_marker.metadata.i_zeroHoldSec = 0;
+            i_remaining = i_interval;
+          }
+        } else {
+          o_marker.metadata.i_zeroHoldSec = 0;
+          i_remaining -= 1;
+        }
+        o_marker.metadata.i_remainingSec = i_remaining;
+        this.updateSpawnTimerLabel(o_marker, i_remaining);
+      }
+    }, 1000);
     this.o_activeEventSpawnMarker = null;
     this.a_eventWaypointMeshes = [];
     this.o_eventRouteLine = null;
@@ -575,6 +603,24 @@ export class MapEditorController {
     o_outerRing.isPickable = false;
     o_outerRing.parent = this.o_eventSpawnMarkerMesh;
 
+    const o_thirdRing = MeshBuilder.CreateTorus(
+      'event_spawn_third_ring',
+      { diameter: 4.2, thickness: 0.1, tessellation: 40 },
+      o_scene
+    );
+    o_thirdRing.material = o_ringMat;
+    o_thirdRing.isPickable = false;
+    o_thirdRing.parent = this.o_eventSpawnMarkerMesh;
+
+    const o_fourthRing = MeshBuilder.CreateTorus(
+      'event_spawn_fourth_ring',
+      { diameter: 5.3, thickness: 0.08, tessellation: 44 },
+      o_scene
+    );
+    o_fourthRing.material = o_ringMat;
+    o_fourthRing.isPickable = false;
+    o_fourthRing.parent = this.o_eventSpawnMarkerMesh;
+
     this.o_eventSpawnMarkerMesh.setEnabled(false);
 
     this.o_eventSpawnRadiusMesh = MeshBuilder.CreateTorus(
@@ -589,6 +635,7 @@ export class MapEditorController {
     this.o_eventSpawnRadiusMesh.material = o_radiusMat;
     this.o_eventSpawnRadiusMesh.isPickable = false;
     this.o_eventSpawnRadiusMesh.setEnabled(false);
+    this.has_activeSpawnRadius = false;
     this.o_objectEditor = new ObjectEditorController(o_scene, o_hudRoot, o_layout, o_mapWorld, {
       fn_onSave: (): Promise<void> => this.saveToDisk(),
       fn_onBack: (): void => {
@@ -782,13 +829,37 @@ export class MapEditorController {
         is_visible: boolean,
         o_spawnCoords: { f_x: number; f_z: number } | null
       ): void => {
-        if (!this.is_eventEditorOpen || !is_visible || !o_spawnCoords) {
+        this.has_activeSpawnRadius = is_visible && Boolean(o_spawnCoords);
+        if (!(this.is_eventEditorOpen || this.is_devModeOpen) || !is_visible || !o_spawnCoords) {
           this.o_eventSpawnRadiusMesh.setEnabled(false);
           return;
         }
         this.o_eventSpawnRadiusMesh.position.set(o_spawnCoords.f_x, 0.08, o_spawnCoords.f_z);
         this.o_eventSpawnRadiusMesh.scaling.set(f_radius, 1, f_radius);
         this.o_eventSpawnRadiusMesh.setEnabled(true);
+      },
+      fn_onSpawnIntervalChange: (
+        i_intervalSec: number,
+        o_spawnCoords: { f_x: number; f_z: number } | null
+      ): void => {
+        let o_target = this.o_activeEventSpawnMarker;
+        if (!o_target && o_spawnCoords) {
+          let f_bestDist = 2.0;
+          for (const o_marker of this.a_placedEventSpawnMarkers) {
+            const f_dist = Math.hypot(o_marker.position.x - o_spawnCoords.f_x, o_marker.position.z - o_spawnCoords.f_z);
+            if (f_dist < f_bestDist) {
+              f_bestDist = f_dist;
+              o_target = o_marker;
+            }
+          }
+        }
+        if (o_target) {
+          if (o_target.metadata) {
+            o_target.metadata.i_intervalSec = i_intervalSec;
+            o_target.metadata.i_remainingSec = i_intervalSec;
+          }
+          this.updateSpawnTimerLabel(o_target, i_intervalSec);
+        }
       },
     });
     this.o_devModeOverlay = new DevModeOverlay(o_hudRoot, {
@@ -886,6 +957,7 @@ export class MapEditorController {
               );
               o_placedMarker.isPickable = false;
               o_placedMarker.setEnabled(true);
+              this.attachSpawnTimerLabel(o_placedMarker, 10);
               this.a_placedEventSpawnMarkers.push(o_placedMarker);
               this.o_activeEventSpawnMarker = o_placedMarker;
             }
@@ -1395,6 +1467,12 @@ export class MapEditorController {
     this.o_devModeOverlay.setBannerVisible(is_open);
     if (is_open) {
       this.o_devModeOverlay.setMenuVisible(true);
+      this.a_placedEventSpawnMarkers.forEach((o_marker) => {
+        o_marker.setEnabled(true);
+      });
+      if (this.has_activeSpawnRadius) {
+        this.o_eventSpawnRadiusMesh.setEnabled(true);
+      }
     } else {
       this.o_devModeOverlay.setMenuVisible(false);
       this.setObjectEditorOpen(false);
@@ -1486,11 +1564,13 @@ export class MapEditorController {
     this.is_pickingEventSpawn = false;
     this.is_pickingEventWaypoint = false;
     this.o_eventSpawnMarkerMesh.setEnabled(false);
-    if (!is_open) {
+    if (!is_open && !this.is_devModeOpen) {
       this.o_eventSpawnRadiusMesh.setEnabled(false);
+    } else if (this.has_activeSpawnRadius) {
+      this.o_eventSpawnRadiusMesh.setEnabled(true);
     }
     this.a_placedEventSpawnMarkers.forEach((o_marker) => {
-      o_marker.setEnabled(is_open);
+      o_marker.setEnabled(is_open || this.is_devModeOpen);
     });
     this.a_eventWaypointMeshes.forEach((o_mesh) => {
       o_mesh.setEnabled(is_open);
@@ -2850,7 +2930,62 @@ export class MapEditorController {
     this.o_overlay.setStatus('Файл map.json скачан');
   }
 
+  private attachSpawnTimerLabel(o_marker: Mesh, i_intervalSec: number): void {
+    const o_plane = MeshBuilder.CreatePlane(
+      `${o_marker.name}_timer_label`,
+      { width: 4.0, height: 2.0 },
+      this.o_scene
+    );
+    o_plane.parent = o_marker;
+    o_plane.position.set(0, 1.9, 0);
+    o_plane.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    o_plane.isPickable = false;
+
+    const o_tex = new DynamicTexture(
+      `${o_marker.name}_timer_tex`,
+      { width: 256, height: 128 },
+      this.o_scene,
+      false
+    );
+    o_tex.hasAlpha = true;
+
+    const o_mat = new StandardMaterial(`${o_marker.name}_timer_mat`, this.o_scene);
+    o_mat.diffuseTexture = o_tex;
+    o_mat.emissiveTexture = o_tex;
+    o_mat.opacityTexture = o_tex;
+    o_mat.disableLighting = true;
+    o_mat.backFaceCulling = false;
+    o_plane.material = o_mat;
+
+    o_marker.metadata = {
+      ...(o_marker.metadata || {}),
+      o_timerTex: o_tex,
+      i_intervalSec,
+      i_remainingSec: i_intervalSec,
+    };
+    this.updateSpawnTimerLabel(o_marker, i_intervalSec);
+  }
+
+  private updateSpawnTimerLabel(o_marker: Mesh, i_intervalSec: number): void {
+    const o_tex = o_marker.metadata?.o_timerTex as DynamicTexture | undefined;
+    if (!o_tex) {
+      return;
+    }
+    const o_ctx = o_tex.getContext();
+    o_ctx.clearRect(0, 0, 256, 128);
+    o_ctx.font = 'bold 104px sans-serif';
+    o_ctx.textAlign = 'center';
+    o_ctx.textBaseline = 'middle';
+    o_ctx.lineWidth = 12;
+    o_ctx.strokeStyle = 'rgba(10, 16, 24, 0.9)';
+    o_ctx.strokeText(`${i_intervalSec}`, 128, 64);
+    o_ctx.fillStyle = '#ffffff';
+    o_ctx.fillText(`${i_intervalSec}`, 128, 64);
+    o_tex.update();
+  }
+
   public dispose(): void {
+    window.clearInterval(this.i_spawnTimerIntervalId);
     window.removeEventListener('keydown', this.fn_onKeyDown);
     this.o_canvas.removeEventListener('pointerdown', this.fn_onPointerDown);
     this.o_canvas.removeEventListener('dblclick', this.fn_onDoubleClick);

@@ -40,6 +40,10 @@ export interface IEventEditorOverlayCallbacks {
     is_visible: boolean,
     o_spawnCoords: { f_x: number; f_z: number } | null
   ) => void;
+  fn_onSpawnIntervalChange?: (
+    i_intervalSec: number,
+    o_spawnCoords: { f_x: number; f_z: number } | null
+  ) => void;
 }
 
 /**
@@ -464,12 +468,22 @@ export class EventEditorOverlay {
     o_intervalSlider.step = '1';
     o_intervalSlider.value = '10';
 
+    const fn_notifyIntervalChange = (i_val: number): void => {
+      const o_coords =
+        this.i_activeSpawnIndex >= 0 && this.i_activeSpawnIndex < this.a_spawnPoints.length
+          ? this.a_spawnPoints[this.i_activeSpawnIndex].o_coords
+          : null;
+      o_callbacks.fn_onSpawnIntervalChange?.(i_val, o_coords);
+    };
+
     o_intervalSlider.addEventListener('input', () => {
       o_intervalNum.value = o_intervalSlider.value;
+      fn_notifyIntervalChange(Math.max(1, Math.min(120, Math.round(Number(o_intervalSlider.value) || 1))));
     });
     o_intervalNum.addEventListener('input', () => {
       const i_val = Math.max(1, Math.min(120, Math.round(Number(o_intervalNum.value) || 1)));
       o_intervalSlider.value = String(i_val);
+      fn_notifyIntervalChange(i_val);
     });
 
     o_intervalHeader.appendChild(o_intervalLabel);

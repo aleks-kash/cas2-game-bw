@@ -179,8 +179,8 @@
       "f_width": 8,
       "a_points": [
         {
-          "f_x": -70.4772511061366,
-          "f_z": -72.92207227247494
+          "f_x": -69.48602729594379,
+          "f_z": -73.87715052618182
         },
         {
           "f_x": -3.598739879579262,
@@ -343,6 +343,13 @@
       "o_position": {
         "f_x": 38.66,
         "f_z": -22.32
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -54.97,
+        "f_z": -47.86
       }
     }
   ],
@@ -14726,6 +14733,7 @@
     "i_maxHp": 500,
     "i_maxMana": 200,
     "f_moveSpeed": 9,
+    "f_visionRadius": 16,
     "is_blockedByObstacles": true
   },
   "a_spells": [
