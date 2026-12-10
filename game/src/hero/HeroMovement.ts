@@ -56,6 +56,7 @@ export class HeroMovement {
     if (!this.is_moving) {
       return;
     }
+    f_deltaSeconds = Math.min(Math.max(f_deltaSeconds, 0), 0.05);
 
     const f_dx = this.f_targetX - this.f_posX;
     const f_dz = this.f_targetZ - this.f_posZ;
