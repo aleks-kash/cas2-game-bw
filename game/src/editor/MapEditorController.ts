@@ -28,6 +28,7 @@ import { DevModeOverlay } from './DevModeOverlay';
 import { EntityEditorOverlay } from './EntityEditorOverlay';
 import { EditorOverlayCoordinator } from './EditorOverlayCoordinator';
 import { EditorVisualsManager } from './EditorVisualsManager';
+import { FloatingDamageManager } from './FloatingDamageManager';
 import { MapGeometryEditor } from './MapGeometryEditor';
 import { MapPersistenceService } from './MapPersistenceService';
 import { MobSimulationController } from './MobSimulationController';
@@ -133,8 +134,10 @@ export class MapEditorController {
   private readonly o_geometryEditor = new MapGeometryEditor();
   private readonly o_visualsManager: EditorVisualsManager;
   private readonly o_overlayCoordinator: EditorOverlayCoordinator;
+  private readonly o_floatingDamageManager: FloatingDamageManager;
   private sid_visionMode: 'individual' | 'merged';
   private is_showMobHealthBar = false;
+  private is_showDamageNumbers = true;
   private f_heroHp: number | null = null;
   private is_entityEditorOpen: boolean;
   private is_buildingEditorOpen: boolean;
@@ -183,6 +186,7 @@ export class MapEditorController {
     this.o_scene = o_scene;
     this.o_visualsManager = new EditorVisualsManager(o_scene);
     this.o_overlayCoordinator = new EditorOverlayCoordinator(o_canvas);
+    this.o_floatingDamageManager = new FloatingDamageManager(o_scene);
     this.o_registry = o_registry;
     this.o_layout = o_layout;
     this.o_heroRef = o_heroController;
@@ -867,6 +871,7 @@ export class MapEditorController {
           o_removed?.dispose();
         }
         this.clearEventRouteVisuals();
+    this.o_floatingDamageManager.dispose();
       },
       fn_onPickWaypoint: (): void => {
         this.is_pickingEventWaypoint = true;
@@ -992,6 +997,9 @@ export class MapEditorController {
             o_ent.o_view.setHealthBarVisible(is_visible, 1);
           }
         }
+      },
+      fn_onShowDamageNumbersChange: (is_visible): void => {
+        this.is_showDamageNumbers = is_visible;
       },
     });
 
@@ -3222,12 +3230,23 @@ export class MapEditorController {
             if (is_enemyHero) {
               this.f_heroHp = Math.max(0, this.f_heroHp - i_mobDamage);
               this.o_heroRef.setHealthBarVisible(this.is_showMobHealthBar, this.f_heroHp / i_heroMaxHp);
+              if (this.is_showDamageNumbers) {
+                this.o_floatingDamageManager.spawnDamageNumber(f_heroX, 4.3, f_heroZ, i_mobDamage);
+              }
             } else if (i_enemyMobIdx >= 0) {
               const o_targetMob = this.a_placedEntities[i_enemyMobIdx];
               const f_max = o_targetMob.f_maxHp ?? i_mobMaxHp;
               o_targetMob.f_hp = Math.max(0, (o_targetMob.f_hp ?? f_max) - i_mobDamage);
               if (o_targetMob.o_view instanceof FootmanView) {
                 o_targetMob.o_view.setHealthBarVisible(this.is_showMobHealthBar, o_targetMob.f_hp / f_max);
+              }
+              if (this.is_showDamageNumbers) {
+                this.o_floatingDamageManager.spawnDamageNumber(
+                  o_targetMob.f_x,
+                  2.8,
+                  o_targetMob.f_z,
+                  i_mobDamage
+                );
               }
             }
           }
@@ -3491,6 +3510,7 @@ export class MapEditorController {
 
     this.updateCollisionDebugRings(f_heroX, f_heroZ, f_heroRadius, f_mobRadius, a_staticObs);
     this.updateSelectedMobDebug();
+    this.o_floatingDamageManager.update(f_dt);
   }
 
   private updateSelectedMobDebug(): void {
@@ -3574,6 +3594,7 @@ export class MapEditorController {
       o_marker.dispose();
     });
     this.clearEventRouteVisuals();
+    this.o_floatingDamageManager.dispose();
     this.hideGrabbedOutline();
     this.o_anchorNodeMesh.dispose();
     this.o_anchorBubbleMesh.dispose();

@@ -8,6 +8,7 @@ export interface IDevModeOverlayCallbacks {
   fn_onOpenEventEditor?: () => void;
   fn_onVisionModeChange?: (sid_mode: 'individual' | 'merged') => void;
   fn_onShowMobHealthBarChange?: (is_visible: boolean) => void;
+  fn_onShowDamageNumbersChange?: (is_visible: boolean) => void;
 }
 
 /**
@@ -118,6 +119,20 @@ export class DevModeOverlay {
     o_hpLabel.appendChild(o_hpCheckbox);
     o_hpLabel.appendChild(o_hpSpan);
     o_visionGroup.appendChild(o_hpLabel);
+
+    const o_dmgLabel = document.createElement('label');
+    o_dmgLabel.className = 'editor-checkbox-row';
+    const o_dmgCheckbox = document.createElement('input');
+    o_dmgCheckbox.type = 'checkbox';
+    o_dmgCheckbox.checked = true;
+    o_dmgCheckbox.addEventListener('change', () => {
+      o_callbacks.fn_onShowDamageNumbersChange?.(o_dmgCheckbox.checked);
+    });
+    const o_dmgSpan = document.createElement('span');
+    o_dmgSpan.textContent = 'Цифры урона';
+    o_dmgLabel.appendChild(o_dmgCheckbox);
+    o_dmgLabel.appendChild(o_dmgSpan);
+    o_visionGroup.appendChild(o_dmgLabel);
 
     this.o_menuPanelEl.appendChild(o_visionGroup);
 
