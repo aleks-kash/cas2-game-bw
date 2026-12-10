@@ -3089,6 +3089,28 @@ export class MapEditorController {
     }
   }
 
+  public getImpassableEntityObstacles(): { f_x: number; f_z: number; f_radius: number }[] {
+    const a_obstacles: { f_x: number; f_z: number; f_radius: number }[] = [];
+    const o_heroCfg = this.o_layout.o_data.o_heroConfig;
+    const o_footCfg = this.o_layout.o_data.o_footmanConfig;
+    for (const o_ent of this.a_placedEntities) {
+      const is_impassable =
+        o_ent.sid_kind === 'hero'
+          ? (o_heroCfg?.is_impassable ?? true)
+          : (o_footCfg?.is_impassable ?? true);
+      if (is_impassable) {
+        const f_width =
+          o_ent.sid_kind === 'hero' ? (o_heroCfg?.f_width ?? 1.0) : (o_footCfg?.f_width ?? 0.9);
+        a_obstacles.push({
+          f_x: o_ent.f_x,
+          f_z: o_ent.f_z,
+          f_radius: 0.75 * f_width,
+        });
+      }
+    }
+    return a_obstacles;
+  }
+
   public dispose(): void {
     window.clearInterval(this.i_spawnTimerIntervalId);
     window.removeEventListener('keydown', this.fn_onKeyDown);

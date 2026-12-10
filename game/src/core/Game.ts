@@ -102,7 +102,10 @@ export class Game {
           f_x,
           f_z,
           is_queued,
-          this.o_layout.getImpassableObstacles()
+          [
+            ...this.o_layout.getImpassableObstacles(),
+            ...(this.o_devEditor?.getImpassableEntityObstacles() ?? []),
+          ]
         );
       },
       (): boolean => this.o_devEditor?.isActive() ?? false
@@ -231,7 +234,10 @@ export class Game {
       this.o_mapWorld.setTowerVisionVisible(is_individualVision);
       this.o_heroController.update(
         f_deltaSeconds,
-        this.o_layout.getImpassableObstacles(),
+        [
+          ...this.o_layout.getImpassableObstacles(),
+          ...(this.o_devEditor?.getImpassableEntityObstacles() ?? []),
+        ],
         is_devMode,
         is_individualVision
       );

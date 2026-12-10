@@ -35,6 +35,7 @@ export interface IHeroEntityConfig {
   f_moveSpeed: number;
   f_visionRadius?: number;
   is_blockedByObstacles?: boolean;
+  is_impassable?: boolean;
 }
 
 export interface IFootmanEntityConfig {
@@ -46,6 +47,7 @@ export interface IFootmanEntityConfig {
   f_moveSpeed: number;
   f_visionRadius?: number;
   is_blockedByObstacles?: boolean;
+  is_impassable?: boolean;
 }
 
 export type SpellVisualKind =

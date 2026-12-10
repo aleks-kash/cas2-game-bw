@@ -248,6 +248,15 @@ export class EntityEditorOverlay {
           this.setStatus('Изменено (не забудьте сохранить)');
         }
       ),
+      this.createCheckboxControl(
+        'Непроходимый (имеет коллизию)',
+        this.o_config.is_impassable ?? true,
+        (is_checked: boolean) => {
+          this.o_config.is_impassable = is_checked;
+          this.o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
+          this.setStatus('Изменено (не забудьте сохранить)');
+        }
+      ),
       this.createPlacementControls()
     );
 
@@ -281,6 +290,15 @@ export class EntityEditorOverlay {
         this.o_footmanConfig.is_blockedByObstacles ?? true,
         (is_checked: boolean) => {
           this.o_footmanConfig.is_blockedByObstacles = is_checked;
+          this.o_callbacks.fn_onFootmanConfigChange({ ...this.o_footmanConfig });
+          this.setStatus('Изменено (не забудьте сохранить)');
+        }
+      ),
+      this.createCheckboxControl(
+        'Непроходимый (имеет коллизию)',
+        this.o_footmanConfig.is_impassable ?? true,
+        (is_checked: boolean) => {
+          this.o_footmanConfig.is_impassable = is_checked;
           this.o_callbacks.fn_onFootmanConfigChange({ ...this.o_footmanConfig });
           this.setStatus('Изменено (не забудьте сохранить)');
         }
