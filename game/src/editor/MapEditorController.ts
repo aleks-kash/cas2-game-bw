@@ -118,6 +118,7 @@ export class MapEditorController {
   private readonly o_eventSpawnMarkerMesh: Mesh;
   private readonly o_eventSpawnRadiusMesh: Mesh;
   private has_activeSpawnRadius: boolean;
+  private f_activeSpawnRadius: number;
   private readonly a_placedEventSpawnMarkers: Mesh[];
   private i_spawnTimerIntervalId: number;
   private o_activeEventSpawnMarker: Mesh | null;
@@ -545,6 +546,18 @@ export class MapEditorController {
           continue;
         }
         const i_interval = Number(o_marker.metadata.i_intervalSec) || 10;
+        if (this.has_activeSpawnRadius) {
+          const f_heroDist = Math.hypot(
+            o_heroController.getPosX() - o_marker.position.x,
+            o_heroController.getPosZ() - o_marker.position.z
+          );
+          if (f_heroDist <= this.f_activeSpawnRadius) {
+            o_marker.metadata.i_zeroHoldSec = 0;
+            o_marker.metadata.i_remainingSec = i_interval;
+            this.updateSpawnTimerLabel(o_marker, i_interval);
+            continue;
+          }
+        }
         let i_remaining = Number(o_marker.metadata.i_remainingSec);
         if (!Number.isFinite(i_remaining)) {
           i_remaining = i_interval;
@@ -636,6 +649,7 @@ export class MapEditorController {
     this.o_eventSpawnRadiusMesh.isPickable = false;
     this.o_eventSpawnRadiusMesh.setEnabled(false);
     this.has_activeSpawnRadius = false;
+    this.f_activeSpawnRadius = 10;
     this.o_objectEditor = new ObjectEditorController(o_scene, o_hudRoot, o_layout, o_mapWorld, {
       fn_onSave: (): Promise<void> => this.saveToDisk(),
       fn_onBack: (): void => {
@@ -830,6 +844,7 @@ export class MapEditorController {
         o_spawnCoords: { f_x: number; f_z: number } | null
       ): void => {
         this.has_activeSpawnRadius = is_visible && Boolean(o_spawnCoords);
+        this.f_activeSpawnRadius = f_radius;
         if (!(this.is_eventEditorOpen || this.is_devModeOpen) || !is_visible || !o_spawnCoords) {
           this.o_eventSpawnRadiusMesh.setEnabled(false);
           return;
