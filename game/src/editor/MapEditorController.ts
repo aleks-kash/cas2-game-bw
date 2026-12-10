@@ -11,6 +11,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { HeroController } from '../hero/HeroController';
 import { HeroView } from '../hero/HeroView';
 import { FootmanView } from '../mob/FootmanView';
+import { ObstaclePathfinder } from '../hero/ObstaclePathfinder';
 import { SelectableRegistry } from '../input/SelectableRegistry';
 import { GroundPicker } from '../input/GroundPicker';
 import {
@@ -92,6 +93,10 @@ export class MapEditorController {
     f_stuckAnchorX?: number;
     f_stuckAnchorZ?: number;
     f_stuckSeconds?: number;
+    i_pathComputedIdx?: number;
+    i_avoidSide?: number;
+    f_smoothDirX?: number;
+    f_smoothDirZ?: number;
   }>;
   private i_selectedEntityIdx: number;
   private readonly o_entitySelectRingMesh: Mesh;
@@ -106,6 +111,9 @@ export class MapEditorController {
   private readonly a_nodeMatrices: Float32Array;
   private readonly i_maxNodes: number;
   private readonly o_scratchPoint: Vector3;
+  private readonly a_collisionDebugMeshes: Mesh[];
+  private o_collisionDebugMat: StandardMaterial | null;
+  private o_selectedMobPathLine: LinesMesh | null;
   private readonly o_scratchMatrix: Matrix;
   private readonly o_devModeOverlay: DevModeOverlay;
   private readonly o_objectEditor: ObjectEditorController;
@@ -542,6 +550,9 @@ export class MapEditorController {
     this.is_devModeOpen = false;
     this.sid_visionMode = 'individual';
     this.is_entityEditorOpen = false;
+    this.a_collisionDebugMeshes = [];
+    this.o_collisionDebugMat = null;
+    this.o_selectedMobPathLine = null;
     this.is_buildingEditorOpen = false;
     this.is_magicEditorOpen = false;
     this.is_eventEditorOpen = false;
@@ -3159,7 +3170,7 @@ export class MapEditorController {
     const o_footCfg = this.o_layout.o_data.o_footmanConfig;
     const f_speed = o_footCfg?.f_moveSpeed ?? 6.5;
     const is_blockedByObs = o_footCfg?.is_blockedByObstacles ?? true;
-    const f_mobRadius = 0.75 * (o_footCfg?.f_width ?? 0.9);
+    const f_mobRadius = 0.95 * (o_footCfg?.f_width ?? 0.9);
     const is_heroImpassable = this.o_layout.o_data.o_heroConfig?.is_impassable ?? true;
     const f_heroX = this.o_heroRef.getPosX();
     const f_heroZ = this.o_heroRef.getPosZ();
@@ -3175,6 +3186,24 @@ export class MapEditorController {
         continue;
       }
       const o_wp = o_ent.a_waypoints[o_ent.i_waypointIdx];
+      if (is_blockedByObs && o_ent.i_pathComputedIdx !== o_ent.i_waypointIdx) {
+        o_ent.i_pathComputedIdx = o_ent.i_waypointIdx;
+        const a_subPath = ObstaclePathfinder.findPath(
+          o_ent.f_x,
+          o_ent.f_z,
+          o_wp.f_x,
+          o_wp.f_z,
+          a_staticObs,
+        );
+        if (a_subPath.length > 1) {
+          const a_inserted: ISpawnPointWaypoint[] = a_subPath.map((o_pt) => ({
+            f_x: o_pt.f_x,
+            f_z: o_pt.f_z,
+          }));
+          o_ent.a_waypoints.splice(o_ent.i_waypointIdx, 1, ...a_inserted);
+          continue;
+        }
+      }
       const f_dx = o_wp.f_x - o_ent.f_x;
       const f_dz = o_wp.f_z - o_ent.f_z;
       const f_dist = Math.hypot(f_dx, f_dz);
@@ -3183,9 +3212,85 @@ export class MapEditorController {
         continue;
       }
       const f_step = Math.min(f_dist, f_speed * f_dt);
-      const f_ratio = f_step / f_dist;
-      let f_nextX = o_ent.f_x + f_dx * f_ratio;
-      let f_nextZ = o_ent.f_z + f_dz * f_ratio;
+      const f_dirX = f_dx / f_dist;
+      const f_dirZ = f_dz / f_dist;
+
+      // Proactive look-ahead steering around hero and other mobs
+      let f_steerX = f_dirX;
+      let f_steerZ = f_dirZ;
+      const f_lookAhead = f_mobRadius * 4.5;
+      const f_perpX = -f_dirZ;
+      const f_perpZ = f_dirX;
+      let f_leftBlock = 0;
+      let f_rightBlock = 0;
+
+      const fn_checkAhead = (f_obsX: number, f_obsZ: number, f_obsRadius: number): void => {
+        const f_toObsX = f_obsX - o_ent.f_x;
+        const f_toObsZ = f_obsZ - o_ent.f_z;
+        const f_proj = f_toObsX * f_dirX + f_toObsZ * f_dirZ;
+        if (f_proj <= 0 || f_proj > f_lookAhead + f_obsRadius) {
+          return;
+        }
+        const f_sideOffset = f_toObsX * f_perpX + f_toObsZ * f_perpZ;
+        const f_clearance = f_mobRadius + f_obsRadius + 0.3;
+        if (Math.abs(f_sideOffset) >= f_clearance) {
+          return;
+        }
+        const f_weight = 1 - f_proj / (f_lookAhead + f_obsRadius);
+        if (f_sideOffset >= 0) {
+          f_rightBlock += f_weight;
+        } else {
+          f_leftBlock += f_weight;
+        }
+      };
+
+      if (is_heroImpassable) {
+        fn_checkAhead(f_heroX, f_heroZ, f_heroRadius);
+      }
+      for (let i_j = 0; i_j < this.a_placedEntities.length; i_j++) {
+        if (i_i === i_j) {
+          continue;
+        }
+        const o_other = this.a_placedEntities[i_j];
+        fn_checkAhead(o_other.f_x, o_other.f_z, f_mobRadius);
+      }
+      for (let i_k = 0; i_k < a_staticObs.length; i_k++) {
+        const o_obs = a_staticObs[i_k];
+        fn_checkAhead(o_obs.f_x, o_obs.f_z, o_obs.f_radius);
+      }
+
+      const is_nearFinal =
+        o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1 && f_dist < f_mobRadius * 4.5;
+      if (!is_nearFinal && (f_leftBlock > 0 || f_rightBlock > 0)) {
+        if (o_ent.i_avoidSide === undefined) {
+          o_ent.i_avoidSide = f_rightBlock > f_leftBlock ? -1 : 1;
+        }
+        const f_totalBlock = Math.min(2.5, f_leftBlock + f_rightBlock);
+        const f_forwardScale = Math.max(0.15, 1 - f_totalBlock * 0.45);
+        f_steerX = f_dirX * f_forwardScale + f_perpX * o_ent.i_avoidSide * f_totalBlock * 1.8;
+        f_steerZ = f_dirZ * f_forwardScale + f_perpZ * o_ent.i_avoidSide * f_totalBlock * 1.8;
+      } else {
+        o_ent.i_avoidSide = undefined;
+      }
+
+      const f_steerLen = Math.hypot(f_steerX, f_steerZ) || 1;
+      const f_targetDirX = f_steerX / f_steerLen;
+      const f_targetDirZ = f_steerZ / f_steerLen;
+
+      if (o_ent.f_smoothDirX === undefined || o_ent.f_smoothDirZ === undefined) {
+        o_ent.f_smoothDirX = f_targetDirX;
+        o_ent.f_smoothDirZ = f_targetDirZ;
+      } else {
+        const f_blend = 1 - Math.exp(-8 * f_dt);
+        o_ent.f_smoothDirX += (f_targetDirX - o_ent.f_smoothDirX) * f_blend;
+        o_ent.f_smoothDirZ += (f_targetDirZ - o_ent.f_smoothDirZ) * f_blend;
+        const f_sLen = Math.hypot(o_ent.f_smoothDirX, o_ent.f_smoothDirZ) || 1;
+        o_ent.f_smoothDirX /= f_sLen;
+        o_ent.f_smoothDirZ /= f_sLen;
+      }
+
+      let f_nextX = o_ent.f_x + o_ent.f_smoothDirX * f_step;
+      let f_nextZ = o_ent.f_z + o_ent.f_smoothDirZ * f_step;
 
       // Collide with hero
       if (is_heroImpassable) {
@@ -3225,6 +3330,12 @@ export class MapEditorController {
             const f_push = f_minM / f_mDist;
             f_nextX = o_other.f_x + f_mx * f_push;
             f_nextZ = o_other.f_z + f_mz * f_push;
+            // Tangent slide around other mobs so they don't deadlock head-on
+            const f_tx = -f_mz / f_mDist;
+            const f_tz = f_mx / f_mDist;
+            const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
+            f_nextX += f_tx * f_sign * f_step * 0.5;
+            f_nextZ += f_tz * f_sign * f_step * 0.5;
           } else {
             f_nextX = o_other.f_x + f_minM;
           }
@@ -3245,13 +3356,48 @@ export class MapEditorController {
           const f_push = f_minO / f_oDist;
           f_nextX = o_obs.f_x + f_ox * f_push;
           f_nextZ = o_obs.f_z + f_oz * f_push;
+          // Tangent slide around static obstacles
+          const f_tx = -f_oz / f_oDist;
+          const f_tz = f_ox / f_oDist;
+          const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
+          f_nextX += f_tx * f_sign * f_step * 0.6;
+          f_nextZ += f_tz * f_sign * f_step * 0.6;
         }
       }
 
+      // Prevent moving closer into hero or other mobs so this mob cannot push them
+      if (is_heroImpassable) {
+        const f_newHDist = Math.hypot(f_nextX - f_heroX, f_nextZ - f_heroZ);
+        const f_curHDist = Math.hypot(o_ent.f_x - f_heroX, o_ent.f_z - f_heroZ);
+        if (f_newHDist < f_mobRadius + f_heroRadius && f_newHDist < f_curHDist) {
+          f_nextX = o_ent.f_x;
+          f_nextZ = o_ent.f_z;
+        }
+      }
+      for (let i_j = 0; i_j < this.a_placedEntities.length; i_j++) {
+        if (i_i === i_j) {
+          continue;
+        }
+        const o_other = this.a_placedEntities[i_j];
+        const f_newMDist = Math.hypot(f_nextX - o_other.f_x, f_nextZ - o_other.f_z);
+        const f_curMDist = Math.hypot(o_ent.f_x - o_other.f_x, o_ent.f_z - o_other.f_z);
+        if (f_newMDist < f_mobRadius * 2 && f_newMDist < f_curMDist) {
+          f_nextX = o_ent.f_x;
+          f_nextZ = o_ent.f_z;
+          break;
+        }
+      }
+
+      const f_movedX = f_nextX - o_ent.f_x;
+      const f_movedZ = f_nextZ - o_ent.f_z;
       o_ent.f_x = f_nextX;
       o_ent.f_z = f_nextZ;
       if (o_ent.o_view instanceof FootmanView) {
-        o_ent.o_view.setPositionAndFacing(o_ent.f_x, o_ent.f_z, Math.atan2(f_dx, f_dz));
+        const f_facing =
+          Math.hypot(f_movedX, f_movedZ) > 0.001
+            ? Math.atan2(f_movedX, f_movedZ)
+            : Math.atan2(f_dx, f_dz);
+        o_ent.o_view.setPositionAndFacing(o_ent.f_x, o_ent.f_z, f_facing);
       }
 
       if (o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1) {
@@ -3276,6 +3422,99 @@ export class MapEditorController {
           }
         }
       }
+    }
+
+    this.updateCollisionDebugRings(f_heroX, f_heroZ, f_heroRadius, f_mobRadius, a_staticObs);
+    this.updateSelectedMobDebug();
+  }
+
+  private updateSelectedMobDebug(): void {
+    if (this.o_selectedMobPathLine) {
+      this.o_selectedMobPathLine.dispose();
+      this.o_selectedMobPathLine = null;
+    }
+    if (
+      !this.is_entityEditorOpen ||
+      this.i_selectedEntityIdx < 0 ||
+      this.i_selectedEntityIdx >= this.a_placedEntities.length
+    ) {
+      return;
+    }
+    const o_sel = this.a_placedEntities[this.i_selectedEntityIdx];
+    this.o_entitySelectRingMesh.position.x = o_sel.f_x;
+    this.o_entitySelectRingMesh.position.z = o_sel.f_z;
+
+    if (
+      o_sel.a_waypoints &&
+      o_sel.i_waypointIdx !== undefined &&
+      o_sel.i_waypointIdx < o_sel.a_waypoints.length
+    ) {
+      const a_pts: Vector3[] = [new Vector3(o_sel.f_x, 0.25, o_sel.f_z)];
+      for (let i_w = o_sel.i_waypointIdx; i_w < o_sel.a_waypoints.length; i_w++) {
+        const o_wp = o_sel.a_waypoints[i_w];
+        a_pts.push(new Vector3(o_wp.f_x, 0.25, o_wp.f_z));
+      }
+      const o_line = MeshBuilder.CreateLines(
+        'selected_mob_path',
+        { points: a_pts },
+        this.o_scene,
+      );
+      o_line.color = Color3.FromHexString('#38bdf8');
+      o_line.isPickable = false;
+      this.o_selectedMobPathLine = o_line;
+    }
+  }
+
+  private updateCollisionDebugRings(
+    f_heroX: number,
+    f_heroZ: number,
+    f_heroRadius: number,
+    f_mobRadius: number,
+    a_staticObs: readonly { f_x: number; f_z: number; f_radius: number }[],
+  ): void {
+    if (!this.is_entityEditorOpen) {
+      for (const o_mesh of this.a_collisionDebugMeshes) {
+        o_mesh.isVisible = false;
+      }
+      return;
+    }
+
+    if (!this.o_collisionDebugMat) {
+      const o_mat = new StandardMaterial('collision_debug_mat', this.o_scene);
+      o_mat.emissiveColor = Color3.FromHexString('#ff4d4d');
+      o_mat.disableLighting = true;
+      o_mat.alpha = 0.85;
+      this.o_collisionDebugMat = o_mat;
+    }
+
+    let i_idx = 0;
+    const fn_placeRing = (f_x: number, f_z: number, f_r: number): void => {
+      let o_mesh = this.a_collisionDebugMeshes[i_idx];
+      if (!o_mesh) {
+        o_mesh = MeshBuilder.CreateTorus(
+          `collision_debug_${i_idx}`,
+          { diameter: 2, thickness: 0.06, tessellation: 24 },
+          this.o_scene,
+        );
+        o_mesh.material = this.o_collisionDebugMat;
+        o_mesh.isPickable = false;
+        this.a_collisionDebugMeshes.push(o_mesh);
+      }
+      o_mesh.isVisible = true;
+      o_mesh.position.set(f_x, 0.12, f_z);
+      o_mesh.scaling.set(f_r, 1, f_r);
+      i_idx += 1;
+    };
+
+    fn_placeRing(f_heroX, f_heroZ, f_heroRadius);
+    for (const o_ent of this.a_placedEntities) {
+      fn_placeRing(o_ent.f_x, o_ent.f_z, f_mobRadius);
+    }
+    for (const o_obs of a_staticObs) {
+      fn_placeRing(o_obs.f_x, o_obs.f_z, o_obs.f_radius);
+    }
+    for (let i_j = i_idx; i_j < this.a_collisionDebugMeshes.length; i_j++) {
+      this.a_collisionDebugMeshes[i_j].isVisible = false;
     }
   }
 
