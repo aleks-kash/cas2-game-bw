@@ -60,24 +60,6 @@ export class FootmanView {
     o_head.bakeCurrentTransformIntoVertices();
     MeshColorHelper.paintUniformColor(o_head, 0.92, 0.75, 0.63);
 
-    const o_helmet = MeshBuilder.CreateCylinder(
-      'footman_helmet',
-      { diameterTop: 0.42, diameterBottom: 0.62, height: 0.36, tessellation: 8 },
-      o_scene
-    );
-    o_helmet.position.y = 2.02;
-    o_helmet.bakeCurrentTransformIntoVertices();
-    MeshColorHelper.paintUniformColor(o_helmet, 0.31, 0.36, 0.41);
-
-    const o_shield = MeshBuilder.CreateBox(
-      'footman_shield',
-      { width: 0.14, height: 0.85, depth: 0.58 },
-      o_scene
-    );
-    o_shield.position.set(-0.48, 1.08, 0.14);
-    o_shield.bakeCurrentTransformIntoVertices();
-    MeshColorHelper.paintUniformColor(o_shield, 0.18, 0.36, 0.60);
-
     const o_swordBlade = MeshBuilder.CreateBox(
       'footman_sword_blade',
       { width: 0.08, height: 0.95, depth: 0.14 },
@@ -88,7 +70,7 @@ export class FootmanView {
     MeshColorHelper.paintUniformColor(o_swordBlade, 0.81, 0.85, 0.86);
 
     const o_merged = Mesh.MergeMeshes(
-      [o_torso, o_legs, o_head, o_helmet, o_shield, o_swordBlade],
+      [o_torso, o_legs, o_head, o_swordBlade],
       true,
       true,
       undefined,
@@ -112,30 +94,58 @@ export class FootmanView {
     const s_colorKey = o_teamColor
       ? `${o_teamColor.f_r.toFixed(2)}_${o_teamColor.f_g.toFixed(2)}_${o_teamColor.f_b.toFixed(2)}`
       : 'default';
-    let o_mat = FootmanView.o_teamMatCache.get(s_colorKey);
-    if (!o_mat || o_mat.getScene() !== o_scene) {
-      o_mat = new StandardMaterial(`footman_mat_${s_colorKey}`, o_scene);
+    let o_bodyMat = FootmanView.o_teamMatCache.get('default');
+    if (!o_bodyMat || o_bodyMat.getScene() !== o_scene) {
+      o_bodyMat = new StandardMaterial('footman_body_mat', o_scene);
+      o_bodyMat.diffuseColor = Color3.White();
+      o_bodyMat.specularColor = new Color3(0.2, 0.2, 0.2);
+      o_bodyMat.freeze();
+      FootmanView.o_teamMatCache.set('default', o_bodyMat);
+    }
+    o_merged.material = o_bodyMat;
+
+    let o_shieldMat = FootmanView.o_teamMatCache.get(s_colorKey);
+    if (!o_shieldMat || o_shieldMat.getScene() !== o_scene) {
+      o_shieldMat = new StandardMaterial(`footman_shield_mat_${s_colorKey}`, o_scene);
       if (o_teamColor) {
-        o_mat.diffuseColor = new Color3(
+        o_shieldMat.diffuseColor = new Color3(
           o_teamColor.f_r,
           o_teamColor.f_g,
           o_teamColor.f_b
         );
-        o_mat.emissiveColor = new Color3(
-          o_teamColor.f_r * 0.9,
-          o_teamColor.f_g * 0.9,
-          o_teamColor.f_b * 0.9
+        o_shieldMat.emissiveColor = new Color3(
+          o_teamColor.f_r * 0.35,
+          o_teamColor.f_g * 0.35,
+          o_teamColor.f_b * 0.35
         );
       } else {
-        o_mat.diffuseColor = Color3.White();
+        o_shieldMat.diffuseColor = new Color3(0.78, 0.78, 0.78);
       }
-      o_mat.specularColor = new Color3(0.2, 0.2, 0.2);
-      o_mat.freeze();
-      FootmanView.o_teamMatCache.set(s_colorKey, o_mat);
+      o_shieldMat.specularColor = new Color3(0.2, 0.2, 0.2);
+      o_shieldMat.freeze();
+      FootmanView.o_teamMatCache.set(s_colorKey, o_shieldMat);
     }
+    const o_shield = MeshBuilder.CreateBox(
+      'footman_shield',
+      { width: 0.14, height: 0.85, depth: 0.58 },
+      o_scene
+    );
+    o_shield.parent = o_merged;
+    o_shield.position.set(-0.48, 1.08, 0.14);
+    o_shield.material = o_shieldMat;
+    o_shield.isPickable = false;
+
+    const o_helmet = MeshBuilder.CreateCylinder(
+      'footman_helmet',
+      { diameterTop: 0.42, diameterBottom: 0.62, height: 0.36, tessellation: 8 },
+      o_scene
+    );
+    o_helmet.parent = o_merged;
+    o_helmet.position.y = 2.02;
+    o_helmet.material = o_shieldMat;
+    o_helmet.isPickable = false;
 
     o_merged.name = 'mob_footman';
-    o_merged.material = o_mat;
     o_merged.isPickable = false;
     o_merged.position.set(f_startX, 0, f_startZ);
     o_merged.rotation.y = f_startFacing;
@@ -286,8 +296,8 @@ export class FootmanView {
   public dispose(): void {
     this.o_hpFillMesh?.dispose(false, false);
     this.o_hpBgMesh?.dispose(false, false);
-    this.o_mesh.dispose(false, true);
-    this.o_visionMesh.dispose(false, true);
+    this.o_mesh.dispose(false, false);
+    this.o_visionMesh.dispose(false, false);
   }
 }
 

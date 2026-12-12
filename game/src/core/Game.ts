@@ -1,4 +1,4 @@
-import { Engine } from '@babylonjs/core/Engines/engine';
+﻿import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { CameraOrbitInput } from '../camera/CameraOrbitInput';
 import { RtsCameraController } from '../camera/RtsCameraController';
@@ -178,7 +178,7 @@ export class Game {
     );
 
     if (import.meta.env.DEV) {
-      void import('../editor/MapEditorController').then(({ MapEditorController }) => {
+      void import('../editor/controllers/MapEditorController').then(({ MapEditorController }) => {
         this.o_devEditor = new MapEditorController(
           this.o_scene,
           o_canvas,

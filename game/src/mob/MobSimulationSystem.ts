@@ -1,0 +1,515 @@
+import { HeroController } from '../hero/HeroController';
+import { HeroView } from '../hero/HeroView';
+import { ObstaclePathfinder } from '../hero/ObstaclePathfinder';
+import { MapLayout } from '../map/MapLayout';
+import { MapWorld } from '../map/MapWorld';
+import { TowerCombatManager } from '../map/TowerCombatManager';
+import { FootmanView } from './FootmanView';
+
+export interface IFloatingDamageSink {
+  spawnDamageNumber(f_x: number, f_y: number, f_z: number, i_amount: number): void;
+}
+
+export interface ISimulatedEntity {
+  sid_kind: 'footman' | 'hero';
+  sid_team: string;
+  f_x: number;
+  f_z: number;
+  o_view: FootmanView | HeroView;
+  a_waypoints?: { f_x: number; f_z: number }[];
+  i_waypointIdx?: number;
+  f_hp?: number;
+  f_maxHp?: number;
+  f_attackTimer?: number;
+  f_deathTimer?: number;
+  f_stuckSeconds?: number;
+  f_stuckAnchorX?: number;
+  f_stuckAnchorZ?: number;
+  i_pathComputedIdx?: number;
+  i_avoidSide?: number;
+  f_smoothDirX?: number;
+  f_smoothDirZ?: number;
+}
+
+export interface IMobSimulationContext {
+  o_layout: MapLayout;
+  o_heroRef: HeroController;
+  o_mapWorld: MapWorld;
+  o_towerCombatManager: TowerCombatManager;
+  o_floatingDamageManager?: IFloatingDamageSink;
+  a_placedEntities: ISimulatedEntity[];
+  f_heroHp: number | null;
+  is_showMobHealthBar: boolean;
+  is_showDamageNumbers: boolean;
+  is_showHitboxes: boolean;
+  fn_onEntityRemoved?: (i_removedIdx: number) => void;
+}
+
+export interface IMobSimulationStepResult {
+  f_dt: number;
+  f_heroHp: number | null;
+  f_heroX: number;
+  f_heroZ: number;
+  f_heroRadius: number;
+  f_mobRadius: number;
+  f_mobVisionRadius: number;
+  a_staticObs: { f_x: number; f_z: number; f_radius: number }[];
+}
+
+/**
+ * Управляет симуляцией ИИ, движения, боя и смерти мобов.
+ * Используется как в игре, так и в редакторе.
+ */
+export class MobSimulationSystem {
+  public update(f_deltaSeconds: number, o_ctx: IMobSimulationContext): IMobSimulationStepResult {
+    const f_dt = Math.min(Math.max(f_deltaSeconds, 0), 0.05);
+    const o_footCfg = o_ctx.o_layout.o_data.o_footmanConfig;
+    const f_speed = o_footCfg?.f_moveSpeed ?? 6.5;
+    const is_blockedByObs = o_footCfg?.is_blockedByObstacles ?? true;
+    const f_mobRadius = 0.95 * (o_footCfg?.f_width ?? 0.9);
+    const is_heroImpassable = o_ctx.o_layout.o_data.o_heroConfig?.is_impassable ?? true;
+    const f_heroX = o_ctx.o_heroRef.getPosX();
+    const f_heroZ = o_ctx.o_heroRef.getPosZ();
+    const f_heroRadius = 0.55;
+    const i_heroMaxHp = o_ctx.o_layout.o_data.o_heroConfig?.i_maxHp ?? 500;
+    if (o_ctx.f_heroHp === null) {
+      o_ctx.f_heroHp = i_heroMaxHp;
+    }
+    const f_mobVisionRadius = o_footCfg?.f_visionRadius ?? 12;
+    const i_mobDamage = o_footCfg?.i_damage ?? 12;
+    const f_mobAttackCooldown = o_footCfg?.f_attackCooldown ?? 1.0;
+    const i_mobMaxHp = o_footCfg?.i_maxHp ?? 120;
+    const f_attackRange = 2.4;
+    const a_staticObs =
+      is_blockedByObs || o_ctx.is_showHitboxes ? o_ctx.o_layout.getImpassableObstacles() : [];
+
+    for (let i_i = 0; i_i < o_ctx.a_placedEntities.length; i_i++) {
+      const o_ent = o_ctx.a_placedEntities[i_i];
+      if (o_ent.f_hp === undefined) {
+        o_ent.f_hp = i_mobMaxHp;
+        o_ent.f_maxHp = i_mobMaxHp;
+      }
+      if (o_ent.f_hp <= 0) {
+        if (o_ent.f_deathTimer === undefined) {
+          o_ent.f_deathTimer = 0;
+        }
+        o_ent.f_deathTimer += f_dt;
+        if (o_ent.o_view instanceof FootmanView) {
+          o_ent.o_view.setDeathProgress(o_ent.f_deathTimer / 0.6);
+        }
+        continue;
+      }
+      if (o_ent.f_attackTimer !== undefined && o_ent.f_attackTimer > 0) {
+        o_ent.f_attackTimer = Math.max(0, o_ent.f_attackTimer - f_dt);
+      }
+
+      // Check for closest enemy mob, enemy tower, or enemy hero within vision radius
+      let f_enemyX = 0;
+      let f_enemyZ = 0;
+      let f_enemyDist = f_mobVisionRadius + 0.001;
+      let i_enemyMobIdx = -1;
+      let i_enemyTowerIdx = -1;
+      let is_enemyHero = false;
+
+      if (o_ent.sid_team !== 'sid_blue' && o_ctx.f_heroHp > 0) {
+        const f_hd = Math.hypot(f_heroX - o_ent.f_x, f_heroZ - o_ent.f_z);
+        if (f_hd < f_enemyDist) {
+          f_enemyDist = f_hd;
+          f_enemyX = f_heroX;
+          f_enemyZ = f_heroZ;
+          is_enemyHero = true;
+        }
+      }
+
+      for (let i_j = 0; i_j < o_ctx.a_placedEntities.length; i_j++) {
+        if (i_j === i_i) {
+          continue;
+        }
+        const o_other = o_ctx.a_placedEntities[i_j];
+        if (o_other.sid_team === o_ent.sid_team || (o_other.f_hp ?? i_mobMaxHp) <= 0) {
+          continue;
+        }
+        const f_md = Math.hypot(o_other.f_x - o_ent.f_x, o_other.f_z - o_ent.f_z);
+        if (f_md < f_enemyDist) {
+          f_enemyDist = f_md;
+          f_enemyX = o_other.f_x;
+          f_enemyZ = o_other.f_z;
+          i_enemyMobIdx = i_j;
+          i_enemyTowerIdx = -1;
+          is_enemyHero = false;
+        }
+      }
+
+      const a_towers = o_ctx.o_layout.o_data.a_towers;
+      for (let i_t = 0; i_t < a_towers.length; i_t++) {
+        const o_tower = a_towers[i_t];
+        const sid_towerTeam = o_tower.sid_team.startsWith('sid_')
+          ? o_tower.sid_team
+          : `sid_${o_tower.sid_team}`;
+        const sid_mobTeam = o_ent.sid_team.startsWith('sid_')
+          ? o_ent.sid_team
+          : `sid_${o_ent.sid_team}`;
+        if (sid_towerTeam === sid_mobTeam) {
+          continue;
+        }
+        const f_td = Math.hypot(o_tower.o_position.f_x - o_ent.f_x, o_tower.o_position.f_z - o_ent.f_z);
+        if (f_td < f_enemyDist) {
+          f_enemyDist = f_td;
+          f_enemyX = o_tower.o_position.f_x;
+          f_enemyZ = o_tower.o_position.f_z;
+          i_enemyTowerIdx = i_t;
+          i_enemyMobIdx = -1;
+          is_enemyHero = false;
+        }
+      }
+
+      let f_targetX = 0;
+      let f_targetZ = 0;
+      let f_dx = 0;
+      let f_dz = 0;
+      let f_dist = 0;
+
+      if (is_enemyHero || i_enemyMobIdx >= 0 || i_enemyTowerIdx >= 0) {
+        let f_effectiveRange = f_attackRange;
+        if (i_enemyTowerIdx >= 0) {
+          const o_t = a_towers[i_enemyTowerIdx];
+          const f_towerW =
+            o_t.o_customScale?.f_width ??
+            o_ctx.o_layout.o_data.o_objectScales?.o_tower?.f_width ??
+            1.0;
+          const f_colR =
+            o_t.o_customScale?.f_collisionRadius ??
+            o_ctx.o_layout.o_data.o_objectScales?.o_tower?.f_collisionRadius ??
+            2.2 * f_towerW;
+          f_effectiveRange = f_attackRange + f_colR + f_mobRadius;
+        }
+        if (f_enemyDist <= f_effectiveRange) {
+          if ((o_ent.f_attackTimer ?? 0) <= 0) {
+            o_ent.f_attackTimer = f_mobAttackCooldown;
+            if (is_enemyHero) {
+              o_ctx.f_heroHp = Math.max(0, o_ctx.f_heroHp - i_mobDamage);
+              o_ctx.o_heroRef.setHealthBarVisible(o_ctx.is_showMobHealthBar, o_ctx.f_heroHp / i_heroMaxHp);
+              if (o_ctx.is_showDamageNumbers) {
+                o_ctx.o_floatingDamageManager?.spawnDamageNumber(f_heroX, 4.3, f_heroZ, i_mobDamage);
+              }
+            } else if (i_enemyMobIdx >= 0) {
+              const o_targetMob = o_ctx.a_placedEntities[i_enemyMobIdx];
+              const f_max = o_targetMob.f_maxHp ?? i_mobMaxHp;
+              o_targetMob.f_hp = Math.max(0, (o_targetMob.f_hp ?? f_max) - i_mobDamage);
+              if (o_targetMob.o_view instanceof FootmanView) {
+                o_targetMob.o_view.setHealthBarVisible(o_ctx.is_showMobHealthBar, o_targetMob.f_hp / f_max);
+              }
+              if (o_ctx.is_showDamageNumbers) {
+                o_ctx.o_floatingDamageManager?.spawnDamageNumber(
+                  o_targetMob.f_x,
+                  2.8,
+                  o_targetMob.f_z,
+                  i_mobDamage
+                );
+              }
+            } else if (i_enemyTowerIdx >= 0) {
+              const o_tower = a_towers[i_enemyTowerIdx];
+              const o_tState = o_ctx.o_towerCombatManager.getOrCreateState(o_tower);
+              o_tState.f_hp = Math.max(0, o_tState.f_hp - i_mobDamage);
+              o_ctx.o_towerCombatManager.updateHealthBarVisual(o_tower, o_tState, o_ctx.is_showMobHealthBar);
+              if (o_ctx.is_showDamageNumbers) {
+                const f_towerH =
+                  o_tower.o_customScale?.f_height ??
+                  o_ctx.o_layout.o_data.o_objectScales?.o_tower?.f_height ??
+                  1;
+                o_ctx.o_floatingDamageManager?.spawnDamageNumber(
+                  o_tower.o_position.f_x,
+                  11.5 * f_towerH + 2.2,
+                  o_tower.o_position.f_z,
+                  i_mobDamage
+                );
+              }
+              if (o_tState.f_hp <= 0) {
+                o_tState.o_fill?.dispose(false, false);
+                o_tState.o_bg?.dispose(false, false);
+                o_ctx.o_towerCombatManager.deleteState(o_tower);
+                o_ctx.o_towerCombatManager.spawnDestructionDebris(o_tower.o_position.f_x, o_tower.o_position.f_z, o_tower.o_color);
+                a_towers.splice(i_enemyTowerIdx, 1);
+                o_ctx.o_layout.invalidateObstacleCache();
+                o_ctx.o_mapWorld.rebuildLayer('towers');
+              }
+            }
+          }
+          continue;
+        }
+        f_targetX = f_enemyX;
+        f_targetZ = f_enemyZ;
+        f_dx = f_targetX - o_ent.f_x;
+        f_dz = f_targetZ - o_ent.f_z;
+        f_dist = Math.hypot(f_dx, f_dz);
+      } else {
+        if (!o_ent.a_waypoints || o_ent.i_waypointIdx === undefined) {
+          continue;
+        }
+        if (o_ent.i_waypointIdx >= o_ent.a_waypoints.length) {
+          continue;
+        }
+        const o_wp = o_ent.a_waypoints[o_ent.i_waypointIdx];
+        if (is_blockedByObs && o_ent.i_pathComputedIdx !== o_ent.i_waypointIdx) {
+          o_ent.i_pathComputedIdx = o_ent.i_waypointIdx;
+          const a_subPath = ObstaclePathfinder.findPath(
+            o_ent.f_x,
+            o_ent.f_z,
+            o_wp.f_x,
+            o_wp.f_z,
+            a_staticObs
+          );
+          if (a_subPath.length > 1) {
+            const a_inserted: { f_x: number; f_z: number }[] = a_subPath.map((o_pt) => ({
+              f_x: o_pt.f_x,
+              f_z: o_pt.f_z,
+            }));
+            o_ent.a_waypoints.splice(o_ent.i_waypointIdx, 1, ...a_inserted);
+            continue;
+          }
+        }
+        f_targetX = o_wp.f_x;
+        f_targetZ = o_wp.f_z;
+        f_dx = f_targetX - o_ent.f_x;
+        f_dz = f_targetZ - o_ent.f_z;
+        f_dist = Math.hypot(f_dx, f_dz);
+        if (f_dist < 2.6) {
+          o_ent.i_waypointIdx += 1;
+          continue;
+        }
+      }
+      const f_step = Math.min(f_dist, f_speed * f_dt);
+      const f_dirX = f_dx / f_dist;
+      const f_dirZ = f_dz / f_dist;
+
+      // Proactive look-ahead steering around hero and other mobs
+      let f_steerX = f_dirX;
+      let f_steerZ = f_dirZ;
+      const f_lookAhead = f_mobRadius * 4.5;
+      const f_perpX = -f_dirZ;
+      const f_perpZ = f_dirX;
+      let f_leftBlock = 0;
+      let f_rightBlock = 0;
+
+      const fn_checkAhead = (f_obsX: number, f_obsZ: number, f_obsRadius: number): void => {
+        const f_toObsX = f_obsX - o_ent.f_x;
+        const f_toObsZ = f_obsZ - o_ent.f_z;
+        const f_proj = f_toObsX * f_dirX + f_toObsZ * f_dirZ;
+        if (f_proj <= 0 || f_proj > f_lookAhead + f_obsRadius) {
+          return;
+        }
+        const f_sideOffset = f_toObsX * f_perpX + f_toObsZ * f_perpZ;
+        const f_clearance = f_mobRadius + f_obsRadius + 0.3;
+        if (Math.abs(f_sideOffset) >= f_clearance) {
+          return;
+        }
+        const f_weight = 1 - f_proj / (f_lookAhead + f_obsRadius);
+        if (f_sideOffset >= 0) {
+          f_rightBlock += f_weight;
+        } else {
+          f_leftBlock += f_weight;
+        }
+      };
+
+      if (is_heroImpassable) {
+        fn_checkAhead(f_heroX, f_heroZ, f_heroRadius);
+      }
+      for (let i_j = 0; i_j < o_ctx.a_placedEntities.length; i_j++) {
+        if (i_i === i_j) {
+          continue;
+        }
+        const o_other = o_ctx.a_placedEntities[i_j];
+        fn_checkAhead(o_other.f_x, o_other.f_z, f_mobRadius);
+      }
+      for (let i_k = 0; i_k < a_staticObs.length; i_k++) {
+        const o_obs = a_staticObs[i_k];
+        fn_checkAhead(o_obs.f_x, o_obs.f_z, o_obs.f_radius);
+      }
+
+      const is_nearFinal =
+        o_ent.a_waypoints !== undefined &&
+        o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1 &&
+        f_dist < f_mobRadius * 4.5;
+      if (!is_nearFinal && (f_leftBlock > 0 || f_rightBlock > 0)) {
+        if (o_ent.i_avoidSide === undefined) {
+          o_ent.i_avoidSide = f_rightBlock > f_leftBlock ? -1 : 1;
+        }
+        const f_totalBlock = Math.min(2.5, f_leftBlock + f_rightBlock);
+        const f_forwardScale = Math.max(0.15, 1 - f_totalBlock * 0.45);
+        f_steerX = f_dirX * f_forwardScale + f_perpX * o_ent.i_avoidSide * f_totalBlock * 1.8;
+        f_steerZ = f_dirZ * f_forwardScale + f_perpZ * o_ent.i_avoidSide * f_totalBlock * 1.8;
+      } else {
+        o_ent.i_avoidSide = undefined;
+      }
+
+      const f_steerLen = Math.hypot(f_steerX, f_steerZ) || 1;
+      const f_targetDirX = f_steerX / f_steerLen;
+      const f_targetDirZ = f_steerZ / f_steerLen;
+
+      if (o_ent.f_smoothDirX === undefined || o_ent.f_smoothDirZ === undefined) {
+        o_ent.f_smoothDirX = f_targetDirX;
+        o_ent.f_smoothDirZ = f_targetDirZ;
+      } else {
+        const f_blend = 1 - Math.exp(-8 * f_dt);
+        o_ent.f_smoothDirX += (f_targetDirX - o_ent.f_smoothDirX) * f_blend;
+        o_ent.f_smoothDirZ += (f_targetDirZ - o_ent.f_smoothDirZ) * f_blend;
+        const f_sLen = Math.hypot(o_ent.f_smoothDirX, o_ent.f_smoothDirZ) || 1;
+        o_ent.f_smoothDirX /= f_sLen;
+        o_ent.f_smoothDirZ /= f_sLen;
+      }
+
+      let f_nextX = o_ent.f_x + o_ent.f_smoothDirX * f_step;
+      let f_nextZ = o_ent.f_z + o_ent.f_smoothDirZ * f_step;
+
+      // Collide with hero
+      if (is_heroImpassable) {
+        const f_hx = f_nextX - f_heroX;
+        const f_hz = f_nextZ - f_heroZ;
+        const f_hDist = Math.hypot(f_hx, f_hz);
+        const f_minH = f_mobRadius + f_heroRadius;
+        if (f_hDist < f_minH) {
+          if (f_hDist > 0.0001) {
+            const f_push = f_minH / f_hDist;
+            f_nextX = f_heroX + f_hx * f_push;
+            f_nextZ = f_heroZ + f_hz * f_push;
+            // Tangent slide around hero so mobs don't get stuck head-on
+            const f_tx = -f_hz / f_hDist;
+            const f_tz = f_hx / f_hDist;
+            const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
+            f_nextX += f_tx * f_sign * f_step * 0.7;
+            f_nextZ += f_tz * f_sign * f_step * 0.7;
+          } else {
+            f_nextX = f_heroX + f_minH;
+          }
+        }
+      }
+
+      // Collide with other entities/mobs
+      for (let i_j = 0; i_j < o_ctx.a_placedEntities.length; i_j++) {
+        if (i_i === i_j) {
+          continue;
+        }
+        const o_other = o_ctx.a_placedEntities[i_j];
+        const f_mx = f_nextX - o_other.f_x;
+        const f_mz = f_nextZ - o_other.f_z;
+        const f_mDist = Math.hypot(f_mx, f_mz);
+        const f_minM = f_mobRadius * 2;
+        if (f_mDist < f_minM) {
+          if (f_mDist > 0.0001) {
+            const f_push = f_minM / f_mDist;
+            f_nextX = o_other.f_x + f_mx * f_push;
+            f_nextZ = o_other.f_z + f_mz * f_push;
+            // Tangent slide around other mobs so they don't deadlock head-on
+            const f_tx = -f_mz / f_mDist;
+            const f_tz = f_mx / f_mDist;
+            const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
+            f_nextX += f_tx * f_sign * f_step * 0.5;
+            f_nextZ += f_tz * f_sign * f_step * 0.5;
+          } else {
+            f_nextX = o_other.f_x + f_minM;
+          }
+        }
+      }
+
+      // Collide with static obstacles (AABB pre-check before hypot)
+      for (let i_k = 0; i_k < a_staticObs.length; i_k++) {
+        const o_obs = a_staticObs[i_k];
+        const f_ox = f_nextX - o_obs.f_x;
+        const f_oz = f_nextZ - o_obs.f_z;
+        const f_minO = f_mobRadius + o_obs.f_radius;
+        if (Math.abs(f_ox) >= f_minO || Math.abs(f_oz) >= f_minO) {
+          continue;
+        }
+        const f_oDist = Math.hypot(f_ox, f_oz);
+        if (f_oDist < f_minO && f_oDist > 0.0001) {
+          const f_push = f_minO / f_oDist;
+          f_nextX = o_obs.f_x + f_ox * f_push;
+          f_nextZ = o_obs.f_z + f_oz * f_push;
+          // Tangent slide around static obstacles
+          const f_tx = -f_oz / f_oDist;
+          const f_tz = f_ox / f_oDist;
+          const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
+          f_nextX += f_tx * f_sign * f_step * 0.6;
+          f_nextZ += f_tz * f_sign * f_step * 0.6;
+        }
+      }
+
+      // Prevent moving closer into hero or other mobs so this mob cannot push them
+      if (is_heroImpassable) {
+        const f_newHDist = Math.hypot(f_nextX - f_heroX, f_nextZ - f_heroZ);
+        const f_curHDist = Math.hypot(o_ent.f_x - f_heroX, o_ent.f_z - f_heroZ);
+        if (f_newHDist < f_mobRadius + f_heroRadius && f_newHDist < f_curHDist) {
+          f_nextX = o_ent.f_x;
+          f_nextZ = o_ent.f_z;
+        }
+      }
+      for (let i_j = 0; i_j < o_ctx.a_placedEntities.length; i_j++) {
+        if (i_i === i_j) {
+          continue;
+        }
+        const o_other = o_ctx.a_placedEntities[i_j];
+        const f_newMDist = Math.hypot(f_nextX - o_other.f_x, f_nextZ - o_other.f_z);
+        const f_curMDist = Math.hypot(o_ent.f_x - o_other.f_x, o_ent.f_z - o_other.f_z);
+        if (f_newMDist < f_mobRadius * 2 && f_newMDist < f_curMDist) {
+          f_nextX = o_ent.f_x;
+          f_nextZ = o_ent.f_z;
+          break;
+        }
+      }
+
+      const f_movedX = f_nextX - o_ent.f_x;
+      const f_movedZ = f_nextZ - o_ent.f_z;
+      o_ent.f_x = f_nextX;
+      o_ent.f_z = f_nextZ;
+      if (o_ent.o_view instanceof FootmanView) {
+        const f_facing =
+          Math.hypot(f_movedX, f_movedZ) > 0.001
+            ? Math.atan2(f_movedX, f_movedZ)
+            : Math.atan2(f_dx, f_dz);
+        o_ent.o_view.setPositionAndFacing(o_ent.f_x, o_ent.f_z, f_facing);
+      }
+
+      if (o_ent.a_waypoints && o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1) {
+        if (o_ent.f_stuckAnchorX === undefined || o_ent.f_stuckAnchorZ === undefined) {
+          o_ent.f_stuckAnchorX = o_ent.f_x;
+          o_ent.f_stuckAnchorZ = o_ent.f_z;
+          o_ent.f_stuckSeconds = 0;
+        } else {
+          const f_moved = Math.hypot(
+            o_ent.f_x - o_ent.f_stuckAnchorX,
+            o_ent.f_z - o_ent.f_stuckAnchorZ,
+          );
+          if (f_moved > 0.25) {
+            o_ent.f_stuckAnchorX = o_ent.f_x;
+            o_ent.f_stuckAnchorZ = o_ent.f_z;
+            o_ent.f_stuckSeconds = 0;
+          } else {
+            o_ent.f_stuckSeconds = (o_ent.f_stuckSeconds ?? 0) + f_dt;
+            if (o_ent.f_stuckSeconds >= 5) {
+              o_ent.i_waypointIdx = o_ent.a_waypoints.length;
+            }
+          }
+        }
+      }
+    }
+
+    for (let i_k = o_ctx.a_placedEntities.length - 1; i_k >= 0; i_k--) {
+      const o_dead = o_ctx.a_placedEntities[i_k];
+      if ((o_dead.f_hp ?? 1) <= 0 && (o_dead.f_deathTimer ?? 0) >= 0.6) {
+        o_dead.o_view.dispose();
+        o_ctx.a_placedEntities.splice(i_k, 1);
+        o_ctx.fn_onEntityRemoved?.(i_k);
+      }
+    }
+    return {
+      f_dt,
+      f_heroHp: o_ctx.f_heroHp,
+      f_heroX,
+      f_heroZ,
+      f_heroRadius,
+      f_mobRadius,
+      f_mobVisionRadius,
+      a_staticObs,
+    };
+  }
+}

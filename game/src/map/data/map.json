@@ -241,20 +241,6 @@
   ],
   "a_towers": [
     {
-      "sid_team": "sid_red",
-      "o_position": {
-        "f_x": -25.11,
-        "f_z": 46.66
-      }
-    },
-    {
-      "sid_team": "sid_red",
-      "o_position": {
-        "f_x": -33.9,
-        "f_z": 34.29
-      }
-    },
-    {
       "sid_team": "sid_blue",
       "o_position": {
         "f_x": -52.96,
@@ -14725,6 +14711,13 @@
       "f_width": 1,
       "f_height": 1,
       "is_impassable": true
+    },
+    "o_tower": {
+      "f_width": 1,
+      "f_height": 1,
+      "f_collisionRadius": 2.2,
+      "i_maxHp": 500,
+      "is_impassable": true
     }
   },
   "o_heroConfig": {
@@ -15083,16 +15076,88 @@
   ],
   "a_spawnPoints": [
     {
-      "f_x": -63.68697995405251,
-      "f_z": -43.537901185620754,
+      "f_x": -15.894072207932826,
+      "f_z": 70.4522401260589,
       "sid_condition": "continuous",
       "i_intervalSec": 10,
       "f_quietRadius": 10,
       "is_quietNoMobs": true,
       "i_quietTimerSec": 10,
-      "a_mobs": [],
-      "sid_action": "none",
-      "a_waypoints": []
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 2
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": -32.08861755792519,
+          "f_z": 42.75774432763893
+        },
+        {
+          "f_x": -52.551528019091045,
+          "f_z": 25.127437141505148
+        },
+        {
+          "f_x": -64.36768024667316,
+          "f_z": 9.523287592604362
+        },
+        {
+          "f_x": -70.60498638891863,
+          "f_z": -6.943537068794864
+        },
+        {
+          "f_x": -76.99136355623087,
+          "f_z": -42.110800767311424
+        },
+        {
+          "f_x": -81.37045227275402,
+          "f_z": -65.13676090220508
+        }
+      ],
+      "sid_team": "sid_red"
+    },
+    {
+      "f_x": -81.29496820851945,
+      "f_z": -64.09864299588887,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 2
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": -74.07842410940671,
+          "f_z": -16.659334314344747
+        },
+        {
+          "f_x": -63.77036518850144,
+          "f_z": 12.216723249456855
+        },
+        {
+          "f_x": -44.0168200817466,
+          "f_z": 32.256319689214926
+        },
+        {
+          "f_x": -30.82705256805196,
+          "f_z": 45.24491799117562
+        },
+        {
+          "f_x": -17.46384645762314,
+          "f_z": 68.23595740847911
+        }
+      ],
+      "sid_team": "sid_blue"
     }
   ]
 }

@@ -1,5 +1,5 @@
-import { SeededRandom } from '../core/SeededRandom';
-import { IItemDefinition, cloneItem, hydrateItems } from '../editor/ItemTypes';
+﻿import { SeededRandom } from '../core/SeededRandom';
+import { IItemDefinition, cloneItem, hydrateItems } from '../editor/types/ItemTypes';
 import o_savedMap from './data/map.json';
 
 export interface IMapPoint {
