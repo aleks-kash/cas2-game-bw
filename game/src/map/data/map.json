@@ -241,27 +241,6 @@
   ],
   "a_towers": [
     {
-      "sid_team": "sid_blue",
-      "o_position": {
-        "f_x": -52.96,
-        "f_z": -1.58
-      }
-    },
-    {
-      "sid_team": "sid_blue",
-      "o_position": {
-        "f_x": -27.85,
-        "f_z": -45.08
-      }
-    },
-    {
-      "sid_team": "sid_blue",
-      "o_position": {
-        "f_x": -12.74,
-        "f_z": -46.5
-      }
-    },
-    {
       "sid_team": "sid_green",
       "o_position": {
         "f_x": 27.85,
@@ -311,13 +290,6 @@
       }
     },
     {
-      "sid_team": "sid_blue",
-      "o_position": {
-        "f_x": -45.78,
-        "f_z": -33.91
-      }
-    },
-    {
       "sid_team": "sid_green",
       "o_position": {
         "f_x": 38.66,
@@ -325,10 +297,59 @@
       }
     },
     {
+      "sid_team": "sid_red",
+      "o_position": {
+        "f_x": -10.08,
+        "f_z": 64.02
+      }
+    },
+    {
+      "sid_team": "sid_red",
+      "o_position": {
+        "f_x": -24.31,
+        "f_z": 70.01
+      }
+    },
+    {
+      "sid_team": "sid_red",
+      "o_position": {
+        "f_x": -43.04,
+        "f_z": 44.25
+      }
+    },
+    {
+      "sid_team": "sid_red",
+      "o_position": {
+        "f_x": -68.22,
+        "f_z": 19.96
+      }
+    },
+    {
       "sid_team": "sid_blue",
       "o_position": {
-        "f_x": -54.97,
-        "f_z": -47.86
+        "f_x": -88.78,
+        "f_z": -67.32
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -72.94,
+        "f_z": -66.96
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -85.9,
+        "f_z": -46.36
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -81.81,
+        "f_z": -22.78
       }
     }
   ],
@@ -14709,7 +14730,7 @@
       "f_width": 1,
       "f_height": 1,
       "f_collisionRadius": 2.2,
-      "i_maxHp": 500,
+      "i_maxHp": 1500,
       "is_impassable": true,
       "sid_spellId": "cannon_shot",
       "f_visionRadius": 24,
@@ -15160,7 +15181,8 @@
           "f_x": -81.37045227275402,
           "f_z": -65.13676090220508
         }
-      ]
+      ],
+      "sid_team": "sid_red"
     },
     {
       "f_x": -81.29496820851945,

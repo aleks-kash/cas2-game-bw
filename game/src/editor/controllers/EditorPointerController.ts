@@ -134,10 +134,20 @@ export class EditorPointerController {
         }
       } else {
         o_d.o_objectEditor.handleLeftClick(o_d.o_scratchPoint.x, o_d.o_scratchPoint.z, true);
+        const is_onTower = o_d.o_layout.o_data.a_towers.some(
+          (o_tower) =>
+            Math.hypot(
+              o_tower.o_position.f_x - o_d.o_scratchPoint.x,
+              o_tower.o_position.f_z - o_d.o_scratchPoint.z
+            ) <= 3.0
+        );
+        if (is_onTower) {
+          o_d.fn_handleEditorClick(o_d.o_scratchPoint.x, o_d.o_scratchPoint.z);
+        }
       }
       return;
     }
-    if (!o_d.fn_isMapOpen()) {
+    if (!o_d.fn_isMapOpen() && !o_d.o_subEditors.is_buildingEditorOpen) {
       return;
     }
     o_d.fn_handleEditorClick(o_d.o_scratchPoint.x, o_d.o_scratchPoint.z);
@@ -197,7 +207,7 @@ export class EditorPointerController {
       o_d.fn_panCamera(f_deltaX, f_deltaY);
       return;
     }
-    if (!o_d.fn_isMapOpen()) {
+    if (!o_d.fn_isMapOpen() && !o_d.o_subEditors.is_buildingEditorOpen) {
       return;
     }
     const o_rect = o_d.o_canvas.getBoundingClientRect();

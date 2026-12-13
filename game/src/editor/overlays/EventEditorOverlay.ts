@@ -1,4 +1,4 @@
-﻿export interface ISpawnPointMob {
+export interface ISpawnPointMob {
   sid_id: string;
   text_name: string;
   i_count: number;
@@ -63,7 +63,7 @@ export class EventEditorOverlay {
   private readonly a_eventButtons: HTMLButtonElement[];
   private sid_selectedEvent: string | null;
   private has_spawnCoords: boolean;
-  private i_activeSpawnIndex: number;
+  private readonly fn_syncTeamVisual: () => void;
   private readonly a_spawnPoints: ISpawnPointConfig[];
   private a_selectedMobsRef: { sid_id: string; text_name: string; i_count: number }[];
   private a_waypointsRef: ISpawnPointWaypoint[];
@@ -386,6 +386,12 @@ export class EventEditorOverlay {
         o_btn.style.boxShadow = is_sel ? '0 0 0 2px #ffffff' : 'none';
         o_btn.style.opacity = is_sel ? '1' : '0.55';
       }
+    };
+    this.fn_syncTeamVisual = (): void => {
+      const o_active = this.a_spawnPoints[this.i_activeSpawnIndex];
+      const s_raw = o_active?.sid_team ?? 'sid_red';
+      sid_selectedTeam = s_raw.startsWith('sid_') ? s_raw : `sid_${s_raw}`;
+      applyTeamVisual();
     };
     for (const o_team of a_teams) {
       const o_teamBtn = document.createElement('button');
@@ -1052,6 +1058,7 @@ export class EventEditorOverlay {
 
     if (i_bestIdx >= 0 && this.a_spawnPoints[i_bestIdx]) {
       this.i_activeSpawnIndex = i_bestIdx;
+      this.fn_syncTeamVisual();
       this.fn_loadConfigToForm(this.a_spawnPoints[i_bestIdx]);
     }
     this.setSpawnCoordinates(f_x, f_z);
@@ -1171,6 +1178,7 @@ export class EventEditorOverlay {
       this.a_spawnPoints.push(structuredClone(o_pt));
     }
     this.i_activeSpawnIndex = this.a_spawnPoints.length > 0 ? 0 : -1;
+    this.fn_syncTeamVisual();
     if (this.i_activeSpawnIndex >= 0) {
       this.fn_loadConfigToForm(this.a_spawnPoints[this.i_activeSpawnIndex]);
     }
