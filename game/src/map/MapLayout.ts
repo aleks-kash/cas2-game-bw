@@ -26,6 +26,8 @@ export interface IObjectScaleOverride {
   i_maxHp?: number;
   f_visionRadius?: number;
   f_collisionRadius?: number;
+  sid_spellId?: string;
+  i_attackDamage?: number;
 }
 
 export interface IHeroEntityConfig {
@@ -383,6 +385,12 @@ function cloneScaleOverride(o_scale?: IObjectScaleOverride): IObjectScaleOverrid
   }
   if (o_scale.f_collisionRadius !== undefined) {
     o_cloned.f_collisionRadius = Number(o_scale.f_collisionRadius.toFixed(2));
+  }
+  if (o_scale.sid_spellId !== undefined) {
+    o_cloned.sid_spellId = o_scale.sid_spellId;
+  }
+  if (o_scale.i_attackDamage !== undefined) {
+    o_cloned.i_attackDamage = Math.max(0, Math.round(o_scale.i_attackDamage));
   }
   return o_cloned;
 }

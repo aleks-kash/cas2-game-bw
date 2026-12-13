@@ -493,6 +493,15 @@ export class MobSimulationSystem {
       }
     }
 
+    o_ctx.o_towerCombatManager.stepTowerCombat(
+      f_dt,
+      o_ctx.a_placedEntities as unknown as import('../map/TowerCombatManager').ITowerMobTarget[],
+      (o_mob, i_damage) => {
+        o_mob.f_hp = Math.max(0, (o_mob.f_hp ?? o_mob.f_maxHp) - i_damage);
+        o_ctx.o_floatingDamageManager?.spawnDamageNumber(o_mob.f_x, 2.2, o_mob.f_z, i_damage);
+      }
+    );
+
     for (let i_k = o_ctx.a_placedEntities.length - 1; i_k >= 0; i_k--) {
       const o_dead = o_ctx.a_placedEntities[i_k];
       if ((o_dead.f_hp ?? 1) <= 0 && (o_dead.f_deathTimer ?? 0) >= 0.6) {

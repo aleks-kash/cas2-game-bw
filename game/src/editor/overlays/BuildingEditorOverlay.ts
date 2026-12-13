@@ -1,5 +1,9 @@
-﻿import { IObjectScaleOverride } from '../../map/MapLayout';
+import { IObjectScaleOverride, ISpellDefinition } from '../../map/MapLayout';
 import { BuildingPreviewCanvas } from '../previews/BuildingPreviewCanvas';
+import {
+  I_SPELL_ICON_CELL_SIZE,
+  SpellIconAtlasService,
+} from '../services/SpellIconAtlasService';
 
 export interface IBuildingEditorOverlayCallbacks {
   fn_onBack: () => void;
@@ -25,10 +29,13 @@ export class BuildingEditorOverlay {
   private readonly o_bottomRowEl: HTMLDivElement;
   private readonly o_extraRowEl: HTMLDivElement;
   private readonly o_previewCanvas: BuildingPreviewCanvas;
+  private readonly o_iconAtlasService: SpellIconAtlasService;
+  private readonly a_spells: readonly ISpellDefinition[];
   private readonly o_callbacks: IBuildingEditorOverlayCallbacks;
   private o_towerScale: IObjectScaleOverride;
   private is_towerBlocked: boolean;
   private is_placeTowerActive: boolean;
+  private is_damageManuallyEdited: boolean;
   private sid_activeTeam: string;
 
   public constructor(
@@ -36,12 +43,19 @@ export class BuildingEditorOverlay {
     o_callbacks: IBuildingEditorOverlayCallbacks,
     o_initialScale?: IObjectScaleOverride,
     is_initialBlocked: boolean = true,
-    sid_initialTeam: string = 'sid_blue'
+    sid_initialTeam: string = 'sid_blue',
+    a_spells: readonly ISpellDefinition[] = []
   ) {
     this.o_callbacks = o_callbacks;
+    this.a_spells = a_spells;
+    this.o_iconAtlasService = new SpellIconAtlasService();
     this.o_towerScale = o_initialScale
-      ? { f_width: o_initialScale.f_width, f_height: o_initialScale.f_height }
-      : { f_width: 1, f_height: 1 };
+      ? {
+          ...o_initialScale,
+          sid_spellId: o_initialScale.sid_spellId ?? 'cannon_shot',
+        }
+      : { f_width: 1, f_height: 1, sid_spellId: 'cannon_shot' };
+    this.is_damageManuallyEdited = o_initialScale?.i_attackDamage !== undefined;
     this.is_towerBlocked = is_initialBlocked;
     this.is_placeTowerActive = false;
     this.sid_activeTeam = sid_initialTeam;
@@ -343,10 +357,135 @@ export class BuildingEditorOverlay {
     o_inlineRow.appendChild(o_teamRow);
     o_placeBox.appendChild(o_inlineRow);
     this.o_extraRowEl.appendChild(o_placeBox);
+    this.appendTowerAttackControls();
 
     this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
     this.o_centerModalEl.style.display = 'flex';
     this.o_statusEl.textContent = 'Редактируется: Башня';
+  }
+
+  private appendTowerAttackControls(): void {
+    const o_attackBox = document.createElement('div');
+    o_attackBox.className = 'entity-stat-item building-attack-box';
+
+    const o_title = document.createElement('div');
+    o_title.className = 'editor-subtitle';
+    o_title.textContent = 'Атака башни';
+    o_attackBox.appendChild(o_title);
+
+    const o_row = document.createElement('div');
+    o_row.className = 'building-attack-row';
+
+    const o_iconSlot = document.createElement('div');
+    o_iconSlot.className = 'magic-icon-slot building-attack-icon';
+
+    const o_iconCanvas = document.createElement('canvas');
+    o_iconCanvas.width = I_SPELL_ICON_CELL_SIZE;
+    o_iconCanvas.height = I_SPELL_ICON_CELL_SIZE;
+    o_iconCanvas.className = 'magic-icon-canvas';
+    o_iconSlot.appendChild(o_iconCanvas);
+
+    const o_iconPlaceholder = document.createElement('span');
+    o_iconPlaceholder.className = 'magic-icon-placeholder';
+    o_iconPlaceholder.textContent = '?';
+    o_iconSlot.appendChild(o_iconPlaceholder);
+
+    const o_fieldsCol = document.createElement('div');
+    o_fieldsCol.className = 'building-attack-fields';
+
+    const o_spellSelect = document.createElement('select');
+    o_spellSelect.className = 'magic-text-input';
+    for (const o_spell of this.a_spells) {
+      const o_opt = document.createElement('option');
+      o_opt.value = o_spell.sid_id;
+      o_opt.textContent = o_spell.text_name;
+      o_spellSelect.appendChild(o_opt);
+    }
+
+    const s_selectedSpellId = this.o_towerScale.sid_spellId ?? 'cannon_shot';
+    o_spellSelect.value = s_selectedSpellId;
+
+    const o_damageRow = document.createElement('div');
+    o_damageRow.className = 'building-attack-damage-row';
+
+    const o_damageLabel = document.createElement('span');
+    o_damageLabel.className = 'editor-subtitle';
+    o_damageLabel.textContent = 'Урон:';
+
+    const o_damageInput = document.createElement('input');
+    o_damageInput.type = 'number';
+    o_damageInput.min = '0';
+    o_damageInput.step = '1';
+    o_damageInput.className = 'editor-num-input building-attack-damage-input';
+
+    const fn_findSpell = (s_id: string): ISpellDefinition | undefined =>
+      this.a_spells.find((o_s) => o_s.sid_id === s_id) ?? this.a_spells[0];
+
+    const fn_renderSpellIcon = (o_spell?: ISpellDefinition): void => {
+      const o_ctx = o_iconCanvas.getContext('2d');
+      if (o_ctx) {
+        o_ctx.clearRect(0, 0, o_iconCanvas.width, o_iconCanvas.height);
+      }
+      if (!o_spell?.o_iconRect) {
+        o_iconPlaceholder.style.display = 'flex';
+        return;
+      }
+      o_iconPlaceholder.style.display = 'none';
+      const o_rect = o_spell.o_iconRect;
+      void this.o_iconAtlasService.tryLoadAtlasImage(Date.now()).then((o_atlasImg) => {
+        if (!o_atlasImg || !o_ctx) {
+          o_iconPlaceholder.style.display = 'flex';
+          return;
+        }
+        o_ctx.clearRect(0, 0, o_iconCanvas.width, o_iconCanvas.height);
+        o_ctx.drawImage(
+          o_atlasImg,
+          o_rect.i_x,
+          o_rect.i_y,
+          o_rect.i_w,
+          o_rect.i_h,
+          0,
+          0,
+          o_iconCanvas.width,
+          o_iconCanvas.height
+        );
+      });
+    };
+
+    const o_initialSpell = fn_findSpell(s_selectedSpellId);
+    o_damageInput.value = String(
+      this.o_towerScale.i_attackDamage ?? o_initialSpell?.i_damage ?? 65
+    );
+    fn_renderSpellIcon(o_initialSpell);
+
+    o_spellSelect.addEventListener('change', () => {
+      const s_newSpellId = o_spellSelect.value;
+      const o_spell = fn_findSpell(s_newSpellId);
+      this.o_towerScale.sid_spellId = s_newSpellId;
+      if (!this.is_damageManuallyEdited && o_spell) {
+        o_damageInput.value = String(o_spell.i_damage);
+        this.o_towerScale.i_attackDamage = undefined;
+      }
+      fn_renderSpellIcon(o_spell);
+      this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+    });
+
+    o_damageInput.addEventListener('input', () => {
+      const i_val = Math.max(0, Math.round(Number(o_damageInput.value) || 0));
+      this.is_damageManuallyEdited = true;
+      this.o_towerScale.i_attackDamage = i_val;
+      this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+    });
+
+    o_damageRow.appendChild(o_damageLabel);
+    o_damageRow.appendChild(o_damageInput);
+    o_fieldsCol.appendChild(o_spellSelect);
+    o_fieldsCol.appendChild(o_damageRow);
+
+    o_row.appendChild(o_iconSlot);
+    o_row.appendChild(o_fieldsCol);
+    o_attackBox.appendChild(o_row);
+    this.o_extraRowEl.appendChild(o_attackBox);
   }
 
   private createSliderControl(

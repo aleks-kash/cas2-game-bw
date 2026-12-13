@@ -552,6 +552,41 @@ body {
   text-overflow: ellipsis;
 }
 
+.building-attack-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.building-attack-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.building-attack-icon {
+  cursor: default;
+}
+
+.building-attack-fields {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.building-attack-damage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.building-attack-damage-input {
+  width: 72px;
+}
+
 .magic-preview-card {
   display: flex;
   flex-direction: column;

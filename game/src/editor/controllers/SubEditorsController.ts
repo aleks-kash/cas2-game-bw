@@ -142,7 +142,8 @@ export class SubEditorsController {
       },
       o_deps.o_layout.o_data.o_objectScales?.o_tower,
       o_deps.o_layout.o_data.o_objectScales?.o_tower?.is_impassable ?? true,
-      o_deps.sid_initialTeam
+      o_deps.sid_initialTeam,
+      o_deps.o_layout.o_data.a_spells
     );
 
     this.o_magicOverlay = new MagicEditorOverlay(
