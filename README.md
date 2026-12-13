@@ -18,7 +18,12 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.12] — Event Editor & Mob Spawn Points (Current)
+### [v0.0.13] — Editor Architecture Refactoring & Performance (Current)
+- **SOLID / SRP Refactoring:** Decomposed `MapEditorController` from 2362 lines down to ~790 lines into focused modules (`DevModeController`, `EventEditorController`, `SubEditorsController`, `EditorPointerController`, `EditorInputController`, `MapDragDropController`, `MapWidthHandleController`, `PlacedEntityInspectorOverlay`).
+- **Modular Editor Structure:** Organized `game/src/editor/` into clear directories (`controllers/`, `tools/`, `visuals/`, `simulation/`, `services/`, `overlays/`, `previews/`, `types/`, `vfx/`).
+- **Performance & Bug Fixes:** Fixed shared `a_waypoints` mutation on mob spawn, added texture caching in `FloatingDamageManager`, smoothed frame delta in `Game.ts`, and resolved TypeScript interface gaps in `IDevEditorHandle`.
+
+### [v0.0.12] — Event Editor & Mob Spawn Points
 * Added **Event Editor** (`EventEditorOverlay`) to Developer Mode (`F2`) with right-side event menu (`Точка спавна`) and full editor mode isolation (mouse panning, blocked gameplay input).
 * Added **Mob Spawn Point** creation and editing:
   * **Spawn Conditions:** Continuous spawn (`1–120s` interval) and Quiet spawn (visibility radius with live 3D green ring, no-mobs check, and countdown timer).
