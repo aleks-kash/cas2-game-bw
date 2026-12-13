@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Procedural domain-warped FBM fire, boiling core, and smoke field renderer for Fireball previews.
  */
 export class FireballVfxRenderer {
@@ -89,9 +89,9 @@ export class FireballVfxRenderer {
         const f_distNorm = Math.hypot(f_normAlong, f_normPerp);
         const f_tailT = Math.max(0, Math.min(1.25, f_along * f_invTailLen));
 
-        // 1. Soft billowing smoke plume behind and slightly above the fireball.
+        // 1. Soft billowing smoke plume behind and slightly above the fireball (disabled for comet, which uses world-space lingering smoke).
         let f_smokeAlpha = 0;
-        if (f_along > -f_radius * 0.65) {
+        if (!is_comet && f_along > -f_radius * 0.65) {
           const f_smokeLift = f_dy * f_invRadius + 0.35 * f_tailT;
           const f_smokeCoordX = f_normAlong * 0.55 - f_flowSmoke;
           const f_smokeCoordY = f_smokeLift * 0.65 + f_normPerp * 0.35;
@@ -133,7 +133,9 @@ export class FireballVfxRenderer {
           const f_rootBoost = is_comet ? 1.4 - f_tailT * 0.4 : 1.25 - f_tailT * 0.35;
 
           const f_rawFlame = Math.max(0, (f_flameDensity - f_threshold) * 2.1) * f_radialFalloff * f_lengthFalloff;
-          f_tailHeat = Math.min(1.2, f_rawFlame * f_rootBoost);
+          const f_tailRootT = Math.max(0, Math.min(1, (f_along - f_tailStart) / Math.max(1, f_radius * 0.6)));
+          const f_tailRootFade = f_tailRootT * f_tailRootT * (3 - 2 * f_tailRootT);
+          f_tailHeat = Math.min(1.2, f_rawFlame * f_rootBoost * f_tailRootFade);
         }
 
         // 3. Boiling molten core & leading hotspot.
@@ -141,16 +143,18 @@ export class FireballVfxRenderer {
         let f_coreDist = f_distNorm;
         let f_frontMask = 1;
         if (is_comet && f_normAlong < 3.2 && Math.abs(f_normPerp) < 1.8) {
-          if (f_normAlong <= 0) {
-            f_coreDist = Math.hypot(f_normAlong, f_normPerp * 1.18);
-            f_frontMask = Math.max(0, Math.min(1, 0.25 - f_normAlong * 1.15));
-          } else {
-            const f_coreWarp = this.fbm(f_normAlong * 1.3 - f_flowFire * 0.85, f_normPerp * 1.6 + 3.1);
-            const f_alongCore = f_normAlong * 0.34;
-            const f_perpCore = f_normPerp + (f_coreWarp - 0.5) * (0.65 + f_normAlong * 0.55);
-            f_coreDist = Math.hypot(f_alongCore, f_perpCore);
-            f_frontMask = Math.max(0, 0.25 - f_normAlong * 1.15);
-          }
+          const f_behindT = Math.max(0, Math.min(1, (f_normAlong + 0.2) / 0.75));
+          const f_smoothT = f_behindT * f_behindT * (3 - 2 * f_behindT);
+          const f_coreWarp = this.fbm(f_normAlong * 1.3 - f_flowFire * 0.85, f_normPerp * 1.6 + 3.1);
+          const f_alongFront = f_normAlong;
+          const f_perpFront = f_normPerp * 1.18;
+          const f_alongBack = f_normAlong * 0.34;
+          const f_perpBack = f_normPerp + (f_coreWarp - 0.5) * (0.65 + Math.max(0, f_normAlong) * 0.55);
+          const f_alongCore = f_alongFront + (f_alongBack - f_alongFront) * f_smoothT;
+          const f_perpCore = f_perpFront + (f_perpBack - f_perpFront) * f_smoothT;
+          f_coreDist = Math.hypot(f_alongCore, f_perpCore);
+          const f_frontT = Math.max(0, Math.min(1, (0.35 - f_normAlong) / 0.7));
+          f_frontMask = f_frontT * f_frontT * (3 - 2 * f_frontT);
         }
 
         if (f_coreDist < 1.38) {
@@ -167,9 +171,16 @@ export class FireballVfxRenderer {
           f_coreHeat = Math.max(0, f_sphereFalloff * f_veins + f_hotspot + f_rim);
         }
 
-        const f_heat = is_comet
-          ? Math.max(f_coreHeat, f_tailHeat) + Math.min(f_coreHeat, f_tailHeat) * 0.28
-          : Math.max(f_tailHeat, f_coreHeat);
+        const f_edgeAlongMin = Math.max(0, Math.min(1, (f_along - f_minAlong) / Math.max(1, f_radius * 0.55)));
+        const f_edgeAlongMax = Math.max(0, Math.min(1, (f_maxAlong - f_along) / Math.max(1, f_tailLength * 0.22)));
+        const f_edgePerp = Math.max(0, Math.min(1, (f_maxPerp - Math.abs(f_perp)) / Math.max(1, f_radius * 0.55)));
+        const f_boxFade = f_edgeAlongMin * f_edgeAlongMax * f_edgePerp;
+
+        f_smokeAlpha *= f_boxFade;
+        const f_heat =
+          (is_comet
+            ? Math.max(f_coreHeat, f_tailHeat) + Math.min(f_coreHeat, f_tailHeat) * 0.28
+            : Math.max(f_tailHeat, f_coreHeat)) * f_boxFade;
 
         if (f_smokeAlpha <= 0.005 && f_heat <= 0.015) {
           a_data[i_offset] = 0;

@@ -14737,7 +14737,13 @@
       "i_damage": 80,
       "f_projectileSpeed": 18,
       "f_scale": 1,
-      "i_manaCost": 35
+      "i_manaCost": 35,
+      "o_iconRect": {
+        "i_x": 256,
+        "i_y": 0,
+        "i_w": 128,
+        "i_h": 128
+      }
     },
     {
       "sid_id": "fire_comet",
@@ -14746,7 +14752,13 @@
       "i_damage": 95,
       "f_projectileSpeed": 22,
       "f_scale": 1,
-      "i_manaCost": 45
+      "i_manaCost": 45,
+      "o_iconRect": {
+        "i_x": 128,
+        "i_y": 0,
+        "i_w": 128,
+        "i_h": 128
+      }
     },
     {
       "sid_id": "ice_shard",
@@ -14755,7 +14767,13 @@
       "i_damage": 55,
       "f_projectileSpeed": 24,
       "f_scale": 1,
-      "i_manaCost": 25
+      "i_manaCost": 25,
+      "o_iconRect": {
+        "i_x": 384,
+        "i_y": 0,
+        "i_w": 128,
+        "i_h": 128
+      }
     },
     {
       "sid_id": "ice_arrow",
@@ -14764,7 +14782,13 @@
       "i_damage": 70,
       "f_projectileSpeed": 28,
       "f_scale": 1,
-      "i_manaCost": 35
+      "i_manaCost": 35,
+      "o_iconRect": {
+        "i_x": 512,
+        "i_y": 0,
+        "i_w": 128,
+        "i_h": 128
+      }
     },
     {
       "sid_id": "electro_field",
@@ -14773,7 +14797,13 @@
       "i_damage": 110,
       "f_projectileSpeed": 26,
       "f_scale": 1,
-      "i_manaCost": 55
+      "i_manaCost": 55,
+      "o_iconRect": {
+        "i_x": 896,
+        "i_y": 0,
+        "i_w": 128,
+        "i_h": 128
+      }
     },
     {
       "sid_id": "cannon_shot",
@@ -14782,7 +14812,13 @@
       "i_damage": 65,
       "f_projectileSpeed": 36,
       "f_scale": 1,
-      "i_manaCost": 15
+      "i_manaCost": 15,
+      "o_iconRect": {
+        "i_x": 0,
+        "i_y": 0,
+        "i_w": 128,
+        "i_h": 128
+      }
     },
     {
       "sid_id": "poison_orb",
@@ -14791,7 +14827,13 @@
       "i_damage": 60,
       "f_projectileSpeed": 20,
       "f_scale": 1,
-      "i_manaCost": 30
+      "i_manaCost": 30,
+      "o_iconRect": {
+        "i_x": 768,
+        "i_y": 0,
+        "i_w": 128,
+        "i_h": 128
+      }
     },
     {
       "sid_id": "acid_orb",
@@ -14800,7 +14842,13 @@
       "i_damage": 75,
       "f_projectileSpeed": 22,
       "f_scale": 1,
-      "i_manaCost": 35
+      "i_manaCost": 35,
+      "o_iconRect": {
+        "i_x": 640,
+        "i_y": 0,
+        "i_w": 128,
+        "i_h": 128
+      }
     }
   ],
   "a_items": [

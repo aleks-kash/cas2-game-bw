@@ -1,5 +1,7 @@
-﻿import { ISpellDefinition } from '../../map/MapLayout';
+import { ISpellDefinition } from '../../map/MapLayout';
 import { SpellPreviewCanvas } from '../previews/SpellPreviewCanvas';
+import { SpellIconAtlasService } from '../services/SpellIconAtlasService';
+import { SpellIconPickerWidget } from '../widgets/SpellIconPickerWidget';
 
 export interface IMagicEditorOverlayCallbacks {
   fn_onSpellsChange: (a_spells: ISpellDefinition[]) => void;
@@ -26,12 +28,15 @@ export class MagicEditorOverlay {
   private readonly o_manaInputEl: HTMLInputElement;
   private readonly o_speedField: INumberFieldBindings;
   private readonly o_scaleField: INumberFieldBindings;
+  private readonly o_iconAtlasService: SpellIconAtlasService;
+  private readonly o_iconPicker: SpellIconPickerWidget;
   private readonly o_inspectPreview: SpellPreviewCanvas;
   private readonly o_flightPreview: SpellPreviewCanvas;
   private readonly a_spellButtons: HTMLButtonElement[];
   private readonly a_spells: ISpellDefinition[];
   private readonly o_callbacks: IMagicEditorOverlayCallbacks;
   private i_selectedIndex: number;
+  private i_atlasVersion: number;
 
   public constructor(
     o_container: HTMLElement,
@@ -42,6 +47,8 @@ export class MagicEditorOverlay {
     this.a_spells = a_initialSpells.map((o_spell) => ({ ...o_spell }));
     this.a_spellButtons = [];
     this.i_selectedIndex = -1;
+    this.i_atlasVersion = Date.now();
+    this.o_iconAtlasService = new SpellIconAtlasService();
 
     this.o_rightPanelEl = document.createElement('div');
     this.o_rightPanelEl.id = 'magic_editor_panel';
@@ -179,6 +186,13 @@ export class MagicEditorOverlay {
         this.notifySpellUpdated();
       }
     );
+
+    this.o_iconPicker = new SpellIconPickerWidget(this.o_iconAtlasService, {
+      fn_onFileSelected: (o_file: File): void => {
+        void this.handleIconFileSelected(o_file);
+      },
+    });
+    o_fieldsGrid.appendChild(this.o_iconPicker.o_rootEl);
 
     this.o_centerPanelEl.appendChild(o_fieldsGrid);
 
@@ -394,6 +408,7 @@ export class MagicEditorOverlay {
     }
 
     this.o_centerPanelEl.style.display = 'flex';
+    this.o_iconPicker.setIcon(o_spell.o_iconRect, this.i_atlasVersion);
     this.o_inspectPreview.setSpell(o_spell);
     this.o_flightPreview.setSpell(o_spell);
     this.o_inspectPreview.start();
@@ -422,6 +437,32 @@ export class MagicEditorOverlay {
     }
     this.o_statusEl.textContent = 'Изменено (не забудьте сохранить)';
     this.o_callbacks.fn_onSpellsChange(this.a_spells.map((o_item) => ({ ...o_item })));
+  }
+
+  private async handleIconFileSelected(o_file: File): Promise<void> {
+    const o_spell = this.getSelectedSpell();
+    if (!o_spell) {
+      return;
+    }
+    this.o_iconPicker.setBusy(true);
+    this.setStatus('Сохранение иконки в спрайт...');
+    try {
+      const o_result = await this.o_iconAtlasService.uploadIconForSpell(
+        o_file,
+        o_spell.o_iconRect,
+        this.a_spells
+      );
+      o_spell.o_iconRect = o_result.o_iconRect;
+      this.i_atlasVersion = o_result.i_version;
+      this.o_iconPicker.setIcon(o_spell.o_iconRect, this.i_atlasVersion);
+      this.o_callbacks.fn_onSpellsChange(this.a_spells.map((o_item) => ({ ...o_item })));
+      this.o_callbacks.fn_onSave();
+    } catch (e_err) {
+      this.o_iconPicker.setIcon(o_spell.o_iconRect, this.i_atlasVersion);
+      this.setStatus(`Ошибка загрузки иконки: ${String(e_err)}`);
+    } finally {
+      this.o_iconPicker.setBusy(false);
+    }
   }
 }
 

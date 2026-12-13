@@ -1,4 +1,4 @@
-﻿import { ISpellDefinition, SpellVisualKind } from '../../map/MapLayout';
+import { ISpellDefinition, SpellVisualKind } from '../../map/MapLayout';
 import { AcidOrbVfxRenderer } from '../vfx/AcidOrbVfxRenderer';
 import { CannonShotVfxRenderer } from '../vfx/CannonShotVfxRenderer';
 import { ElectroFieldVfxRenderer } from '../vfx/ElectroFieldVfxRenderer';
@@ -572,17 +572,18 @@ export class SpellPreviewCanvas {
       const f_spread = (Math.random() - 0.5) * f_radius * 1.3;
 
       if (f_roll < 0.26) {
-        const f_speed = 38 + Math.random() * 44;
+        const is_comet = this.isCometVisual();
+        const f_speed = is_comet ? 0 : 38 + Math.random() * 44;
         this.a_particles.push({
           sid_kind: 'smoke',
           f_x: f_cx + f_dirX * f_radius * 0.5 + f_perpX * f_spread * 0.65,
           f_y: f_cy + f_dirY * f_radius * 0.5 + f_perpY * f_spread * 0.65,
-          f_vx: f_dirX * f_speed + (Math.random() - 0.5) * 14,
-          f_vy: f_dirY * f_speed - 14 - Math.random() * 16,
+          f_vx: is_comet ? (Math.random() - 0.5) * 10 : f_dirX * f_speed + (Math.random() - 0.5) * 14,
+          f_vy: is_comet ? -8 - Math.random() * 10 : f_dirY * f_speed - 14 - Math.random() * 16,
           f_life: 0,
-          f_maxLife: 0.75 + Math.random() * 0.45,
+          f_maxLife: is_comet ? 1.25 + Math.random() * 0.65 : 0.75 + Math.random() * 0.45,
           f_size: f_radius * (0.48 + Math.random() * 0.35),
-          f_growRate: f_radius * 0.85,
+          f_growRate: f_radius * (is_comet ? 0.65 : 0.85),
         });
       } else if (f_roll < 0.54) {
         const f_speed = 55 + Math.random() * 65;

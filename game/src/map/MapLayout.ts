@@ -1,4 +1,4 @@
-﻿import { SeededRandom } from '../core/SeededRandom';
+import { SeededRandom } from '../core/SeededRandom';
 import { IItemDefinition, cloneItem, hydrateItems } from '../editor/types/ItemTypes';
 import o_savedMap from './data/map.json';
 
@@ -61,6 +61,13 @@ export type SpellVisualKind =
   | 'poison_orb'
   | 'acid_orb';
 
+export interface ISpellIconRect {
+  i_x: number;
+  i_y: number;
+  i_w: number;
+  i_h: number;
+}
+
 export interface ISpellDefinition {
   sid_id: string;
   text_name: string;
@@ -69,6 +76,7 @@ export interface ISpellDefinition {
   f_projectileSpeed: number;
   f_scale: number;
   i_manaCost: number;
+  o_iconRect?: ISpellIconRect;
 }
 
 export const O_DEFAULT_SPELLS: readonly ISpellDefinition[] = [
@@ -304,6 +312,16 @@ function cloneSpell(o_spell: ISpellDefinition): ISpellDefinition {
     f_projectileSpeed: Math.max(0.5, Number(o_spell.f_projectileSpeed.toFixed(2))),
     f_scale: Math.max(0.2, Number(o_spell.f_scale.toFixed(2))),
     i_manaCost: Math.max(0, Math.round(o_spell.i_manaCost)),
+    ...(o_spell.o_iconRect
+      ? {
+          o_iconRect: {
+            i_x: Math.max(0, Math.round(o_spell.o_iconRect.i_x)),
+            i_y: Math.max(0, Math.round(o_spell.o_iconRect.i_y)),
+            i_w: Math.max(1, Math.round(o_spell.o_iconRect.i_w)),
+            i_h: Math.max(1, Math.round(o_spell.o_iconRect.i_h)),
+          },
+        }
+      : {}),
   };
 }
 
