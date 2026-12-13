@@ -1,4 +1,8 @@
 import { ISpellDefinition, SpellVisualKind } from '../../map/MapLayout';
+import {
+  IScreenTrailPoint,
+  SpellProjectileRenderer,
+} from '../../map/SpellProjectileRenderer';
 import { AcidOrbVfxRenderer } from '../vfx/AcidOrbVfxRenderer';
 import { CannonShotVfxRenderer } from '../vfx/CannonShotVfxRenderer';
 import { ElectroFieldVfxRenderer } from '../vfx/ElectroFieldVfxRenderer';
@@ -41,6 +45,8 @@ export class SpellPreviewCanvas {
   private f_impactTimer: number;
   private f_spawnAccum: number;
   private readonly a_particles: IPreviewParticle[];
+  private readonly a_flightTrail: IScreenTrailPoint[];
+  private readonly o_sharedProjectileRenderer: SpellProjectileRenderer;
   private readonly o_fireballVfx: FireballVfxRenderer;
   private readonly o_iceArrowVfx: IceArrowVfxRenderer;
   private readonly o_electroFieldVfx: ElectroFieldVfxRenderer;
@@ -63,6 +69,8 @@ export class SpellPreviewCanvas {
     this.f_impactTimer = 0;
     this.f_spawnAccum = 0;
     this.a_particles = [];
+    this.a_flightTrail = [];
+    this.o_sharedProjectileRenderer = new SpellProjectileRenderer();
     this.o_fireballVfx = new FireballVfxRenderer();
     this.o_iceArrowVfx = new IceArrowVfxRenderer();
     this.o_electroFieldVfx = new ElectroFieldVfxRenderer();
@@ -78,6 +86,7 @@ export class SpellPreviewCanvas {
     this.f_projectileSpeed = o_spell.f_projectileSpeed;
     if (is_visualChanged) {
       this.a_particles.length = 0;
+      this.a_flightTrail.length = 0;
       this.f_flightProgress = 0;
       this.f_impactTimer = 0;
     }
@@ -427,7 +436,51 @@ export class SpellPreviewCanvas {
       return;
     }
 
-    const f_projX = f_xStart + (f_xEnd - f_xStart) * this.f_flightProgress;
+    const f_t = this.f_flightProgress;
+    const f_invT = 1 - f_t;
+    const f_ctrlX = (f_xStart + f_xEnd) * 0.5;
+    const f_ctrlY = f_cy - 34;
+    const f_projX = f_invT * f_invT * f_xStart + 2 * f_invT * f_t * f_ctrlX + f_t * f_t * f_xEnd;
+    const f_projY = f_invT * f_invT * f_cy + 2 * f_invT * f_t * f_ctrlY + f_t * f_t * f_cy;
+    const f_tangentX = 2 * f_invT * (f_ctrlX - f_xStart) + 2 * f_t * (f_xEnd - f_ctrlX);
+    const f_tangentY = 2 * f_invT * (f_ctrlY - f_cy) + 2 * f_t * (f_cy - f_ctrlY);
+    const f_flightAngle = Math.atan2(f_tangentY, f_tangentX);
+
+    if (f_t < 0.02 && this.a_flightTrail.length > 2) {
+      this.a_flightTrail.length = 0;
+    }
+    for (let i_t = this.a_flightTrail.length - 1; i_t >= 0; i_t -= 1) {
+      const o_pt = this.a_flightTrail[i_t];
+      const f_nextAge = o_pt.f_age + f_dt;
+      if (f_nextAge >= o_pt.f_maxAge) {
+        this.a_flightTrail.splice(i_t, 1);
+      } else {
+        this.a_flightTrail[i_t] = {
+          f_x: o_pt.f_x,
+          f_y: o_pt.f_y,
+          f_age: f_nextAge,
+          f_maxAge: o_pt.f_maxAge,
+        };
+      }
+    }
+    this.a_flightTrail.push({
+      f_x: f_projX,
+      f_y: f_projY,
+      f_age: 0,
+      f_maxAge: 0.42,
+    });
+
+    this.o_sharedProjectileRenderer.render(o_ctx, {
+      sid_visual: this.sid_visual,
+      f_headX: f_projX,
+      f_headY: f_projY,
+      f_angle: f_flightAngle,
+      f_scale: this.f_scale,
+      f_time: this.f_time,
+      a_trail: this.a_flightTrail,
+    });
+    return;
+
     const f_projRadius = 18 * this.f_scale;
 
     if (this.isFireVisual()) {

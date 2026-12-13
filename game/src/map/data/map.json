@@ -250,13 +250,6 @@
     {
       "sid_team": "sid_blue",
       "o_position": {
-        "f_x": -46.64,
-        "f_z": 12.21
-      }
-    },
-    {
-      "sid_team": "sid_blue",
-      "o_position": {
         "f_x": -27.85,
         "f_z": -45.08
       }
@@ -14717,7 +14710,10 @@
       "f_height": 1,
       "f_collisionRadius": 2.2,
       "i_maxHp": 500,
-      "is_impassable": true
+      "is_impassable": true,
+      "sid_spellId": "cannon_shot",
+      "f_visionRadius": 24,
+      "i_attackDamage": 10
     }
   },
   "o_heroConfig": {
@@ -14810,7 +14806,7 @@
       "text_name": "Ядро",
       "sid_visual": "cannon_shot",
       "i_damage": 65,
-      "f_projectileSpeed": 36,
+      "f_projectileSpeed": 16.5,
       "f_scale": 1,
       "i_manaCost": 15,
       "o_iconRect": {
@@ -15127,7 +15123,7 @@
       "f_x": -15.894072207932826,
       "f_z": 70.4522401260589,
       "sid_condition": "continuous",
-      "i_intervalSec": 10,
+      "i_intervalSec": 3,
       "f_quietRadius": 10,
       "is_quietNoMobs": true,
       "i_quietTimerSec": 10,
@@ -15135,7 +15131,7 @@
         {
           "sid_id": "footman",
           "text_name": "Пехотинец",
-          "i_count": 2
+          "i_count": 3
         }
       ],
       "sid_action": "run_to_point",
@@ -15164,8 +15160,7 @@
           "f_x": -81.37045227275402,
           "f_z": -65.13676090220508
         }
-      ],
-      "sid_team": "sid_red"
+      ]
     },
     {
       "f_x": -81.29496820851945,

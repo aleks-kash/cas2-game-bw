@@ -1,5 +1,10 @@
 import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
-import { MapLayout } from './MapLayout';
+import { MapLayout, SpellVisualKind } from './MapLayout';
+import {
+  IRenderedSpellProjectile,
+  IWorldTrailPoint,
+  SpellProjectileOverlayRenderer,
+} from './SpellProjectileOverlayRenderer';
 
 export interface ITowerCombatState {
   f_hp: number;
@@ -17,14 +22,18 @@ export interface ITowerMobTarget {
   f_maxHp: number;
 }
 
-interface ITowerProjectile {
-  o_mesh: Mesh;
+interface ITowerProjectile extends IRenderedSpellProjectile {
   o_target: ITowerMobTarget;
-  f_x: number;
-  f_y: number;
-  f_z: number;
-  f_speed: number;
+  f_startX: number;
+  f_startY: number;
+  f_startZ: number;
+  f_arcHeight: number;
+  f_progress: number;
+  f_duration: number;
   i_damage: number;
+  is_impacted: boolean;
+  f_impactProgress: number;
+  a_trail: IWorldTrailPoint[];
 }
 
 interface ITowerDebrisPiece {
@@ -52,10 +61,12 @@ export class TowerCombatManager {
   private o_towerHpFillMat: StandardMaterial | null = null;
   private readonly a_towerDebris: ITowerDebrisPiece[] = [];
   private readonly a_projectiles: ITowerProjectile[] = [];
+  private readonly o_projectileOverlay: SpellProjectileOverlayRenderer;
 
   public constructor(o_scene: Scene, o_layout: MapLayout) {
     this.o_scene = o_scene;
     this.o_layout = o_layout;
+    this.o_projectileOverlay = new SpellProjectileOverlayRenderer(o_scene);
   }
 
   public getOrCreateState(o_tower: ITowerLike): ITowerCombatState {
@@ -257,86 +268,97 @@ export class TowerCombatManager {
       const f_scale = o_spell?.f_scale ?? 1.0;
       const f_h = o_tower.o_customScale?.f_height ?? o_defaultTowerCfg?.f_height ?? 1;
 
-      const o_mesh = MeshBuilder.CreateSphere(
-        'tower_spell_proj',
-        { diameter: 0.7 * f_scale, segments: 8 },
-        this.o_scene
-      );
-      const o_mat = new StandardMaterial('tower_spell_proj_mat', this.o_scene);
-      o_mat.emissiveColor = this.getSpellColor(o_spell?.sid_visual ?? 'cannon_shot');
-      o_mat.disableLighting = true;
-      o_mesh.material = o_mat;
-      o_mesh.isPickable = false;
-
       const f_startY = 10.2 * f_h;
-      o_mesh.position.set(o_tower.o_position.f_x, f_startY, o_tower.o_position.f_z);
+      const sid_visual: SpellVisualKind = o_spell?.sid_visual ?? 'cannon_shot';
+      const f_distToTarget = Math.hypot(
+        o_bestMob.f_x - o_tower.o_position.f_x,
+        o_bestMob.f_z - o_tower.o_position.f_z
+      );
+      const f_duration = Math.max(0.18, f_distToTarget / Math.max(4, f_speed));
+      const f_arcHeight = Math.max(2.2, f_distToTarget * 0.22);
 
       this.a_projectiles.push({
-        o_mesh,
+        sid_visual,
         o_target: o_bestMob,
         f_x: o_tower.o_position.f_x,
         f_y: f_startY,
         f_z: o_tower.o_position.f_z,
-        f_speed,
+        f_startX: o_tower.o_position.f_x,
+        f_startY: f_startY,
+        f_startZ: o_tower.o_position.f_z,
+        f_arcHeight,
+        f_progress: 0,
+        f_duration,
+        f_scale,
         i_damage,
+        is_impacted: false,
+        f_impactProgress: 0,
+        a_trail: [{ f_x: o_tower.o_position.f_x, f_y: f_startY, f_z: o_tower.o_position.f_z, f_age: 0, f_maxAge: 0.42 }],
       });
       o_state.f_attackCooldown = 1.4;
     }
 
     for (let i_idx = this.a_projectiles.length - 1; i_idx >= 0; i_idx -= 1) {
       const o_proj = this.a_projectiles[i_idx];
+
+      for (let i_t = o_proj.a_trail.length - 1; i_t >= 0; i_t -= 1) {
+        o_proj.a_trail[i_t].f_age += f_dt;
+        if (o_proj.a_trail[i_t].f_age >= o_proj.a_trail[i_t].f_maxAge) {
+          o_proj.a_trail.splice(i_t, 1);
+        }
+      }
+
+      if (o_proj.is_impacted) {
+        o_proj.f_impactProgress = Math.min(1, o_proj.f_impactProgress + f_dt / 0.42);
+        if (o_proj.f_impactProgress >= 1 && o_proj.a_trail.length === 0) {
+          this.a_projectiles.splice(i_idx, 1);
+        }
+        continue;
+      }
+
       if (o_proj.o_target.f_hp <= 0) {
-        o_proj.o_mesh.dispose(false, true);
-        this.a_projectiles.splice(i_idx, 1);
+        o_proj.is_impacted = true;
+        o_proj.f_impactProgress = 1;
         continue;
       }
 
-      const f_dx = o_proj.o_target.f_x - o_proj.f_x;
-      const f_dy = 1.2 - o_proj.f_y;
-      const f_dz = o_proj.o_target.f_z - o_proj.f_z;
-      const f_dist = Math.hypot(f_dx, f_dy, f_dz);
-      const f_step = o_proj.f_speed * f_dt;
+      o_proj.f_progress = Math.min(1, o_proj.f_progress + f_dt / o_proj.f_duration);
+      const f_t = o_proj.f_progress;
+      const f_invT = 1 - f_t;
 
-      if (f_dist <= f_step + 0.5) {
+      const f_endX = o_proj.o_target.f_x;
+      const f_endY = 1.2;
+      const f_endZ = o_proj.o_target.f_z;
+      const f_ctrlX = (o_proj.f_startX + f_endX) * 0.5;
+      const f_ctrlY = Math.max(o_proj.f_startY, f_endY) + o_proj.f_arcHeight;
+      const f_ctrlZ = (o_proj.f_startZ + f_endZ) * 0.5;
+
+      o_proj.f_x = f_invT * f_invT * o_proj.f_startX + 2 * f_invT * f_t * f_ctrlX + f_t * f_t * f_endX;
+      o_proj.f_y = f_invT * f_invT * o_proj.f_startY + 2 * f_invT * f_t * f_ctrlY + f_t * f_t * f_endY;
+      o_proj.f_z = f_invT * f_invT * o_proj.f_startZ + 2 * f_invT * f_t * f_ctrlZ + f_t * f_t * f_endZ;
+
+      o_proj.a_trail.push({
+        f_x: o_proj.f_x,
+        f_y: o_proj.f_y,
+        f_z: o_proj.f_z,
+        f_age: 0,
+        f_maxAge: 0.42,
+      });
+
+      if (o_proj.f_progress >= 1) {
         fn_onHitMob(o_proj.o_target, o_proj.i_damage);
-        o_proj.o_mesh.dispose(false, true);
-        this.a_projectiles.splice(i_idx, 1);
-        continue;
+        o_proj.is_impacted = true;
+        o_proj.f_impactProgress = 0;
       }
-
-      const f_inv = 1 / Math.max(0.001, f_dist);
-      o_proj.f_x += f_dx * f_inv * f_step;
-      o_proj.f_y += f_dy * f_inv * f_step;
-      o_proj.f_z += f_dz * f_inv * f_step;
-      o_proj.o_mesh.position.set(o_proj.f_x, o_proj.f_y, o_proj.f_z);
     }
-  }
 
-  private getSpellColor(sid_visual: string): Color3 {
-    switch (sid_visual) {
-      case 'fire_ball':
-      case 'fire_comet':
-        return new Color3(1.0, 0.45, 0.1);
-      case 'ice_shard':
-      case 'ice_arrow':
-        return new Color3(0.45, 0.85, 1.0);
-      case 'electro_field':
-        return new Color3(0.55, 0.7, 1.0);
-      case 'poison_orb':
-        return new Color3(0.35, 0.9, 0.35);
-      case 'acid_orb':
-        return new Color3(0.7, 1.0, 0.2);
-      default:
-        return new Color3(0.95, 0.9, 0.75);
-    }
+    this.o_projectileOverlay.render(f_dt, this.a_projectiles);
   }
 
   public dispose(): void {
     this.clearDebris();
-    for (const o_proj of this.a_projectiles) {
-      o_proj.o_mesh.dispose(false, true);
-    }
     this.a_projectiles.length = 0;
+    this.o_projectileOverlay.dispose();
     this.o_towerCombatMap.clear();
     if (this.o_towerHpBgMat) {
       this.o_towerHpBgMat.dispose();
