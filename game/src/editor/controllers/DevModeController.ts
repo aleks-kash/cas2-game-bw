@@ -25,6 +25,7 @@ export class DevModeController {
   public is_showMobVision: boolean = false;
   public is_showDamageNumbers: boolean = true;
   public is_showHitboxes: boolean = false;
+  public is_spawnsPaused: boolean = false;
 
   public constructor(
     o_hudRoot: HTMLElement,
@@ -90,6 +91,9 @@ export class DevModeController {
       },
       fn_onShowHitboxesChange: (is_visible): void => {
         this.is_showHitboxes = is_visible;
+      },
+      fn_onPauseSpawnsChange: (is_paused): void => {
+        this.is_spawnsPaused = is_paused;
       },
     });
   }

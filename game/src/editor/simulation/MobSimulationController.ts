@@ -116,11 +116,12 @@ export class MobSimulationController {
     this.updateSpawnTimerLabel(o_marker, i_intervalSec);
   }
 
-  public updateSpawnTimerLabel(o_marker: Mesh, i_intervalSec: number): void {
+  public updateSpawnTimerLabel(o_marker: Mesh, x_label: number | string): void {
     const o_tex = o_marker.metadata?.o_timerTex as DynamicTexture | undefined;
     if (!o_tex) {
       return;
     }
+    const text_label = String(x_label);
     const o_ctx = o_tex.getContext() as unknown as CanvasRenderingContext2D;
     o_ctx.clearRect(0, 0, 256, 128);
     o_ctx.font = 'bold 104px sans-serif';
@@ -128,9 +129,9 @@ export class MobSimulationController {
     o_ctx.textBaseline = 'middle';
     o_ctx.lineWidth = 12;
     o_ctx.strokeStyle = 'rgba(10, 16, 24, 0.9)';
-    o_ctx.strokeText(`${i_intervalSec}`, 128, 64);
+    o_ctx.strokeText(text_label, 128, 64);
     o_ctx.fillStyle = '#ffffff';
-    o_ctx.fillText(`${i_intervalSec}`, 128, 64);
+    o_ctx.fillText(text_label, 128, 64);
     o_tex.update();
   }
 

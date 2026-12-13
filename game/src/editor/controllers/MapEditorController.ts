@@ -780,6 +780,9 @@ export class MapEditorController {
   }
 
   private spawnMobsAtMarker(o_marker: Mesh): void {
+    if (this.o_devModeController.is_spawnsPaused) {
+      return;
+    }
     this.o_entityManager.spawnMobsAtMarker(
       o_marker,
       this.o_eventEditorController.getSpawnPoints(),
@@ -793,6 +796,7 @@ export class MapEditorController {
 
   /** Runs per-frame mob simulation, tower combat debris, and debug ring updates. */
   public update(f_deltaSeconds: number): void {
+    this.o_eventEditorController.setSpawnsPaused(this.o_devModeController.is_spawnsPaused);
     this.o_simulationRunner.update(f_deltaSeconds);
   }
 

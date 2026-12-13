@@ -134,6 +134,27 @@ export class EventEditorController {
     this.loadSavedSpawns(o_deps.o_layout);
   }
 
+  private is_spawnsPaused: boolean = false;
+
+  public setSpawnsPaused(is_paused: boolean): void {
+    this.is_spawnsPaused = is_paused;
+    for (const o_marker of this.a_placedMarkers) {
+      if (!o_marker.metadata || !o_marker.isEnabled()) {
+        continue;
+      }
+      if (is_paused) {
+        this.o_mobSimulation.updateSpawnTimerLabel(o_marker, 'II');
+      } else {
+        const i_interval = Number(o_marker.metadata.i_intervalSec) || 10;
+        const i_remaining = Number(o_marker.metadata.i_remainingSec);
+        this.o_mobSimulation.updateSpawnTimerLabel(
+          o_marker,
+          Number.isFinite(i_remaining) ? i_remaining : i_interval
+        );
+      }
+    }
+  }
+
   public isOpen(): boolean {
     return this.is_open;
   }
@@ -352,6 +373,12 @@ export class EventEditorController {
     o_heroController: HeroController,
     fn_onSpawnMobsAtMarker: (o_marker: Mesh) => void
   ): void {
+    if (this.is_spawnsPaused) {
+      return;
+    }
+    if (this.is_spawnsPaused) {
+      return;
+    }
     for (const o_marker of this.a_placedMarkers) {
       if (!o_marker.metadata) {
         continue;
@@ -425,7 +452,10 @@ export class EventEditorController {
     let o_target = this.o_activeMarker;
     if (!o_target && o_spawnCoords) {
       let f_bestDist = 2.0;
-      for (const o_marker of this.a_placedMarkers) {
+      if (this.is_spawnsPaused) {
+      return;
+    }
+    for (const o_marker of this.a_placedMarkers) {
         const f_dist = Math.hypot(
           o_marker.position.x - o_spawnCoords.f_x,
           o_marker.position.z - o_spawnCoords.f_z

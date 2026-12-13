@@ -1,4 +1,4 @@
-﻿export interface IDevModeOverlayCallbacks {
+export interface IDevModeOverlayCallbacks {
   fn_onOpenMapEditor: () => void;
   fn_onOpenObjectEditor?: () => void;
   fn_onOpenEntityEditor?: () => void;
@@ -11,6 +11,7 @@
   fn_onShowMobHealthBarChange?: (is_visible: boolean) => void;
   fn_onShowDamageNumbersChange?: (is_visible: boolean) => void;
   fn_onShowHitboxesChange?: (is_visible: boolean) => void;
+  fn_onPauseSpawnsChange?: (is_paused: boolean) => void;
 }
 
 /**
@@ -215,6 +216,20 @@ export class DevModeOverlay {
     o_hitboxLabel.appendChild(o_hitboxCheckbox);
     o_hitboxLabel.appendChild(o_hitboxSpan);
     o_visionGroup.appendChild(o_hitboxLabel);
+
+    const o_pauseSpawnsLabel = document.createElement('label');
+    o_pauseSpawnsLabel.className = 'editor-checkbox-row';
+    const o_pauseSpawnsCheckbox = document.createElement('input');
+    o_pauseSpawnsCheckbox.type = 'checkbox';
+    o_pauseSpawnsCheckbox.checked = false;
+    o_pauseSpawnsCheckbox.addEventListener('change', () => {
+      o_callbacks.fn_onPauseSpawnsChange?.(o_pauseSpawnsCheckbox.checked);
+    });
+    const o_pauseSpawnsSpan = document.createElement('span');
+    o_pauseSpawnsSpan.textContent = 'Поставить спавн на паузу';
+    o_pauseSpawnsLabel.appendChild(o_pauseSpawnsCheckbox);
+    o_pauseSpawnsLabel.appendChild(o_pauseSpawnsSpan);
+    o_visionGroup.appendChild(o_pauseSpawnsLabel);
 
     this.o_menuPanelEl.appendChild(o_visionGroup);
 

@@ -239,61 +239,87 @@
       "f_z": 28
     }
   ],
+  "a_riverSideWidths": [
+    {
+      "f_left": 5,
+      "f_right": 5
+    },
+    {
+      "f_left": 5,
+      "f_right": 5
+    },
+    {
+      "f_left": 5,
+      "f_right": 5
+    },
+    {
+      "f_left": 5,
+      "f_right": 9.42
+    },
+    {
+      "f_left": 5,
+      "f_right": 5
+    },
+    {
+      "f_left": 5,
+      "f_right": 5
+    }
+  ],
   "a_towers": [
     {
       "sid_team": "sid_green",
       "o_position": {
-        "f_x": 27.85,
-        "f_z": -45.08
+        "f_x": 58.73,
+        "f_z": -72.04
       }
     },
     {
       "sid_team": "sid_green",
       "o_position": {
-        "f_x": 12.74,
-        "f_z": -46.5
+        "f_x": 60.38,
+        "f_z": -85.34
       }
     },
     {
       "sid_team": "sid_green",
       "o_position": {
-        "f_x": 52.96,
-        "f_z": -1.58
+        "f_x": 70.23,
+        "f_z": -59.95
       }
     },
     {
       "sid_team": "sid_green",
       "o_position": {
-        "f_x": 46.64,
-        "f_z": 12.21
+        "f_x": 79.92,
+        "f_z": -39.15
       }
     },
     {
       "sid_team": "sid_red",
       "o_position": {
-        "f_x": 25.11,
-        "f_z": 46.66
+        "f_x": 21.17,
+        "f_z": 74.09
       }
     },
     {
       "sid_team": "sid_red",
       "o_position": {
-        "f_x": 33.9,
-        "f_z": 34.29
+        "f_x": 32.69,
+        "f_z": 53.5
       }
     },
     {
       "sid_team": "sid_red",
       "o_position": {
-        "f_x": 0,
-        "f_z": 44.64
+        "f_x": 8.54,
+        "f_z": 63.26
       }
     },
     {
       "sid_team": "sid_green",
       "o_position": {
-        "f_x": 38.66,
-        "f_z": -22.32
+        "f_x": 87.8,
+        "f_z": -59.31
       }
     },
     {
@@ -350,6 +376,104 @@
       "o_position": {
         "f_x": -81.81,
         "f_z": -22.78
+      }
+    },
+    {
+      "sid_team": "sid_red",
+      "o_position": {
+        "f_x": 45.67,
+        "f_z": 30.43
+      }
+    },
+    {
+      "sid_team": "sid_green",
+      "o_position": {
+        "f_x": 38.8,
+        "f_z": -86.36
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -63.94,
+        "f_z": -93.29
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -37.8,
+        "f_z": -91.87
+      }
+    },
+    {
+      "sid_team": "sid_green",
+      "o_position": {
+        "f_x": 68.92,
+        "f_z": -16.11
+      }
+    },
+    {
+      "sid_team": "sid_green",
+      "o_position": {
+        "f_x": 45.89,
+        "f_z": -43.76
+      }
+    },
+    {
+      "sid_team": "sid_green",
+      "o_position": {
+        "f_x": 22.71,
+        "f_z": -26.7
+      }
+    },
+    {
+      "sid_team": "sid_red",
+      "o_position": {
+        "f_x": -7.56,
+        "f_z": 37.29
+      }
+    },
+    {
+      "sid_team": "sid_red",
+      "o_position": {
+        "f_x": -10.49,
+        "f_z": -0.85
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -61.69,
+        "f_z": -77.69
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -41.69,
+        "f_z": -60.72
+      }
+    },
+    {
+      "sid_team": "sid_green",
+      "o_position": {
+        "f_x": 13.65,
+        "f_z": -81.82
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -20.18,
+        "f_z": -43.97
+      }
+    },
+    {
+      "sid_team": "sid_blue",
+      "o_position": {
+        "f_x": -14.73,
+        "f_z": -83.23
       }
     }
   ],
@@ -15144,7 +15268,7 @@
       "f_x": -15.894072207932826,
       "f_z": 70.4522401260589,
       "sid_condition": "continuous",
-      "i_intervalSec": 3,
+      "i_intervalSec": 10,
       "f_quietRadius": 10,
       "is_quietNoMobs": true,
       "i_quietTimerSec": 10,
@@ -15196,7 +15320,7 @@
         {
           "sid_id": "footman",
           "text_name": "Пехотинец",
-          "i_count": 2
+          "i_count": 3
         }
       ],
       "sid_action": "run_to_point",
