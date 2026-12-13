@@ -1,10 +1,13 @@
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { LinesMesh } from '@babylonjs/core/Meshes/linesMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { MapLayout } from '../../map/MapLayout';
+import { FootmanView } from '../../mob/FootmanView';
 import {
   collectImpassableEntityObstacles,
   IEntityObstacleSource,
@@ -19,6 +22,7 @@ export class MobSimulationController {
   private readonly a_entityObstaclesBuffer: { f_x: number; f_z: number; f_radius: number }[] = [];
   private readonly a_collisionDebugMeshes: Mesh[] = [];
   private o_collisionDebugMat: StandardMaterial | null = null;
+  private o_selectedMobPathLine: LinesMesh | null = null;
 
   public updateCollisionDebugRings(
     o_scene: Scene,
@@ -128,6 +132,85 @@ export class MobSimulationController {
     o_ctx.fillStyle = '#ffffff';
     o_ctx.fillText(`${i_intervalSec}`, 128, 64);
     o_tex.update();
+  }
+
+  public updateSelectedMobDebug(
+    o_scene: Scene,
+    is_visible: boolean,
+    i_selectedEntityIdx: number,
+    a_placedEntities: readonly {
+      f_x: number;
+      f_z: number;
+      a_waypoints?: { f_x: number; f_z: number }[];
+      i_waypointIdx?: number;
+    }[],
+    o_entitySelectRingMesh: Mesh
+  ): void {
+    if (this.o_selectedMobPathLine) {
+      this.o_selectedMobPathLine.dispose();
+      this.o_selectedMobPathLine = null;
+    }
+    if (!is_visible || i_selectedEntityIdx < 0 || i_selectedEntityIdx >= a_placedEntities.length) {
+      return;
+    }
+    const o_sel = a_placedEntities[i_selectedEntityIdx];
+    o_entitySelectRingMesh.position.x = o_sel.f_x;
+    o_entitySelectRingMesh.position.z = o_sel.f_z;
+
+    if (
+      o_sel.a_waypoints &&
+      o_sel.i_waypointIdx !== undefined &&
+      o_sel.i_waypointIdx < o_sel.a_waypoints.length
+    ) {
+      const a_pts: Vector3[] = [new Vector3(o_sel.f_x, 0.25, o_sel.f_z)];
+      for (let i_w = o_sel.i_waypointIdx; i_w < o_sel.a_waypoints.length; i_w++) {
+        const o_wp = o_sel.a_waypoints[i_w];
+        a_pts.push(new Vector3(o_wp.f_x, 0.25, o_wp.f_z));
+      }
+      const o_line = MeshBuilder.CreateLines('selected_mob_path', { points: a_pts }, o_scene);
+      o_line.color = Color3.FromHexString('#38bdf8');
+      o_line.isPickable = false;
+      this.o_selectedMobPathLine = o_line;
+    }
+  }
+
+  public getMobVisionCircles(
+    is_showMobVision: boolean,
+    o_layout: MapLayout,
+    a_placedEntities: readonly { f_x: number; f_z: number; sid_team: string; o_view: unknown }[]
+  ): {
+    f_x: number;
+    f_z: number;
+    f_radius: number;
+    sid_team: string;
+    o_color: { f_r: number; f_g: number; f_b: number };
+  }[] {
+    if (!is_showMobVision) {
+      return [];
+    }
+    const f_radius = o_layout.o_data.o_footmanConfig?.f_visionRadius ?? 12;
+    const a_result: {
+      f_x: number;
+      f_z: number;
+      f_radius: number;
+      sid_team: string;
+      o_color: { f_r: number; f_g: number; f_b: number };
+    }[] = [];
+    for (const o_ent of a_placedEntities) {
+      if (o_ent.o_view instanceof FootmanView) {
+        const sid_normTeam = o_ent.sid_team.startsWith('sid_')
+          ? o_ent.sid_team
+          : `sid_${o_ent.sid_team}`;
+        a_result.push({
+          f_x: o_ent.f_x,
+          f_z: o_ent.f_z,
+          f_radius,
+          sid_team: sid_normTeam,
+          o_color: o_layout.getTeamColor(sid_normTeam),
+        });
+      }
+    }
+    return a_result;
   }
 
   public getImpassableEntityObstacles(

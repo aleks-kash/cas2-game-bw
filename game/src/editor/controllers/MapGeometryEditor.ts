@@ -1,4 +1,5 @@
-import { IMapPoint } from '../../map/MapLayout';
+import { IMapPoint, MapLayout } from '../../map/MapLayout';
+import { MapWorld } from '../../map/MapWorld';
 
 /**
  * Pure geometry helpers for map lane/river polylines and node picking.
@@ -99,4 +100,94 @@ export class MapGeometryEditor {
     }
     return false;
   }
+
+  public moveAttachedNodes(o_layout: MapLayout, o_mapWorld: MapWorld, 
+    f_oldX: number,
+    f_oldZ: number,
+    f_newX: number,
+    f_newZ: number,
+    o_exclude?: IMapPoint
+  ): void {
+    const f_epsSq = 0.08 * 0.08;
+    let is_lanesDirty = false;
+    let is_riverDirty = false;
+
+    const tryMovePoint = (o_pt: IMapPoint): boolean => {
+      if (o_pt === o_exclude) {
+        return false;
+      }
+      const f_dx = o_pt.f_x - f_oldX;
+      const f_dz = o_pt.f_z - f_oldZ;
+      if (f_dx * f_dx + f_dz * f_dz <= f_epsSq) {
+        o_pt.f_x = f_newX;
+        o_pt.f_z = f_newZ;
+        return true;
+      }
+      return false;
+    };
+
+    if (tryMovePoint(o_layout.o_data.o_centerPosition)) {
+      is_lanesDirty = true;
+    }
+    for (const o_lane of o_layout.o_data.a_lanes) {
+      for (const o_pt of o_lane.a_points) {
+        if (tryMovePoint(o_pt)) {
+          is_lanesDirty = true;
+        }
+      }
+    }
+    for (const o_pt of o_layout.o_data.a_riverPoints) {
+      if (tryMovePoint(o_pt)) {
+        is_riverDirty = true;
+      }
+    }
+
+    if (is_lanesDirty) {
+      o_mapWorld.rebuildLayer('lanes');
+    }
+    if (is_riverDirty) {
+      o_mapWorld.rebuildLayer('river');
+    }
+  }
+
+
+  public snapToNearestNode(f_x: number, f_z: number, o_exclude: IMapPoint | undefined, o_layout: MapLayout, fn_getBaseAnchorPoints: () => IMapPoint[]): IMapPoint {
+    const f_snapRadiusSq = 2.2 * 2.2;
+    let f_bestSq = f_snapRadiusSq;
+    let o_best: IMapPoint | null = null;
+
+    const considerNode = (o_pt: IMapPoint): void => {
+      if (o_pt === o_exclude) {
+        return;
+      }
+      const f_dx = f_x - o_pt.f_x;
+      const f_dz = f_z - o_pt.f_z;
+      const f_distSq = f_dx * f_dx + f_dz * f_dz;
+      if (f_distSq < f_bestSq) {
+        f_bestSq = f_distSq;
+        o_best = o_pt;
+      }
+    };
+
+    considerNode({ f_x: 0, f_z: 0 });
+    for (const o_anchor of fn_getBaseAnchorPoints()) {
+      considerNode(o_anchor);
+    }
+    considerNode(o_layout.o_data.o_centerPosition);
+    for (const o_pt of o_layout.o_data.a_riverPoints) {
+      considerNode(o_pt);
+    }
+    for (const o_lane of o_layout.o_data.a_lanes) {
+      for (const o_pt of o_lane.a_points) {
+        considerNode(o_pt);
+      }
+    }
+
+    if (o_best) {
+      const o_snapped = o_best as IMapPoint;
+      return { f_x: o_snapped.f_x, f_z: o_snapped.f_z };
+    }
+    return { f_x, f_z };
+  }
+
 }
