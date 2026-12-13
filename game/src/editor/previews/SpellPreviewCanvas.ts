@@ -467,7 +467,7 @@ export class SpellPreviewCanvas {
       f_x: f_projX,
       f_y: f_projY,
       f_age: 0,
-      f_maxAge: 0.42,
+      f_maxAge: this.sid_visual === 'cannon_shot' ? 0.95 : 0.42,
     });
 
     this.o_sharedProjectileRenderer.render(o_ctx, {

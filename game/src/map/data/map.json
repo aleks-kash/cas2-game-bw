@@ -423,8 +423,8 @@
     {
       "sid_team": "sid_green",
       "o_position": {
-        "f_x": 22.71,
-        "f_z": -26.7
+        "f_x": 26.45,
+        "f_z": -30.74
       }
     },
     {
@@ -437,8 +437,8 @@
     {
       "sid_team": "sid_red",
       "o_position": {
-        "f_x": -10.49,
-        "f_z": -0.85
+        "f_x": -8.71,
+        "f_z": 11.19
       }
     },
     {
@@ -465,8 +465,8 @@
     {
       "sid_team": "sid_blue",
       "o_position": {
-        "f_x": -20.18,
-        "f_z": -43.97
+        "f_x": -22.43,
+        "f_z": -44.67
       }
     },
     {
@@ -15347,6 +15347,254 @@
         }
       ],
       "sid_team": "sid_blue"
+    },
+    {
+      "f_x": -60.89578724489458,
+      "f_z": -85.08676505240358,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 3
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": -34.542417113873775,
+          "f_z": -84.99121006305691
+        },
+        {
+          "f_x": -18.412387546489324,
+          "f_z": -77.99180994837806
+        },
+        {
+          "f_x": -0.3673698340343261,
+          "f_z": -69.4565712456891
+        },
+        {
+          "f_x": 10.232388714240454,
+          "f_z": -69.3284362810287
+        },
+        {
+          "f_x": 22.968144460418245,
+          "f_z": -74.92942548632324
+        },
+        {
+          "f_x": 38.9263534622448,
+          "f_z": -78.96760388139077
+        },
+        {
+          "f_x": 58.72789080092821,
+          "f_z": -79.32502134435887
+        }
+      ],
+      "sid_team": "sid_blue"
+    },
+    {
+      "f_x": -65.37135198342727,
+      "f_z": -70.23143442458583,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 3
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": -49.98195239388243,
+          "f_z": -58.04353070445531
+        },
+        {
+          "f_x": -31.247614750718967,
+          "f_z": -43.13995527070432
+        },
+        {
+          "f_x": -3.94190408318439,
+          "f_z": -19.722079868246638
+        }
+      ],
+      "sid_team": "sid_blue"
+    },
+    {
+      "f_x": -0.5286582251380416,
+      "f_z": 59.899911604530615,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 3
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": -1.4945549210281754,
+          "f_z": 36.15938383108442
+        },
+        {
+          "f_x": -3.405068940697081,
+          "f_z": -18.316629546533417
+        }
+      ],
+      "sid_team": "sid_red"
+    },
+    {
+      "f_x": 16.083033904680565,
+      "f_z": 69.47231201915145,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 3
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": 41.28311400064435,
+          "f_z": 20.313854702453142
+        },
+        {
+          "f_x": 69.7264688452884,
+          "f_z": -37.2429539142364
+        },
+        {
+          "f_x": 80.85135683194571,
+          "f_z": -60.15395306318998
+        }
+      ],
+      "sid_team": "sid_red"
+    },
+    {
+      "f_x": 61.69516720572992,
+      "f_z": -64.5770465135227,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 3
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": 39.00031044984095,
+          "f_z": -49.170414153270364
+        },
+        {
+          "f_x": -3.4748672378656735,
+          "f_z": -19.003637730148057
+        }
+      ],
+      "sid_team": "sid_green"
+    },
+    {
+      "f_x": 79.8146781486536,
+      "f_z": -58.436762971582866,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 3
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": 57.91279853296267,
+          "f_z": -11.977620254922144
+        },
+        {
+          "f_x": 32.25577998029046,
+          "f_z": 36.37984407065922
+        },
+        {
+          "f_x": 15.85745170896275,
+          "f_z": 71.03116480904478
+        }
+      ],
+      "sid_team": "sid_green"
+    },
+    {
+      "f_x": 57.72050535342517,
+      "f_z": -79.22289825772886,
+      "sid_condition": "continuous",
+      "i_intervalSec": 10,
+      "f_quietRadius": 10,
+      "is_quietNoMobs": true,
+      "i_quietTimerSec": 10,
+      "a_mobs": [
+        {
+          "sid_id": "footman",
+          "text_name": "Пехотинец",
+          "i_count": 3
+        }
+      ],
+      "sid_action": "run_to_point",
+      "a_waypoints": [
+        {
+          "f_x": 46.39275478792261,
+          "f_z": -79.91590499263381
+        },
+        {
+          "f_x": 28.234151886862517,
+          "f_z": -77.42474266614467
+        },
+        {
+          "f_x": 10.387031056111468,
+          "f_z": -69.24307953256465
+        },
+        {
+          "f_x": -4.773034014848054,
+          "f_z": -69.39327173378844
+        },
+        {
+          "f_x": -21.508094889572835,
+          "f_z": -80.27854913808535
+        },
+        {
+          "f_x": -38.95764413675845,
+          "f_z": -84.75091785875486
+        },
+        {
+          "f_x": -60.471188050137584,
+          "f_z": -85.11347370234424
+        }
+      ],
+      "sid_team": "sid_green"
     }
   ]
 }

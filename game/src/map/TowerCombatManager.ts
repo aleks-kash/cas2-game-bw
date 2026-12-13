@@ -277,6 +277,8 @@ export class TowerCombatManager {
       const f_duration = Math.max(0.18, f_distToTarget / Math.max(4, f_speed));
       const f_arcHeight = Math.max(2.2, f_distToTarget * 0.22);
 
+      const f_trailMaxAge = sid_visual === 'cannon_shot' ? 0.95 : 0.42;
+
       this.a_projectiles.push({
         sid_visual,
         o_target: o_bestMob,
@@ -293,7 +295,7 @@ export class TowerCombatManager {
         i_damage,
         is_impacted: false,
         f_impactProgress: 0,
-        a_trail: [{ f_x: o_tower.o_position.f_x, f_y: f_startY, f_z: o_tower.o_position.f_z, f_age: 0, f_maxAge: 0.42 }],
+        a_trail: [{ f_x: o_tower.o_position.f_x, f_y: f_startY, f_z: o_tower.o_position.f_z, f_age: 0, f_maxAge: f_trailMaxAge }],
       });
       o_state.f_attackCooldown = 1.4;
     }
@@ -342,7 +344,7 @@ export class TowerCombatManager {
         f_y: o_proj.f_y,
         f_z: o_proj.f_z,
         f_age: 0,
-        f_maxAge: 0.42,
+        f_maxAge: o_proj.sid_visual === 'cannon_shot' ? 0.95 : 0.42,
       });
 
       if (o_proj.f_progress >= 1) {

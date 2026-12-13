@@ -64,6 +64,7 @@ export class EventEditorOverlay {
   private sid_selectedEvent: string | null;
   private has_spawnCoords: boolean;
   private readonly fn_syncTeamVisual: () => void;
+  private sid_selectedTeam: string = 'sid_red';
   private readonly a_spawnPoints: ISpawnPointConfig[];
   private a_selectedMobsRef: { sid_id: string; text_name: string; i_count: number }[];
   private a_waypointsRef: ISpawnPointWaypoint[];
@@ -377,11 +378,10 @@ export class EventEditorOverlay {
       { sid_team: 'sid_green', text_label: 'Зелёные', s_bg: 'rgba(73, 182, 101, 0.25)', s_border: '#49b665' },
       { sid_team: 'sid_neutral', text_label: 'Нейтральная', s_bg: 'rgba(139, 90, 43, 0.3)', s_border: '#8b5a2b' },
     ];
-    let sid_selectedTeam = 'sid_red';
     const a_teamBtns = new Map<string, HTMLButtonElement>();
     const applyTeamVisual = (): void => {
       for (const [sid_key, o_btn] of a_teamBtns.entries()) {
-        const is_sel = sid_key === sid_selectedTeam;
+        const is_sel = sid_key === this.sid_selectedTeam;
         o_btn.classList.toggle('active', is_sel);
         o_btn.style.boxShadow = is_sel ? '0 0 0 2px #ffffff' : 'none';
         o_btn.style.opacity = is_sel ? '1' : '0.55';
@@ -390,7 +390,7 @@ export class EventEditorOverlay {
     this.fn_syncTeamVisual = (): void => {
       const o_active = this.a_spawnPoints[this.i_activeSpawnIndex];
       const s_raw = o_active?.sid_team ?? 'sid_red';
-      sid_selectedTeam = s_raw.startsWith('sid_') ? s_raw : `sid_${s_raw}`;
+      this.sid_selectedTeam = s_raw.startsWith('sid_') ? s_raw : `sid_${s_raw}`;
       applyTeamVisual();
     };
     for (const o_team of a_teams) {
@@ -401,9 +401,9 @@ export class EventEditorOverlay {
       o_teamBtn.style.background = o_team.s_bg;
       o_teamBtn.style.borderColor = o_team.s_border;
       o_teamBtn.addEventListener('click', () => {
-        sid_selectedTeam = o_team.sid_team;
+        this.sid_selectedTeam = o_team.sid_team;
         if (this.i_activeSpawnIndex >= 0 && this.a_spawnPoints[this.i_activeSpawnIndex]) {
-          this.a_spawnPoints[this.i_activeSpawnIndex].sid_team = sid_selectedTeam;
+          this.a_spawnPoints[this.i_activeSpawnIndex].sid_team = this.sid_selectedTeam;
         }
         applyTeamVisual();
       });
@@ -1020,6 +1020,7 @@ export class EventEditorOverlay {
     this.has_spawnCoords = true;
     if (this.i_activeSpawnIndex === -1) {
       const o_newCfg = this.readFormConfig(f_x, f_z);
+      o_newCfg.sid_team = this.sid_selectedTeam;
       this.a_spawnPoints.push(o_newCfg);
       this.i_activeSpawnIndex = this.a_spawnPoints.length - 1;
     } else if (this.a_spawnPoints[this.i_activeSpawnIndex]) {
