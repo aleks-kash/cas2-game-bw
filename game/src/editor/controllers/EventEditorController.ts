@@ -9,9 +9,9 @@ import { GroundPicker } from '../../input/GroundPicker';
 import { MapLayout } from '../../map/MapLayout';
 import { TowerCombatManager } from '../../map/TowerCombatManager';
 import { EventEditorOverlay, ISpawnPointConfig, ISpawnPointWaypoint } from '../overlays/EventEditorOverlay';
-import { EditorVisualsManager } from './EditorVisualsManager';
-import { FloatingDamageManager } from './FloatingDamageManager';
-import { MobSimulationController } from './MobSimulationController';
+import { EditorVisualsManager } from '../visuals/EditorVisualsManager';
+import { FloatingDamageManager } from '../visuals/FloatingDamageManager';
+import { MobSimulationController } from '../simulation/MobSimulationController';
 
 export interface IEventEditorControllerDeps {
   readonly o_scene: Scene;

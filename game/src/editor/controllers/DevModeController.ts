@@ -3,7 +3,7 @@ import { MapLayout } from '../../map/MapLayout';
 import { TowerCombatManager } from '../../map/TowerCombatManager';
 import { FootmanView } from '../../mob/FootmanView';
 import { DevModeOverlay } from '../overlays/DevModeOverlay';
-import { PlacedEntityManager } from './PlacedEntityManager';
+import { PlacedEntityManager } from '../simulation/PlacedEntityManager';
 
 export interface IDevModeNavigationCallbacks {
   readonly fn_onOpenMapEditor: () => void;

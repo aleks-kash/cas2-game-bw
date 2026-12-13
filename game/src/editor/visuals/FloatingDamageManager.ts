@@ -1,4 +1,4 @@
-﻿import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -18,24 +18,29 @@ interface IFloatingDamageItem {
 export class FloatingDamageManager {
   private readonly o_scene: Scene;
   private readonly a_items: IFloatingDamageItem[] = [];
+  private readonly o_texCache = new Map<string, DynamicTexture>();
 
   public constructor(o_scene: Scene) {
     this.o_scene = o_scene;
   }
 
   public spawnDamageNumber(f_x: number, f_y: number, f_z: number, i_damage: number): void {
-    const o_tex = new DynamicTexture('dmg_num_tex', { width: 128, height: 64 }, this.o_scene, false);
-    o_tex.hasAlpha = true;
-    const o_ctx = o_tex.getContext();
-    o_ctx.clearRect(0, 0, 128, 64);
-    o_ctx.font = 'bold 40px sans-serif';
-    o_ctx.fillStyle = '#ff3b30';
-    o_ctx.strokeStyle = '#000000';
-    o_ctx.lineWidth = 6;
     const text_dmg = `-${Math.round(i_damage)}`;
-    o_ctx.strokeText(text_dmg, 16, 46);
-    o_ctx.fillText(text_dmg, 16, 46);
-    o_tex.update();
+    let o_tex = this.o_texCache.get(text_dmg);
+    if (!o_tex) {
+      o_tex = new DynamicTexture(`dmg_num_tex_${text_dmg}`, { width: 128, height: 64 }, this.o_scene, false);
+      o_tex.hasAlpha = true;
+      const o_ctx = o_tex.getContext();
+      o_ctx.clearRect(0, 0, 128, 64);
+      o_ctx.font = 'bold 40px sans-serif';
+      o_ctx.fillStyle = '#ff3b30';
+      o_ctx.strokeStyle = '#000000';
+      o_ctx.lineWidth = 6;
+      o_ctx.strokeText(text_dmg, 16, 46);
+      o_ctx.fillText(text_dmg, 16, 46);
+      o_tex.update();
+      this.o_texCache.set(text_dmg, o_tex);
+    }
 
     const o_mat = new StandardMaterial('dmg_num_mat', this.o_scene);
     o_mat.diffuseTexture = o_tex;
@@ -66,7 +71,9 @@ export class FloatingDamageManager {
       const f_t = o_item.f_elapsed / o_item.f_duration;
       o_item.o_mat.alpha = Math.max(0, 1 - f_t);
       if (o_item.f_elapsed >= o_item.f_duration) {
-        o_item.o_mesh.dispose(false, true);
+        o_item.o_mat.diffuseTexture = null;
+        o_item.o_mat.dispose(false, false);
+        o_item.o_mesh.dispose(false, false);
         this.a_items.splice(i_i, 1);
       }
     }
@@ -74,9 +81,15 @@ export class FloatingDamageManager {
 
   public dispose(): void {
     for (const o_item of this.a_items) {
-      o_item.o_mesh.dispose(false, true);
+      o_item.o_mat.diffuseTexture = null;
+      o_item.o_mat.dispose(false, false);
+      o_item.o_mesh.dispose(false, false);
     }
     this.a_items.length = 0;
+    for (const o_tex of this.o_texCache.values()) {
+      o_tex.dispose();
+    }
+    this.o_texCache.clear();
   }
 }
 

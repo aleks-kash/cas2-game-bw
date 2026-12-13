@@ -1,4 +1,4 @@
-﻿import { Engine } from '@babylonjs/core/Engines/engine';
+import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { CameraOrbitInput } from '../camera/CameraOrbitInput';
 import { RtsCameraController } from '../camera/RtsCameraController';
@@ -24,6 +24,8 @@ interface IDevEditorHandle {
   isDevModeRootOnly(): boolean;
   getVisionMode(): 'individual' | 'merged';
   getMobVisionCircles?(): IVisionCircle[];
+  getImpassableEntityObstacles(): { f_x: number; f_z: number; f_radius: number }[];
+  update(f_deltaSeconds: number): void;
   dispose(): void;
 }
 
@@ -213,9 +215,14 @@ export class Game {
       }
     });
 
+    let f_smoothDeltaSeconds = 1 / 60;
+    let is_lastIndividualVision: boolean | null = null;
+    let is_lastMergedVision = false;
+
     this.o_engine.runRenderLoop((): void => {
       const f_deltaMs = this.o_engine.getDeltaTime();
-      const f_deltaSeconds = f_deltaMs * 0.001;
+      const f_rawDeltaSeconds = Math.min(Math.max(f_deltaMs * 0.001, 0), 0.05);
+      f_smoothDeltaSeconds += (f_rawDeltaSeconds - f_smoothDeltaSeconds) * 0.25;
 
       if (this.o_keyboard.isPressed('Space')) {
         this.o_cameraController.focusOn(
@@ -223,23 +230,27 @@ export class Game {
           this.o_heroController.getPosZ()
         );
       }
-      this.o_cameraController.update(f_deltaSeconds);
+      this.o_cameraController.update(f_smoothDeltaSeconds);
       const is_devMode = this.o_devEditor?.isDevModeOpen() ?? false;
       const is_devModeRootOnly = this.o_devEditor?.isDevModeRootOnly() ?? false;
       const sid_visionMode = this.o_devEditor?.getVisionMode() ?? 'individual';
       const is_individualVision = is_devModeRootOnly && sid_visionMode === 'individual';
       const is_mergedVision = is_devModeRootOnly && sid_visionMode === 'merged';
 
-      this.o_mapWorld.setTowerVisionVisible(is_individualVision);
-      this.o_devEditor?.update(f_deltaSeconds);
+      if (is_individualVision !== is_lastIndividualVision) {
+        is_lastIndividualVision = is_individualVision;
+        this.o_mapWorld.setTowerVisionVisible(is_individualVision);
+      }
+      this.o_devEditor?.update(f_smoothDeltaSeconds);
       this.o_heroController.update(
-        f_deltaSeconds,
+        f_smoothDeltaSeconds,
         this.getCombinedObstacles(),
         is_devMode,
         is_individualVision
       );
 
       if (is_mergedVision) {
+        is_lastMergedVision = true;
         const f_defaultTowerRadius = this.o_layout.o_data.o_objectScales?.o_tower?.f_visionRadius ?? 14;
         const a_circles: IVisionCircle[] = this.o_layout.o_data.a_towers.map((o_tower) => ({
           f_x: o_tower.o_position.f_x,
@@ -259,7 +270,8 @@ export class Game {
           a_circles.push(...this.o_devEditor.getMobVisionCircles());
         }
         this.o_mergedVision.update(true, a_circles);
-      } else {
+      } else if (is_lastMergedVision) {
+        is_lastMergedVision = false;
         this.o_mergedVision.update(false, []);
       }
       this.o_scene.render();

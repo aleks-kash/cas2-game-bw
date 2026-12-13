@@ -1,6 +1,6 @@
 import { IMapPoint, MapLayout } from '../../map/MapLayout';
 import { MapLayerKind } from '../../map/MapWorld';
-import { MapGeometryEditor } from './MapGeometryEditor';
+import { MapGeometryEditor } from '../tools/MapGeometryEditor';
 
 export interface IWidthHandleTarget {
   readonly sid_kind: 'width_handle';

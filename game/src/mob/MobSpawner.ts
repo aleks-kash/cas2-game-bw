@@ -96,7 +96,7 @@ export function spawnMobsAtConfig(
         o_spawnCfg.sid_action !== 'none' &&
         o_spawnCfg.a_waypoints &&
         o_spawnCfg.a_waypoints.length > 0
-          ? o_spawnCfg.a_waypoints
+          ? o_spawnCfg.a_waypoints.map((o_wp) => ({ f_x: o_wp.f_x, f_z: o_wp.f_z }))
           : undefined;
       const sid_kind: 'footman' | 'hero' = o_mob.sid_id === 'hero' ? 'hero' : 'footman';
       const o_entRef: ISpawnedMobEntity = {

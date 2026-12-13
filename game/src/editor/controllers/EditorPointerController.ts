@@ -7,7 +7,7 @@ import { EditorToolMode, MapEditorOverlay } from '../overlays/MapEditorOverlay';
 import { EventEditorController } from './EventEditorController';
 import { IDragEditableTarget, MapDragDropController } from './MapDragDropController';
 import { ObjectEditorController } from './ObjectEditorController';
-import { PlacedEntityManager } from './PlacedEntityManager';
+import { PlacedEntityManager } from '../simulation/PlacedEntityManager';
 import { SubEditorsController } from './SubEditorsController';
 
 export interface IEditorPointerControllerDeps {

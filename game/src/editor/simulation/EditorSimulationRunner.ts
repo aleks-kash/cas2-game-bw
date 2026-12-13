@@ -6,8 +6,8 @@ import { MapWorld } from '../../map/MapWorld';
 import { TowerCombatManager } from '../../map/TowerCombatManager';
 import { FootmanView } from '../../mob/FootmanView';
 import { ISimulatedEntity, MobSimulationSystem } from '../../mob/MobSimulationSystem';
-import { DevModeController } from './DevModeController';
-import { FloatingDamageManager } from './FloatingDamageManager';
+import { DevModeController } from '../controllers/DevModeController';
+import { FloatingDamageManager } from '../visuals/FloatingDamageManager';
 import { MobSimulationController } from './MobSimulationController';
 import { PlacedEntityManager } from './PlacedEntityManager';
 
