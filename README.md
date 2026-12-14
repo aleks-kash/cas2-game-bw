@@ -18,7 +18,9 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.14] — 1500+ Mobs Performance, HUD & Bug Fixes (Current)
+### [v0.0.14] — Tower Combat, In-Scene Spell VFX & 1500+ Mobs Performance (Current)
+- **Tower Combat & Spell Binding (`TowerCombatManager`, `BuildingEditorOverlay`):** Towers now actively attack enemy mobs within their vision radius, and any spell/skill can be bound to a tower (with icon preview in the Building Editor).
+- **In-Scene Spell Projectile VFX (`SpellProjectileOverlayRenderer`):** Added unified in-scene projectile rendering with Bezier arc trajectories, ribbon trails, impact effects, distance-based scaling, and flight completion to the target's last position if it dies mid-air.
 - **Spatial Hash Grid (`SpatialHashGrid`):** Replaced $O(N^2)$ / $O(N \times M)$ mob-to-mob, mob-to-obstacle, look-ahead steering, and target-search loops in `MobSimulationSystem` with zero-allocation spatial hash grid queries and squared-distance checks.
 - **Thin Instances Mob Rendering (`FootmanBatchRenderer`):** Batched all footmen (body, team-colored gear, optional vision rings, and billboard HP bars) into 2–5 draw calls instead of 4–6 meshes per mob, raising smooth 60 FPS capacity from ~36 to **1500+ mobs**.
 - **Pathfinding Optimization (`ObstaclePathfinder`):** Replaced linear open-list scan with a binary min-heap (`GridNodeMinHeap`), added cached spatial grid checks for `isPointBlocked` / `pushOutsideObstacles`, AABB pre-checks in `hasLineOfSight`, and a per-frame pathfinding budget (`3` per frame) to eliminate spawn-wave spikes.
