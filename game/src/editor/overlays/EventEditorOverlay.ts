@@ -1084,6 +1084,7 @@ export class EventEditorOverlay {
       is_quietNoMobs: o_chk?.checked ?? true,
       i_quietTimerSec: Number(a_nums[2]?.value) || 10,
       a_mobs: this.a_selectedMobsRef.map((o_m) => ({ ...o_m })),
+      sid_team: this.sid_selectedTeam,
       sid_action: o_actRadio?.value === 'run_to_point' ? 'run_to_point' : 'none',
       a_waypoints: this.a_waypointsRef.map((o_wp) => ({ ...o_wp })),
     };
