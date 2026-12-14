@@ -453,7 +453,7 @@ export class MapEditorController {
     return this.is_devModeOpen && !this.isActive();
   }
 
-  public getVisionMode(): 'individual' | 'merged' {
+  public getVisionMode(): 'off' | 'individual' | 'merged' {
     return this.o_devModeController.sid_visionMode;
   }
 

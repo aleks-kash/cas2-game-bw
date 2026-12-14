@@ -6,7 +6,7 @@ export interface IDevModeOverlayCallbacks {
   fn_onOpenMagicEditor?: () => void;
   fn_onOpenItemEditor?: () => void;
   fn_onOpenEventEditor?: () => void;
-  fn_onVisionModeChange?: (sid_mode: 'individual' | 'merged') => void;
+  fn_onVisionModeChange?: (sid_mode: 'off' | 'individual' | 'merged') => void;
   fn_onShowMobVisionChange?: (is_visible: boolean) => void;
   fn_onShowMobHealthBarChange?: (is_visible: boolean) => void;
   fn_onShowDamageNumbersChange?: (is_visible: boolean) => void;
@@ -116,17 +116,23 @@ export class DevModeOverlay {
         : '▸ Радиус видимости';
     });
 
-    let sid_activeVision: 'individual' | 'merged' = 'individual';
+    let sid_activeVision: 'off' | 'individual' | 'merged' = 'off';
+    const o_offBtn = document.createElement('button');
+    o_offBtn.type = 'button';
+    o_offBtn.className = 'editor-btn active';
+    o_offBtn.textContent = 'Выкл.';
+    o_offBtn.style.flex = '1';
+
     const o_personalBtn = document.createElement('button');
     o_personalBtn.type = 'button';
-    o_personalBtn.className = 'editor-btn active';
-    o_personalBtn.textContent = 'Персональный';
+    o_personalBtn.className = 'editor-btn';
+    o_personalBtn.textContent = 'Вкл. всем';
     o_personalBtn.style.flex = '1';
 
     const o_mergedBtn = document.createElement('button');
     o_mergedBtn.type = 'button';
     o_mergedBtn.className = 'editor-btn';
-    o_mergedBtn.textContent = 'Объединённый';
+    o_mergedBtn.textContent = 'Объединить';
     o_mergedBtn.style.flex = '1';
 
     const applyVisionBtnVisual = (o_btn: HTMLButtonElement, is_active: boolean): void => {
@@ -137,22 +143,26 @@ export class DevModeOverlay {
       o_btn.style.color = is_active ? '#ffffff' : 'rgba(255, 255, 255, 0.72)';
     };
 
-    const setVisionMode = (sid_mode: 'individual' | 'merged'): void => {
+    const setVisionMode = (sid_mode: 'off' | 'individual' | 'merged'): void => {
       if (sid_activeVision === sid_mode) {
         return;
       }
       sid_activeVision = sid_mode;
+      applyVisionBtnVisual(o_offBtn, sid_mode === 'off');
       applyVisionBtnVisual(o_personalBtn, sid_mode === 'individual');
       applyVisionBtnVisual(o_mergedBtn, sid_mode === 'merged');
       o_callbacks.fn_onVisionModeChange?.(sid_mode);
     };
 
-    applyVisionBtnVisual(o_personalBtn, true);
+    applyVisionBtnVisual(o_offBtn, true);
+    applyVisionBtnVisual(o_personalBtn, false);
     applyVisionBtnVisual(o_mergedBtn, false);
 
+    o_offBtn.addEventListener('click', () => setVisionMode('off'));
     o_personalBtn.addEventListener('click', () => setVisionMode('individual'));
     o_mergedBtn.addEventListener('click', () => setVisionMode('merged'));
 
+    o_visionBtnsRow.appendChild(o_offBtn);
     o_visionBtnsRow.appendChild(o_personalBtn);
     o_visionBtnsRow.appendChild(o_mergedBtn);
     o_visionBody.appendChild(o_visionBtnsRow);

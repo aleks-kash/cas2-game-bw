@@ -23,7 +23,7 @@ interface IDevEditorHandle {
   isActive(): boolean;
   isDevModeOpen(): boolean;
   isDevModeRootOnly(): boolean;
-  getVisionMode(): 'individual' | 'merged';
+  getVisionMode(): 'off' | 'individual' | 'merged';
   getMobVisionCircles?(): IVisionCircle[];
   getEntityCount?(): number;
   getImpassableEntityObstacles(): { f_x: number; f_z: number; f_radius: number }[];
@@ -241,7 +241,7 @@ export class Game {
       this.o_lightingRig.updateShadowFocus(o_cameraTarget.x, o_cameraTarget.z);
       const is_devMode = this.o_devEditor?.isDevModeOpen() ?? false;
       const is_devModeRootOnly = this.o_devEditor?.isDevModeRootOnly() ?? false;
-      const sid_visionMode = this.o_devEditor?.getVisionMode() ?? 'individual';
+      const sid_visionMode = this.o_devEditor?.getVisionMode() ?? 'off';
       const is_individualVision = is_devModeRootOnly && sid_visionMode === 'individual';
       const is_mergedVision = is_devModeRootOnly && sid_visionMode === 'merged';
 

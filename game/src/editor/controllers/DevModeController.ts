@@ -20,7 +20,7 @@ export interface IDevModeNavigationCallbacks {
  */
 export class DevModeController {
   public readonly o_overlay: DevModeOverlay;
-  public sid_visionMode: 'individual' | 'merged' = 'individual';
+  public sid_visionMode: 'off' | 'individual' | 'merged' = 'off';
   public is_showMobHealthBar: boolean = false;
   public is_showMobVision: boolean = false;
   public is_showDamageNumbers: boolean = true;
