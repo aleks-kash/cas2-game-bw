@@ -24,6 +24,8 @@ export interface ITowerMobTarget {
 
 interface ITowerProjectile extends IRenderedSpellProjectile {
   o_target: ITowerMobTarget;
+  f_lastTargetX: number;
+  f_lastTargetZ: number;
   f_startX: number;
   f_startY: number;
   f_startZ: number;
@@ -282,6 +284,8 @@ export class TowerCombatManager {
       this.a_projectiles.push({
         sid_visual,
         o_target: o_bestMob,
+        f_lastTargetX: o_bestMob.f_x,
+        f_lastTargetZ: o_bestMob.f_z,
         f_x: o_tower.o_position.f_x,
         f_y: f_startY,
         f_z: o_tower.o_position.f_z,
@@ -318,19 +322,18 @@ export class TowerCombatManager {
         continue;
       }
 
-      if (o_proj.o_target.f_hp <= 0) {
-        o_proj.is_impacted = true;
-        o_proj.f_impactProgress = 1;
-        continue;
+      if (o_proj.o_target.f_hp > 0) {
+        o_proj.f_lastTargetX = o_proj.o_target.f_x;
+        o_proj.f_lastTargetZ = o_proj.o_target.f_z;
       }
 
       o_proj.f_progress = Math.min(1, o_proj.f_progress + f_dt / o_proj.f_duration);
       const f_t = o_proj.f_progress;
       const f_invT = 1 - f_t;
 
-      const f_endX = o_proj.o_target.f_x;
+      const f_endX = o_proj.f_lastTargetX;
       const f_endY = 1.2;
-      const f_endZ = o_proj.o_target.f_z;
+      const f_endZ = o_proj.f_lastTargetZ;
       const f_ctrlX = (o_proj.f_startX + f_endX) * 0.5;
       const f_ctrlY = Math.max(o_proj.f_startY, f_endY) + o_proj.f_arcHeight;
       const f_ctrlZ = (o_proj.f_startZ + f_endZ) * 0.5;
@@ -348,7 +351,9 @@ export class TowerCombatManager {
       });
 
       if (o_proj.f_progress >= 1) {
-        fn_onHitMob(o_proj.o_target, o_proj.i_damage);
+        if (o_proj.o_target.f_hp > 0) {
+          fn_onHitMob(o_proj.o_target, o_proj.i_damage);
+        }
         o_proj.is_impacted = true;
         o_proj.f_impactProgress = 0;
       }
