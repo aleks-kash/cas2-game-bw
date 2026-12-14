@@ -63,6 +63,7 @@ export class TowerCombatManager {
   private readonly o_towerCombatMap = new Map<object, ITowerCombatState>();
   private o_towerHpBgMat: StandardMaterial | null = null;
   private o_towerHpFillMat: StandardMaterial | null = null;
+  private readonly o_debrisMatCache = new Map<string, StandardMaterial>();
   private readonly a_towerDebris: ITowerDebrisPiece[] = [];
   private readonly a_projectiles: ITowerProjectile[] = [];
   private readonly o_projectileOverlay: SpellProjectileOverlayRenderer;
@@ -157,9 +158,15 @@ export class TowerCombatManager {
     f_z: number,
     o_color: { f_r: number; f_g: number; f_b: number }
   ): void {
-    const o_mat = new StandardMaterial('tower_debris_mat', this.o_scene);
-    o_mat.diffuseColor = new Color3(o_color.f_r, o_color.f_g, o_color.f_b);
-    o_mat.emissiveColor = new Color3(o_color.f_r * 0.35, o_color.f_g * 0.35, o_color.f_b * 0.35);
+    const s_key = `${o_color.f_r.toFixed(2)}_${o_color.f_g.toFixed(2)}_${o_color.f_b.toFixed(2)}`;
+    let o_mat = this.o_debrisMatCache.get(s_key);
+    if (!o_mat) {
+      o_mat = new StandardMaterial(`tower_debris_mat_${s_key}`, this.o_scene);
+      o_mat.diffuseColor = new Color3(o_color.f_r, o_color.f_g, o_color.f_b);
+      o_mat.emissiveColor = new Color3(o_color.f_r * 0.35, o_color.f_g * 0.35, o_color.f_b * 0.35);
+      o_mat.freeze();
+      this.o_debrisMatCache.set(s_key, o_mat);
+    }
 
     const i_count = 10;
     for (let i_idx = 0; i_idx < i_count; i_idx++) {
@@ -198,7 +205,7 @@ export class TowerCombatManager {
       const f_scale = Math.max(0, 1 - o_deb.f_elapsed / f_duration);
       o_deb.o_mesh.scaling.setAll(f_scale);
       if (o_deb.f_elapsed >= f_duration) {
-        o_deb.o_mesh.dispose(false, true);
+        o_deb.o_mesh.dispose(false, false);
         this.a_towerDebris.splice(i_idx, 1);
       }
     }
@@ -207,7 +214,7 @@ export class TowerCombatManager {
   public clearDebris(): void {
     for (const o_deb of this.a_towerDebris) {
       if (!o_deb.o_mesh.isDisposed()) {
-        o_deb.o_mesh.dispose(false, true);
+        o_deb.o_mesh.dispose(false, false);
       }
     }
     this.a_towerDebris.length = 0;
@@ -416,6 +423,10 @@ export class TowerCombatManager {
 
   public dispose(): void {
     this.clearDebris();
+    for (const o_mat of this.o_debrisMatCache.values()) {
+      o_mat.dispose();
+    }
+    this.o_debrisMatCache.clear();
     this.a_projectiles.length = 0;
     this.o_projectileOverlay.dispose();
     this.o_towerCombatMap.clear();

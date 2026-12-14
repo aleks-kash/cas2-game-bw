@@ -316,7 +316,7 @@ export class MobSimulationSystem {
                 o_ctx.o_towerCombatManager.spawnDestructionDebris(o_tower.o_position.f_x, o_tower.o_position.f_z, o_tower.o_color);
                 a_towers.splice(i_enemyTowerIdx, 1);
                 o_ctx.o_layout.invalidateObstacleCache();
-                o_ctx.o_mapWorld.rebuildLayer('towers');
+                o_ctx.o_mapWorld.updateTowerInstancesOnly();
               }
             }
           }
@@ -780,7 +780,7 @@ export class MobSimulationSystem {
                     );
                     a_towers.splice(i_curIdx, 1);
                     o_ctx.o_layout.invalidateObstacleCache();
-                    o_ctx.o_mapWorld.rebuildLayer('towers');
+                    o_ctx.o_mapWorld.updateTowerInstancesOnly();
                   }
                 }
               }

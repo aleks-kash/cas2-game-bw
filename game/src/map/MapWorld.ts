@@ -73,6 +73,16 @@ export class MapWorld {
     this.o_towerVisionMesh?.setEnabled(is_visible);
   }
 
+  /** Fast path for runtime tower destruction: updates GPU instances without rebuilding the terrain splatmap. */
+  public updateTowerInstancesOnly(): void {
+    if (this.o_towerMesh) {
+      TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
+      if (this.o_towerVisionMesh) {
+        TowerBuilder.updateVisionInstances(this.o_towerVisionMesh, this.o_layout.o_data);
+      }
+    }
+  }
+
   public rebuildLayer(sid_layer: MapLayerKind): void {
     if (sid_layer === 'all' || sid_layer === 'bases') {
       for (const o_mesh of this.a_baseMeshes) {
