@@ -1,3 +1,5 @@
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Material } from '@babylonjs/core/Materials/material';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -34,52 +36,63 @@ function transformAndCollect(
   a_target.push(o_mesh);
 }
 
-function getOrCreateBaseMaterial(
-  o_scene: Scene,
-  s_name: string,
-  o_color: Color3,
-  o_specular: Color3
-): StandardMaterial {
+function getOrCreateTrampledEarthMaterial(o_scene: Scene): StandardMaterial {
+  const s_name = 'base_trampled_earth_mat';
   const o_existing = o_scene.getMaterialByName(s_name);
   if (o_existing instanceof StandardMaterial) {
     return o_existing;
   }
+
+  const i_size = 256;
+  const o_tex = new DynamicTexture('base_trampled_earth_tex', i_size, o_scene, false);
+  const o_ctx = o_tex.getContext();
+  const f_half = i_size * 0.5;
+
+  o_ctx.clearRect(0, 0, i_size, i_size);
+  const o_grad = o_ctx.createRadialGradient(f_half, f_half, f_half * 0.45, f_half, f_half, f_half);
+  o_grad.addColorStop(0.0, 'rgba(115, 92, 64, 1.0)');
+  o_grad.addColorStop(0.45, 'rgba(115, 92, 64, 0.92)');
+  o_grad.addColorStop(0.75, 'rgba(115, 92, 64, 0.45)');
+  o_grad.addColorStop(1.0, 'rgba(115, 92, 64, 0.0)');
+  o_ctx.fillStyle = o_grad;
+  o_ctx.fillRect(0, 0, i_size, i_size);
+  o_tex.update();
+  o_tex.hasAlpha = true;
+
   const o_mat = new StandardMaterial(s_name, o_scene);
-  o_mat.diffuseColor = o_color;
-  o_mat.specularColor = o_specular;
+  o_mat.diffuseTexture = o_tex;
+  o_mat.useAlphaFromDiffuseTexture = true;
+  o_mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+  o_mat.specularColor = Color3.Black();
+  o_mat.zOffset = -1;
   o_mat.freeze();
   return o_mat;
 }
 
 /**
- * Builds trampled-earth ground discs for all bases.
+ * Builds trampled-earth ground discs with smooth grass fade for all bases.
  */
 export class BaseStubBuilder {
   public static build(o_scene: Scene, o_layout: IMapLayoutData): Mesh[] {
     const a_created: Mesh[] = [];
     const a_groundParts: Mesh[] = [];
 
-    const o_earthMat = getOrCreateBaseMaterial(
-      o_scene,
-      'base_trampled_earth_mat',
-      new Color3(0.45, 0.36, 0.25),
-      Color3.Black()
-    );
-
+    const o_earthMat = getOrCreateTrampledEarthMaterial(o_scene);
     const f_catW = o_layout.o_objectScales?.bases?.f_width ?? 1.0;
+    const f_diameter = o_layout.f_baseStubRadius * 2;
 
     for (const o_base of o_layout.a_bases) {
       const f_w = o_base.o_customScale?.f_width ?? f_catW;
       const is_scaled = f_w !== 1.0;
       const i_startIdx = a_groundParts.length;
 
-      // Trampled earth disc.
-      const o_pad = MeshBuilder.CreateCylinder(
+      // Trampled earth ground quad with radial alpha fade.
+      const o_pad = MeshBuilder.CreateGround(
         `${o_base.sid_team}_pad`,
-        { diameter: o_layout.f_baseStubRadius * 2, height: 0.06, tessellation: 28 },
+        { width: f_diameter, height: f_diameter, subdivisions: 1 },
         o_scene
       );
-      transformAndCollect(o_pad, 0, 0.03, 0, 0, o_base, a_groundParts);
+      transformAndCollect(o_pad, 0, 0.02, 0, 0, o_base, a_groundParts);
 
       if (is_scaled) {
         const o_scaleAroundBase = Matrix.Translation(-o_base.o_position.f_x, 0, -o_base.o_position.f_z)
