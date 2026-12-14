@@ -4,7 +4,7 @@ import { HeroView } from '../hero/HeroView';
 import { ObstaclePathfinder } from '../hero/ObstaclePathfinder';
 import { MapLayout } from '../map/MapLayout';
 import { MapWorld } from '../map/MapWorld';
-import { TowerCombatManager } from '../map/TowerCombatManager';
+import { ITowerMobTarget, TowerCombatManager } from '../map/TowerCombatManager';
 import { FootmanView } from './FootmanView';
 
 export interface IFloatingDamageSink {
@@ -68,6 +68,14 @@ export class MobSimulationSystem {
   private readonly a_staticQueryBuf: { f_x: number; f_z: number; f_radius: number }[] = [];
   private a_lastStaticObs: readonly { f_x: number; f_z: number; f_radius: number }[] | null = null;
   private i_lastStaticObsLen = -1;
+  private f_heroAttackCooldown = 0;
+  private readonly o_heroCombatTarget: ITowerMobTarget = {
+    sid_team: 'sid_blue',
+    f_x: 0,
+    f_z: 0,
+    f_hp: 0,
+    f_maxHp: 500,
+  };
 
   private rebuildStaticGridIfNeeded(
     a_staticObs: readonly { f_x: number; f_z: number; f_radius: number }[]
@@ -631,12 +639,182 @@ export class MobSimulationSystem {
       }
     }
 
+    this.o_heroCombatTarget.f_x = f_heroX;
+    this.o_heroCombatTarget.f_z = f_heroZ;
+    this.o_heroCombatTarget.f_hp = o_ctx.f_heroHp;
+    this.o_heroCombatTarget.f_maxHp = i_heroMaxHp;
+
+    if (o_ctx.f_heroHp > 0) {
+      this.f_heroAttackCooldown = Math.max(0, this.f_heroAttackCooldown - f_dt);
+      if (this.f_heroAttackCooldown <= 0) {
+        const o_heroCfg = o_ctx.o_layout.o_data.o_heroConfig;
+        const f_heroVisionRadius = o_heroCfg?.f_visionRadius ?? 16;
+        const f_heroH = o_heroCfg?.f_height ?? 1;
+        let o_bestMob: ISimulatedEntity | null = null;
+        let i_bestTowerIdx = -1;
+        let f_bestDist = f_heroVisionRadius;
+
+        for (const o_ent of o_ctx.a_placedEntities) {
+          if ((o_ent.f_hp ?? 1) <= 0) {
+            continue;
+          }
+          const sid_entTeam = o_ent.sid_team.startsWith('sid_')
+            ? o_ent.sid_team
+            : `sid_${o_ent.sid_team}`;
+          if (sid_entTeam === 'sid_blue') {
+            continue;
+          }
+          const f_dist = Math.hypot(o_ent.f_x - f_heroX, o_ent.f_z - f_heroZ);
+          if (f_dist <= f_bestDist) {
+            f_bestDist = f_dist;
+            o_bestMob = o_ent;
+            i_bestTowerIdx = -1;
+          }
+        }
+
+        const a_towers = o_ctx.o_layout.o_data.a_towers;
+        for (let i_t = 0; i_t < a_towers.length; i_t += 1) {
+          const o_tower = a_towers[i_t];
+          const sid_towerTeam = o_tower.sid_team.startsWith('sid_')
+            ? o_tower.sid_team
+            : `sid_${o_tower.sid_team}`;
+          if (sid_towerTeam === 'sid_blue') {
+            continue;
+          }
+          const o_tState = o_ctx.o_towerCombatManager.getOrCreateState(o_tower);
+          if (o_tState.f_hp <= 0) {
+            continue;
+          }
+          const f_dist = Math.hypot(o_tower.o_position.f_x - f_heroX, o_tower.o_position.f_z - f_heroZ);
+          if (f_dist <= f_bestDist) {
+            f_bestDist = f_dist;
+            o_bestMob = null;
+            i_bestTowerIdx = i_t;
+          }
+        }
+
+        if (o_bestMob || i_bestTowerIdx >= 0) {
+          const sid_spellId =
+            o_heroCfg?.sid_spellId ?? o_ctx.o_layout.o_data.a_spells[0]?.sid_id ?? 'fire_ball';
+          const i_damageOverride = o_heroCfg?.i_attackDamage;
+          const f_startY = 2.2 * f_heroH;
+
+          if (o_bestMob) {
+            const o_targetMob = o_bestMob;
+            o_ctx.o_towerCombatManager.launchSpellProjectile(
+              f_heroX,
+              f_startY,
+              f_heroZ,
+              1.4,
+              o_targetMob as unknown as ITowerMobTarget,
+              sid_spellId,
+              i_damageOverride,
+              (i_damage: number) => {
+                const f_max = o_targetMob.f_maxHp ?? i_mobMaxHp;
+                o_targetMob.f_hp = Math.max(0, (o_targetMob.f_hp ?? f_max) - i_damage);
+                if (o_targetMob.o_view instanceof FootmanView) {
+                  o_targetMob.o_view.setHealthBarVisible(
+                    o_ctx.is_showMobHealthBar,
+                    o_targetMob.f_hp / f_max
+                  );
+                }
+                if (o_ctx.is_showDamageNumbers) {
+                  o_ctx.o_floatingDamageManager?.spawnDamageNumber(
+                    o_targetMob.f_x,
+                    2.8,
+                    o_targetMob.f_z,
+                    i_damage
+                  );
+                }
+              }
+            );
+          } else if (i_bestTowerIdx >= 0) {
+            const o_targetTower = a_towers[i_bestTowerIdx];
+            const o_tState = o_ctx.o_towerCombatManager.getOrCreateState(o_targetTower);
+            const f_towerH =
+              o_targetTower.o_customScale?.f_height ??
+              o_ctx.o_layout.o_data.o_objectScales?.o_tower?.f_height ??
+              1;
+            const o_towerTarget: ITowerMobTarget = {
+              sid_team: o_targetTower.sid_team,
+              f_x: o_targetTower.o_position.f_x,
+              f_z: o_targetTower.o_position.f_z,
+              get f_hp(): number {
+                return o_tState.f_hp;
+              },
+              f_maxHp: o_tState.f_maxHp,
+            };
+            o_ctx.o_towerCombatManager.launchSpellProjectile(
+              f_heroX,
+              f_startY,
+              f_heroZ,
+              4.0 * f_towerH,
+              o_towerTarget,
+              sid_spellId,
+              i_damageOverride,
+              (i_damage: number) => {
+                o_tState.f_hp = Math.max(0, o_tState.f_hp - i_damage);
+                o_ctx.o_towerCombatManager.updateHealthBarVisual(
+                  o_targetTower,
+                  o_tState,
+                  o_ctx.is_showMobHealthBar
+                );
+                if (o_ctx.is_showDamageNumbers) {
+                  o_ctx.o_floatingDamageManager?.spawnDamageNumber(
+                    o_targetTower.o_position.f_x,
+                    11.5 * f_towerH + 2.2,
+                    o_targetTower.o_position.f_z,
+                    i_damage
+                  );
+                }
+                if (o_tState.f_hp <= 0) {
+                  const i_curIdx = a_towers.indexOf(o_targetTower);
+                  if (i_curIdx >= 0) {
+                    o_tState.o_fill?.dispose(false, false);
+                    o_tState.o_bg?.dispose(false, false);
+                    o_ctx.o_towerCombatManager.deleteState(o_targetTower);
+                    o_ctx.o_towerCombatManager.spawnDestructionDebris(
+                      o_targetTower.o_position.f_x,
+                      o_targetTower.o_position.f_z,
+                      o_targetTower.o_color
+                    );
+                    a_towers.splice(i_curIdx, 1);
+                    o_ctx.o_layout.invalidateObstacleCache();
+                    o_ctx.o_mapWorld.rebuildLayer('towers');
+                  }
+                }
+              }
+            );
+          }
+          this.f_heroAttackCooldown = 1.1;
+        }
+      }
+    }
+
+    const a_towerTargets: ITowerMobTarget[] = [
+      ...(o_ctx.a_placedEntities as unknown as ITowerMobTarget[]),
+      this.o_heroCombatTarget,
+    ];
     o_ctx.o_towerCombatManager.stepTowerCombat(
       f_dt,
-      o_ctx.a_placedEntities as unknown as import('../map/TowerCombatManager').ITowerMobTarget[],
-      (o_mob, i_damage) => {
-        o_mob.f_hp = Math.max(0, (o_mob.f_hp ?? o_mob.f_maxHp) - i_damage);
-        o_ctx.o_floatingDamageManager?.spawnDamageNumber(o_mob.f_x, 2.2, o_mob.f_z, i_damage);
+      a_towerTargets,
+      (o_target, i_damage) => {
+        if (o_target === this.o_heroCombatTarget) {
+          o_ctx.f_heroHp = Math.max(0, (o_ctx.f_heroHp ?? i_heroMaxHp) - i_damage);
+          this.o_heroCombatTarget.f_hp = o_ctx.f_heroHp;
+          o_ctx.o_heroRef.setHealthBarVisible(
+            o_ctx.is_showMobHealthBar,
+            o_ctx.f_heroHp / i_heroMaxHp
+          );
+          if (o_ctx.is_showDamageNumbers) {
+            o_ctx.o_floatingDamageManager?.spawnDamageNumber(f_heroX, 4.3, f_heroZ, i_damage);
+          }
+          return;
+        }
+        o_target.f_hp = Math.max(0, (o_target.f_hp ?? o_target.f_maxHp) - i_damage);
+        if (o_ctx.is_showDamageNumbers) {
+          o_ctx.o_floatingDamageManager?.spawnDamageNumber(o_target.f_x, 2.2, o_target.f_z, i_damage);
+        }
       }
     );
 

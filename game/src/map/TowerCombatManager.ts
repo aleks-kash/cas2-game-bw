@@ -29,6 +29,7 @@ interface ITowerProjectile extends IRenderedSpellProjectile {
   f_startX: number;
   f_startY: number;
   f_startZ: number;
+  f_endY: number;
   f_arcHeight: number;
   f_progress: number;
   f_duration: number;
@@ -36,6 +37,7 @@ interface ITowerProjectile extends IRenderedSpellProjectile {
   is_impacted: boolean;
   f_impactProgress: number;
   a_trail: IWorldTrailPoint[];
+  fn_onHit?: (i_damage: number) => void;
 }
 
 interface ITowerDebrisPiece {
@@ -211,6 +213,51 @@ export class TowerCombatManager {
     this.a_towerDebris.length = 0;
   }
 
+  public launchSpellProjectile(
+    f_startX: number,
+    f_startY: number,
+    f_startZ: number,
+    f_endY: number,
+    o_target: ITowerMobTarget,
+    sid_spellId: string,
+    i_damageOverride?: number,
+    fn_onHit?: (i_damage: number) => void
+  ): void {
+    const a_spells = this.o_layout.o_data.a_spells;
+    const o_spell = a_spells.find((o_s) => o_s.sid_id === sid_spellId) ?? a_spells[0];
+    const i_damage = i_damageOverride ?? o_spell?.i_damage ?? 65;
+    const f_speed = o_spell?.f_projectileSpeed ?? 24;
+    const f_scale = o_spell?.f_scale ?? 1.0;
+    const sid_visual: SpellVisualKind = o_spell?.sid_visual ?? 'fire_ball';
+    const f_distToTarget = Math.hypot(o_target.f_x - f_startX, o_target.f_z - f_startZ);
+    const f_duration = Math.max(0.16, f_distToTarget / Math.max(4, f_speed));
+    const f_arcHeight = Math.max(0.8, f_distToTarget * 0.14);
+    const f_trailMaxAge = sid_visual === 'cannon_shot' ? 0.95 : 0.42;
+
+    this.a_projectiles.push({
+      sid_visual,
+      o_target,
+      f_lastTargetX: o_target.f_x,
+      f_lastTargetZ: o_target.f_z,
+      f_x: f_startX,
+      f_y: f_startY,
+      f_z: f_startZ,
+      f_startX,
+      f_startY,
+      f_startZ,
+      f_endY,
+      f_arcHeight,
+      f_progress: 0,
+      f_duration,
+      f_scale,
+      i_damage,
+      is_impacted: false,
+      f_impactProgress: 0,
+      a_trail: [{ f_x: f_startX, f_y: f_startY, f_z: f_startZ, f_age: 0, f_maxAge: f_trailMaxAge }],
+      fn_onHit,
+    });
+  }
+
   public stepTowerCombat(
     f_dt: number,
     a_mobs: readonly ITowerMobTarget[],
@@ -292,6 +339,7 @@ export class TowerCombatManager {
         f_startX: o_tower.o_position.f_x,
         f_startY: f_startY,
         f_startZ: o_tower.o_position.f_z,
+        f_endY: 1.2,
         f_arcHeight,
         f_progress: 0,
         f_duration,
@@ -332,7 +380,7 @@ export class TowerCombatManager {
       const f_invT = 1 - f_t;
 
       const f_endX = o_proj.f_lastTargetX;
-      const f_endY = 1.2;
+      const f_endY = o_proj.f_endY;
       const f_endZ = o_proj.f_lastTargetZ;
       const f_ctrlX = (o_proj.f_startX + f_endX) * 0.5;
       const f_ctrlY = Math.max(o_proj.f_startY, f_endY) + o_proj.f_arcHeight;
@@ -352,7 +400,11 @@ export class TowerCombatManager {
 
       if (o_proj.f_progress >= 1) {
         if (o_proj.o_target.f_hp > 0) {
-          fn_onHitMob(o_proj.o_target, o_proj.i_damage);
+          if (o_proj.fn_onHit) {
+            o_proj.fn_onHit(o_proj.i_damage);
+          } else {
+            fn_onHitMob(o_proj.o_target, o_proj.i_damage);
+          }
         }
         o_proj.is_impacted = true;
         o_proj.f_impactProgress = 0;

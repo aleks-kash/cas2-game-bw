@@ -88,7 +88,8 @@ export class SubEditorsController {
         },
       },
       o_deps.o_layout.o_data.o_heroConfig,
-      o_deps.o_layout.o_data.o_footmanConfig
+      o_deps.o_layout.o_data.o_footmanConfig,
+      o_deps.o_layout.o_data.a_spells
     );
 
     this.o_buildingOverlay = new BuildingEditorOverlay(

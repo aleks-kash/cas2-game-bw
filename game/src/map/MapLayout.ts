@@ -39,6 +39,8 @@ export interface IHeroEntityConfig {
   f_visionRadius?: number;
   is_blockedByObstacles?: boolean;
   is_impassable?: boolean;
+  sid_spellId?: string;
+  i_attackDamage?: number;
 }
 
 export interface IFootmanEntityConfig {
@@ -353,6 +355,11 @@ function cloneHeroConfig(o_cfg?: Partial<IHeroEntityConfig>): IHeroEntityConfig 
     f_moveSpeed: Number((o_cfg.f_moveSpeed ?? O_DEFAULT_HERO_CONFIG.f_moveSpeed).toFixed(2)),
     f_visionRadius: Number((o_cfg.f_visionRadius ?? O_DEFAULT_HERO_CONFIG.f_visionRadius ?? 16).toFixed(2)),
     is_blockedByObstacles: o_cfg.is_blockedByObstacles ?? O_DEFAULT_HERO_CONFIG.is_blockedByObstacles,
+    is_impassable: o_cfg.is_impassable ?? O_DEFAULT_HERO_CONFIG.is_impassable,
+    ...(o_cfg.sid_spellId !== undefined ? { sid_spellId: o_cfg.sid_spellId } : {}),
+    ...(o_cfg.i_attackDamage !== undefined
+      ? { i_attackDamage: Math.max(0, Math.round(o_cfg.i_attackDamage)) }
+      : {}),
   };
 }
 

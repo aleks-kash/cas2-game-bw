@@ -1,10 +1,15 @@
-﻿import {
+import {
   IFootmanEntityConfig,
   IHeroEntityConfig,
+  ISpellDefinition,
   O_DEFAULT_FOOTMAN_CONFIG,
   O_DEFAULT_HERO_CONFIG,
 } from '../../map/MapLayout';
 import { EntityPreviewCanvas, EntityPreviewKind } from '../previews/EntityPreviewCanvas';
+import {
+  I_SPELL_ICON_CELL_SIZE,
+  SpellIconAtlasService,
+} from '../services/SpellIconAtlasService';
 
 export interface IEntityEditorOverlayCallbacks {
   fn_onHeroConfigChange: (o_config: IHeroEntityConfig) => void;
@@ -39,20 +44,26 @@ export class EntityEditorOverlay {
   private readonly o_heroBtnEl: HTMLButtonElement;
   private readonly o_footmanBtnEl: HTMLButtonElement;
   private readonly o_previewCanvas: EntityPreviewCanvas;
+  private readonly o_iconAtlasService: SpellIconAtlasService;
+  private readonly a_spells: readonly ISpellDefinition[];
   private readonly o_callbacks: IEntityEditorOverlayCallbacks;
   private readonly o_config: IHeroEntityConfig;
   private readonly o_footmanConfig: IFootmanEntityConfig;
   private sid_selectedEntity: EntityPreviewKind | null;
   private is_placeEntityActive: boolean;
+  private is_heroDamageManuallyEdited: boolean;
   private sid_activeTeam: string;
 
   public constructor(
     o_container: HTMLElement,
     o_callbacks: IEntityEditorOverlayCallbacks,
     o_initialHeroConfig?: IHeroEntityConfig,
-    o_initialFootmanConfig?: IFootmanEntityConfig
+    o_initialFootmanConfig?: IFootmanEntityConfig,
+    a_spells: readonly ISpellDefinition[] = []
   ) {
     this.o_callbacks = o_callbacks;
+    this.o_iconAtlasService = new SpellIconAtlasService();
+    this.a_spells = a_spells;
     this.o_config = o_initialHeroConfig
       ? { ...o_initialHeroConfig }
       : { ...O_DEFAULT_HERO_CONFIG };
@@ -61,6 +72,7 @@ export class EntityEditorOverlay {
       : { ...O_DEFAULT_FOOTMAN_CONFIG };
     this.sid_selectedEntity = null;
     this.is_placeEntityActive = false;
+    this.is_heroDamageManuallyEdited = o_initialHeroConfig?.i_attackDamage !== undefined;
     this.sid_activeTeam = 'sid_blue';
 
     this.o_rightPanelEl = document.createElement('div');
@@ -257,7 +269,8 @@ export class EntityEditorOverlay {
           this.setStatus('Изменено (не забудьте сохранить)');
         }
       ),
-      this.createPlacementControls()
+      this.createPlacementControls(),
+      this.createHeroAttackControls()
     );
 
     this.o_previewCanvas.setConfig(this.o_config, 'hero');
@@ -654,5 +667,132 @@ export class EntityEditorOverlay {
 
     o_wrap.appendChild(o_slider);
     return o_wrap;
+  }
+
+  private createHeroAttackControls(): HTMLDivElement {
+    const o_attackBox = document.createElement('div');
+    o_attackBox.className = 'entity-stat-item building-attack-box';
+
+    const o_title = document.createElement('div');
+    o_title.className = 'editor-subtitle';
+    o_title.textContent = 'Атака героя';
+    o_attackBox.appendChild(o_title);
+
+    const o_row = document.createElement('div');
+    o_row.className = 'building-attack-row';
+
+    const o_iconSlot = document.createElement('div');
+    o_iconSlot.className = 'magic-icon-slot building-attack-icon';
+
+    const o_iconCanvas = document.createElement('canvas');
+    o_iconCanvas.width = I_SPELL_ICON_CELL_SIZE;
+    o_iconCanvas.height = I_SPELL_ICON_CELL_SIZE;
+    o_iconCanvas.className = 'magic-icon-canvas';
+    o_iconSlot.appendChild(o_iconCanvas);
+
+    const o_iconPlaceholder = document.createElement('span');
+    o_iconPlaceholder.className = 'magic-icon-placeholder';
+    o_iconPlaceholder.textContent = '?';
+    o_iconSlot.appendChild(o_iconPlaceholder);
+
+    const o_fieldsCol = document.createElement('div');
+    o_fieldsCol.className = 'building-attack-fields';
+
+    const o_spellSelect = document.createElement('select');
+    o_spellSelect.className = 'magic-text-input';
+    for (const o_spell of this.a_spells) {
+      const o_opt = document.createElement('option');
+      o_opt.value = o_spell.sid_id;
+      o_opt.textContent = o_spell.text_name;
+      o_spellSelect.appendChild(o_opt);
+    }
+
+    const s_selectedSpellId =
+      this.o_config.sid_spellId ?? this.a_spells[0]?.sid_id ?? 'fire_ball';
+    o_spellSelect.value = s_selectedSpellId;
+
+    const o_damageRow = document.createElement('div');
+    o_damageRow.className = 'building-attack-damage-row';
+
+    const o_damageLabel = document.createElement('span');
+    o_damageLabel.className = 'editor-subtitle';
+    o_damageLabel.textContent = 'Урон:';
+
+    const o_damageInput = document.createElement('input');
+    o_damageInput.type = 'number';
+    o_damageInput.min = '0';
+    o_damageInput.step = '1';
+    o_damageInput.className = 'editor-num-input building-attack-damage-input';
+
+    const fn_findSpell = (s_id: string): ISpellDefinition | undefined =>
+      this.a_spells.find((o_s) => o_s.sid_id === s_id) ?? this.a_spells[0];
+
+    const fn_renderSpellIcon = (o_spell?: ISpellDefinition): void => {
+      const o_ctx = o_iconCanvas.getContext('2d');
+      if (o_ctx) {
+        o_ctx.clearRect(0, 0, o_iconCanvas.width, o_iconCanvas.height);
+      }
+      if (!o_spell?.o_iconRect) {
+        o_iconPlaceholder.style.display = 'flex';
+        return;
+      }
+      o_iconPlaceholder.style.display = 'none';
+      const o_rect = o_spell.o_iconRect;
+      void this.o_iconAtlasService.tryLoadAtlasImage(Date.now()).then((o_atlasImg) => {
+        if (!o_atlasImg || !o_ctx) {
+          o_iconPlaceholder.style.display = 'flex';
+          return;
+        }
+        o_ctx.clearRect(0, 0, o_iconCanvas.width, o_iconCanvas.height);
+        o_ctx.drawImage(
+          o_atlasImg,
+          o_rect.i_x,
+          o_rect.i_y,
+          o_rect.i_w,
+          o_rect.i_h,
+          0,
+          0,
+          o_iconCanvas.width,
+          o_iconCanvas.height
+        );
+      });
+    };
+
+    const o_initialSpell = fn_findSpell(s_selectedSpellId);
+    o_damageInput.value = String(
+      this.o_config.i_attackDamage ?? o_initialSpell?.i_damage ?? 80
+    );
+    fn_renderSpellIcon(o_initialSpell);
+
+    o_spellSelect.addEventListener('change', () => {
+      const s_newSpellId = o_spellSelect.value;
+      const o_spell = fn_findSpell(s_newSpellId);
+      this.o_config.sid_spellId = s_newSpellId;
+      if (!this.is_heroDamageManuallyEdited && o_spell) {
+        o_damageInput.value = String(o_spell.i_damage);
+        this.o_config.i_attackDamage = undefined;
+      }
+      fn_renderSpellIcon(o_spell);
+      this.o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
+      this.setStatus('Изменено (не забудьте сохранить)');
+    });
+
+    o_damageInput.addEventListener('input', () => {
+      const i_val = Math.max(0, Math.round(Number(o_damageInput.value) || 0));
+      this.is_heroDamageManuallyEdited = true;
+      this.o_config.i_attackDamage = i_val;
+      this.o_callbacks.fn_onHeroConfigChange({ ...this.o_config });
+      this.setStatus('Изменено (не забудьте сохранить)');
+    });
+
+    o_damageRow.appendChild(o_damageLabel);
+    o_damageRow.appendChild(o_damageInput);
+    o_fieldsCol.appendChild(o_spellSelect);
+    o_fieldsCol.appendChild(o_damageRow);
+
+    o_row.appendChild(o_iconSlot);
+    o_row.appendChild(o_fieldsCol);
+    o_attackBox.appendChild(o_row);
+    return o_attackBox;
   }
 }
