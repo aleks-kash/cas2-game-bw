@@ -18,7 +18,16 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.14] — Tower Combat, In-Scene Spell VFX & 1500+ Mobs Performance (Current)
+### [v0.0.15] — Hero Spell Combat, Stylized RTS Lighting & Splatmapped Island Terrain (Current)
+- **Hero Spell Combat (`EntityEditorOverlay`, `MobSimulationSystem`, `TowerCombatManager`):** Added an "Атака героя" spell selector and damage override in the Entity Editor. The hero now automatically attacks the nearest enemy unit or enemy tower within vision range using the bound spell, and enemy towers can target and damage the hero.
+- **Circular Island & Splatmapped Terrain:** Converted the map terrain and bounds into a circular island with unified splatmapped terrain, height-blended grass, roads, trampled earth, and a smooth radial alpha fade on bases.
+- **Stylized RTS Lighting & Post-Processing:** Added stylized RTS lighting, soft PCF shadows, and a post-processing pipeline.
+- **DevMode Vision Modes (`DevModeOverlay`, `DevModeController`):** Added a `Выкл.` vision mode button (selected by default) to disable vision radius rendering in Developer Mode, and renamed the remaining modes to `Вкл. всем` and `Объединить`.
+- **Performance & Bug Fixes:**
+  - Fixed a ~1.5s freeze on tower destruction by updating tower GPU instances via `MapWorld.updateTowerInstancesOnly()` without rebuilding the terrain splatmap, and caching frozen debris materials in `TowerCombatManager`.
+  - Preserved `sid_spellId`, `i_attackDamage`, and `is_impassable` in `cloneHeroConfig()` when saving/loading `map.json`.
+
+### [v0.0.14] — Tower Combat, In-Scene Spell VFX & 1500+ Mobs Performance
 - **Tower Combat & Spell Binding (`TowerCombatManager`, `BuildingEditorOverlay`):** Towers now actively attack enemy mobs within their vision radius, and any spell/skill can be bound to a tower (with icon preview in the Building Editor).
 - **In-Scene Spell Projectile VFX (`SpellProjectileOverlayRenderer`):** Added unified in-scene projectile rendering with Bezier arc trajectories, ribbon trails, impact effects, distance-based scaling, and flight completion to the target's last position if it dies mid-air.
 - **Spatial Hash Grid (`SpatialHashGrid`):** Replaced $O(N^2)$ / $O(N \times M)$ mob-to-mob, mob-to-obstacle, look-ahead steering, and target-search loops in `MobSimulationSystem` with zero-allocation spatial hash grid queries and squared-distance checks.
