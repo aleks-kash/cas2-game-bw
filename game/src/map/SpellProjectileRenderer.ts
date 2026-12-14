@@ -20,6 +20,7 @@ export interface ISpellRenderParams {
   readonly f_angle: number;
   readonly f_scale: number;
   readonly f_time: number;
+  readonly is_impacted?: boolean;
   readonly a_trail: readonly IScreenTrailPoint[];
 }
 
@@ -79,6 +80,10 @@ export class SpellProjectileRenderer {
 
     if (a_trail.length >= 2) {
       this.drawRibbonTrail(o_ctx, sid_visual, a_trail, f_scale);
+    }
+
+    if (o_params.is_impacted) {
+      return;
     }
 
     const f_tailAngle = f_angle + Math.PI;

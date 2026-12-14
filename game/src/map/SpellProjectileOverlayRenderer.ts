@@ -123,8 +123,9 @@ export class SpellProjectileOverlayRenderer {
           f_headX: o_headScreen.x,
           f_headY: o_headScreen.y,
           f_angle,
-          f_scale: 0,
+          f_scale: o_proj.f_scale,
           f_time: this.f_time,
+          is_impacted: true,
           a_trail: a_screenTrail,
         });
         this.o_sharedRenderer.renderImpact(
