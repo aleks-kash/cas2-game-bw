@@ -499,7 +499,7 @@ export class MapLayout {
   private a_cachedObstacles: IMapObstacle[] | null = null;
 
   public constructor(o_rng: SeededRandom) {
-    const f_mapSize = 200;
+    const f_mapSize = 312;
     const f_halfMap = f_mapSize * 0.5;
     const f_baseCircleRadius = 72;
     const f_baseStubRadius = 15;

@@ -237,7 +237,7 @@ export class TerrainSplatmapGenerator {
     }
 
     o_outCtx.putImageData(o_outImg, 0, 0);
-    this.o_texture.update(false);
+    this.o_texture.update(true);
   }
 
   private fillRibbonPolygon(
