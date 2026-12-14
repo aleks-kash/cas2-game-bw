@@ -7,6 +7,7 @@ import { MapLayout } from './MapLayout';
 import { NeutralCampBuilder } from './NeutralCampBuilder';
 import { RiverBuilder } from './RiverBuilder';
 import { TerrainBuilder } from './TerrainBuilder';
+import { TerrainSplatmapGenerator } from './TerrainSplatmapGenerator';
 import { TowerBuilder } from './TowerBuilder';
 import { VegetationScatterer } from './VegetationScatterer';
 
@@ -36,6 +37,7 @@ export class MapWorld {
   private o_treeMesh: Mesh | null;
   private o_rockMesh: Mesh | null;
   private o_grassMesh: Mesh | null;
+  private o_splatmap: TerrainSplatmapGenerator | null;
 
   public constructor(o_scene: Scene, o_layout: MapLayout) {
     this.o_scene = o_scene;
@@ -49,10 +51,11 @@ export class MapWorld {
     this.o_treeMesh = null;
     this.o_rockMesh = null;
     this.o_grassMesh = null;
+    this.o_splatmap = null;
   }
 
   public buildInitial(o_rng: SeededRandom): void {
-    TerrainBuilder.build(this.o_scene, this.o_layout.o_data, o_rng);
+    this.o_splatmap = TerrainBuilder.build(this.o_scene, this.o_layout.o_data, o_rng);
 
     this.o_towerMesh = TowerBuilder.createMesh(this.o_scene, this.o_layout.o_data);
     this.o_towerVisionMesh = TowerBuilder.buildVisionRings(this.o_scene, this.o_layout.o_data);
@@ -128,6 +131,13 @@ export class MapWorld {
 
     if ((sid_layer === 'all' || sid_layer === 'grass') && this.o_grassMesh) {
       VegetationScatterer.updateGrass(this.o_grassMesh, this.o_layout.o_data);
+    }
+
+    if (
+      this.o_splatmap &&
+      (sid_layer === 'all' || sid_layer === 'bases' || sid_layer === 'lanes' || sid_layer === 'towers')
+    ) {
+      this.o_splatmap.update(this.o_layout.o_data);
     }
   }
 
