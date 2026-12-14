@@ -1,3 +1,4 @@
+import { SpatialHashGrid } from '../core/SpatialHashGrid';
 import { HeroController } from '../hero/HeroController';
 import { HeroView } from '../hero/HeroView';
 import { ObstaclePathfinder } from '../hero/ObstaclePathfinder';
@@ -61,6 +62,56 @@ export interface IMobSimulationStepResult {
  * Используется как в игре, так и в редакторе.
  */
 export class MobSimulationSystem {
+  private readonly o_mobGrid = new SpatialHashGrid<number>(8);
+  private readonly o_staticGrid = new SpatialHashGrid<{ f_x: number; f_z: number; f_radius: number }>(8);
+  private readonly a_mobQueryBuf: number[] = [];
+  private readonly a_staticQueryBuf: { f_x: number; f_z: number; f_radius: number }[] = [];
+  private a_lastStaticObs: readonly { f_x: number; f_z: number; f_radius: number }[] | null = null;
+  private i_lastStaticObsLen = -1;
+
+  private rebuildStaticGridIfNeeded(
+    a_staticObs: readonly { f_x: number; f_z: number; f_radius: number }[]
+  ): void {
+    if (a_staticObs === this.a_lastStaticObs && a_staticObs.length === this.i_lastStaticObsLen) {
+      return;
+    }
+    this.a_lastStaticObs = a_staticObs;
+    this.i_lastStaticObsLen = a_staticObs.length;
+    this.o_staticGrid.clear();
+    for (let i_k = 0; i_k < a_staticObs.length; i_k += 1) {
+      const o_obs = a_staticObs[i_k];
+      this.o_staticGrid.insert(o_obs.f_x, o_obs.f_z, o_obs.f_radius, o_obs);
+    }
+  }
+
+  private computeLookAheadWeight(
+    f_entX: number,
+    f_entZ: number,
+    f_dirX: number,
+    f_dirZ: number,
+    f_perpX: number,
+    f_perpZ: number,
+    f_lookAhead: number,
+    f_mobRadius: number,
+    f_obsX: number,
+    f_obsZ: number,
+    f_obsRadius: number
+  ): number {
+    const f_toObsX = f_obsX - f_entX;
+    const f_toObsZ = f_obsZ - f_entZ;
+    const f_proj = f_toObsX * f_dirX + f_toObsZ * f_dirZ;
+    if (f_proj <= 0 || f_proj > f_lookAhead + f_obsRadius) {
+      return 0;
+    }
+    const f_sideOffset = f_toObsX * f_perpX + f_toObsZ * f_perpZ;
+    const f_clearance = f_mobRadius + f_obsRadius + 0.3;
+    if (Math.abs(f_sideOffset) >= f_clearance) {
+      return 0;
+    }
+    const f_weight = 1 - f_proj / (f_lookAhead + f_obsRadius);
+    return f_sideOffset >= 0 ? f_weight : -f_weight;
+  }
+
   public update(f_deltaSeconds: number, o_ctx: IMobSimulationContext): IMobSimulationStepResult {
     const f_dt = Math.min(Math.max(f_deltaSeconds, 0), 0.05);
     const o_footCfg = o_ctx.o_layout.o_data.o_footmanConfig;
@@ -82,6 +133,18 @@ export class MobSimulationSystem {
     const f_attackRange = 2.4;
     const a_staticObs =
       is_blockedByObs || o_ctx.is_showHitboxes ? o_ctx.o_layout.getImpassableObstacles() : [];
+
+    this.rebuildStaticGridIfNeeded(a_staticObs);
+    this.o_mobGrid.clear();
+    for (let i_i = 0; i_i < o_ctx.a_placedEntities.length; i_i += 1) {
+      const o_ent = o_ctx.a_placedEntities[i_i];
+      if ((o_ent.f_hp ?? i_mobMaxHp) > 0) {
+        this.o_mobGrid.insert(o_ent.f_x, o_ent.f_z, f_mobRadius, i_i);
+      }
+    }
+
+    const f_minMobDist = f_mobRadius * 2;
+    const f_minMobDistSq = f_minMobDist * f_minMobDist;
 
     for (let i_i = 0; i_i < o_ctx.a_placedEntities.length; i_i++) {
       const o_ent = o_ctx.a_placedEntities[i_i];
@@ -107,21 +170,26 @@ export class MobSimulationSystem {
       let f_enemyX = 0;
       let f_enemyZ = 0;
       let f_enemyDist = f_mobVisionRadius + 0.001;
+      let f_enemyDistSq = f_enemyDist * f_enemyDist;
       let i_enemyMobIdx = -1;
       let i_enemyTowerIdx = -1;
       let is_enemyHero = false;
 
       if (o_ent.sid_team !== 'sid_blue' && o_ctx.f_heroHp > 0) {
-        const f_hd = Math.hypot(f_heroX - o_ent.f_x, f_heroZ - o_ent.f_z);
-        if (f_hd < f_enemyDist) {
-          f_enemyDist = f_hd;
+        const f_hdx = f_heroX - o_ent.f_x;
+        const f_hdz = f_heroZ - o_ent.f_z;
+        const f_hdSq = f_hdx * f_hdx + f_hdz * f_hdz;
+        if (f_hdSq < f_enemyDistSq) {
+          f_enemyDistSq = f_hdSq;
           f_enemyX = f_heroX;
           f_enemyZ = f_heroZ;
           is_enemyHero = true;
         }
       }
 
-      for (let i_j = 0; i_j < o_ctx.a_placedEntities.length; i_j++) {
+      this.o_mobGrid.queryRadius(o_ent.f_x, o_ent.f_z, f_mobVisionRadius, this.a_mobQueryBuf);
+      for (let i_q = 0; i_q < this.a_mobQueryBuf.length; i_q += 1) {
+        const i_j = this.a_mobQueryBuf[i_q];
         if (i_j === i_i) {
           continue;
         }
@@ -129,9 +197,11 @@ export class MobSimulationSystem {
         if (o_other.sid_team === o_ent.sid_team || (o_other.f_hp ?? i_mobMaxHp) <= 0) {
           continue;
         }
-        const f_md = Math.hypot(o_other.f_x - o_ent.f_x, o_other.f_z - o_ent.f_z);
-        if (f_md < f_enemyDist) {
-          f_enemyDist = f_md;
+        const f_mdx = o_other.f_x - o_ent.f_x;
+        const f_mdz = o_other.f_z - o_ent.f_z;
+        const f_mdSq = f_mdx * f_mdx + f_mdz * f_mdz;
+        if (f_mdSq < f_enemyDistSq) {
+          f_enemyDistSq = f_mdSq;
           f_enemyX = o_other.f_x;
           f_enemyZ = o_other.f_z;
           i_enemyMobIdx = i_j;
@@ -141,26 +211,31 @@ export class MobSimulationSystem {
       }
 
       const a_towers = o_ctx.o_layout.o_data.a_towers;
+      const sid_mobTeam = o_ent.sid_team.startsWith('sid_')
+        ? o_ent.sid_team
+        : `sid_${o_ent.sid_team}`;
       for (let i_t = 0; i_t < a_towers.length; i_t++) {
         const o_tower = a_towers[i_t];
         const sid_towerTeam = o_tower.sid_team.startsWith('sid_')
           ? o_tower.sid_team
           : `sid_${o_tower.sid_team}`;
-        const sid_mobTeam = o_ent.sid_team.startsWith('sid_')
-          ? o_ent.sid_team
-          : `sid_${o_ent.sid_team}`;
         if (sid_towerTeam === sid_mobTeam) {
           continue;
         }
-        const f_td = Math.hypot(o_tower.o_position.f_x - o_ent.f_x, o_tower.o_position.f_z - o_ent.f_z);
-        if (f_td < f_enemyDist) {
-          f_enemyDist = f_td;
+        const f_tdx = o_tower.o_position.f_x - o_ent.f_x;
+        const f_tdz = o_tower.o_position.f_z - o_ent.f_z;
+        const f_tdSq = f_tdx * f_tdx + f_tdz * f_tdz;
+        if (f_tdSq < f_enemyDistSq) {
+          f_enemyDistSq = f_tdSq;
           f_enemyX = o_tower.o_position.f_x;
           f_enemyZ = o_tower.o_position.f_z;
           i_enemyTowerIdx = i_t;
           i_enemyMobIdx = -1;
           is_enemyHero = false;
         }
+      }
+      if (is_enemyHero || i_enemyMobIdx >= 0 || i_enemyTowerIdx >= 0) {
+        f_enemyDist = Math.sqrt(f_enemyDistSq);
       }
 
       let f_targetX = 0;
@@ -291,39 +366,80 @@ export class MobSimulationSystem {
       let f_leftBlock = 0;
       let f_rightBlock = 0;
 
-      const fn_checkAhead = (f_obsX: number, f_obsZ: number, f_obsRadius: number): void => {
-        const f_toObsX = f_obsX - o_ent.f_x;
-        const f_toObsZ = f_obsZ - o_ent.f_z;
-        const f_proj = f_toObsX * f_dirX + f_toObsZ * f_dirZ;
-        if (f_proj <= 0 || f_proj > f_lookAhead + f_obsRadius) {
-          return;
-        }
-        const f_sideOffset = f_toObsX * f_perpX + f_toObsZ * f_perpZ;
-        const f_clearance = f_mobRadius + f_obsRadius + 0.3;
-        if (Math.abs(f_sideOffset) >= f_clearance) {
-          return;
-        }
-        const f_weight = 1 - f_proj / (f_lookAhead + f_obsRadius);
-        if (f_sideOffset >= 0) {
-          f_rightBlock += f_weight;
-        } else {
-          f_leftBlock += f_weight;
-        }
-      };
-
       if (is_heroImpassable) {
-        fn_checkAhead(f_heroX, f_heroZ, f_heroRadius);
+        const f_w = this.computeLookAheadWeight(
+          o_ent.f_x,
+          o_ent.f_z,
+          f_dirX,
+          f_dirZ,
+          f_perpX,
+          f_perpZ,
+          f_lookAhead,
+          f_mobRadius,
+          f_heroX,
+          f_heroZ,
+          f_heroRadius
+        );
+        if (f_w > 0) {
+          f_rightBlock += f_w;
+        } else if (f_w < 0) {
+          f_leftBlock -= f_w;
+        }
       }
-      for (let i_j = 0; i_j < o_ctx.a_placedEntities.length; i_j++) {
+      this.o_mobGrid.queryRadius(o_ent.f_x, o_ent.f_z, f_lookAhead + f_mobRadius, this.a_mobQueryBuf);
+      for (let i_q = 0; i_q < this.a_mobQueryBuf.length; i_q += 1) {
+        const i_j = this.a_mobQueryBuf[i_q];
         if (i_i === i_j) {
           continue;
         }
         const o_other = o_ctx.a_placedEntities[i_j];
-        fn_checkAhead(o_other.f_x, o_other.f_z, f_mobRadius);
+        const f_w = this.computeLookAheadWeight(
+          o_ent.f_x,
+          o_ent.f_z,
+          f_dirX,
+          f_dirZ,
+          f_perpX,
+          f_perpZ,
+          f_lookAhead,
+          f_mobRadius,
+          o_other.f_x,
+          o_other.f_z,
+          f_mobRadius
+        );
+        if (f_w > 0) {
+          f_rightBlock += f_w;
+        } else if (f_w < 0) {
+          f_leftBlock -= f_w;
+        }
       }
-      for (let i_k = 0; i_k < a_staticObs.length; i_k++) {
-        const o_obs = a_staticObs[i_k];
-        fn_checkAhead(o_obs.f_x, o_obs.f_z, o_obs.f_radius);
+      if (a_staticObs.length > 0) {
+        this.o_staticGrid.queryRadius(
+          o_ent.f_x,
+          o_ent.f_z,
+          f_lookAhead + f_mobRadius,
+          this.a_staticQueryBuf
+        );
+        for (let i_k = 0; i_k < this.a_staticQueryBuf.length; i_k += 1) {
+          const o_obs = this.a_staticQueryBuf[i_k];
+          const f_w = this.computeLookAheadWeight(
+            o_ent.f_x,
+            o_ent.f_z,
+            f_dirX,
+            f_dirZ,
+            f_perpX,
+            f_perpZ,
+            f_lookAhead,
+            f_mobRadius,
+            o_obs.f_x,
+            o_obs.f_z,
+            o_obs.f_radius
+          );
+          if (f_w > 0) {
+            f_rightBlock += f_w;
+          } else if (f_w < 0) {
+            f_leftBlock -= f_w;
+          }
+        }
       }
 
       const is_nearFinal =
@@ -384,19 +500,21 @@ export class MobSimulationSystem {
         }
       }
 
-      // Collide with other entities/mobs
-      for (let i_j = 0; i_j < o_ctx.a_placedEntities.length; i_j++) {
+      // Collide with other entities/mobs (using spatial grid)
+      this.o_mobGrid.queryRadius(f_nextX, f_nextZ, f_minMobDist + f_step, this.a_mobQueryBuf);
+      for (let i_q = 0; i_q < this.a_mobQueryBuf.length; i_q += 1) {
+        const i_j = this.a_mobQueryBuf[i_q];
         if (i_i === i_j) {
           continue;
         }
         const o_other = o_ctx.a_placedEntities[i_j];
         const f_mx = f_nextX - o_other.f_x;
         const f_mz = f_nextZ - o_other.f_z;
-        const f_mDist = Math.hypot(f_mx, f_mz);
-        const f_minM = f_mobRadius * 2;
-        if (f_mDist < f_minM) {
-          if (f_mDist > 0.0001) {
-            const f_push = f_minM / f_mDist;
+        const f_mDistSq = f_mx * f_mx + f_mz * f_mz;
+        if (f_mDistSq < f_minMobDistSq) {
+          if (f_mDistSq > 0.00000001) {
+            const f_mDist = Math.sqrt(f_mDistSq);
+            const f_push = f_minMobDist / f_mDist;
             f_nextX = o_other.f_x + f_mx * f_push;
             f_nextZ = o_other.f_z + f_mz * f_push;
             // Tangent slide around other mobs so they don't deadlock head-on
@@ -406,54 +524,67 @@ export class MobSimulationSystem {
             f_nextX += f_tx * f_sign * f_step * 0.5;
             f_nextZ += f_tz * f_sign * f_step * 0.5;
           } else {
-            f_nextX = o_other.f_x + f_minM;
+            f_nextX = o_other.f_x + f_minMobDist;
           }
         }
       }
 
-      // Collide with static obstacles (AABB pre-check before hypot)
-      for (let i_k = 0; i_k < a_staticObs.length; i_k++) {
-        const o_obs = a_staticObs[i_k];
-        const f_ox = f_nextX - o_obs.f_x;
-        const f_oz = f_nextZ - o_obs.f_z;
-        const f_minO = f_mobRadius + o_obs.f_radius;
-        if (Math.abs(f_ox) >= f_minO || Math.abs(f_oz) >= f_minO) {
-          continue;
-        }
-        const f_oDist = Math.hypot(f_ox, f_oz);
-        if (f_oDist < f_minO && f_oDist > 0.0001) {
-          const f_push = f_minO / f_oDist;
-          f_nextX = o_obs.f_x + f_ox * f_push;
-          f_nextZ = o_obs.f_z + f_oz * f_push;
-          // Tangent slide around static obstacles
-          const f_tx = -f_oz / f_oDist;
-          const f_tz = f_ox / f_oDist;
-          const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
-          f_nextX += f_tx * f_sign * f_step * 0.6;
-          f_nextZ += f_tz * f_sign * f_step * 0.6;
+      // Collide with static obstacles (using spatial grid)
+      if (a_staticObs.length > 0) {
+        this.o_staticGrid.queryRadius(f_nextX, f_nextZ, f_mobRadius + f_step, this.a_staticQueryBuf);
+        for (let i_k = 0; i_k < this.a_staticQueryBuf.length; i_k += 1) {
+          const o_obs = this.a_staticQueryBuf[i_k];
+          const f_ox = f_nextX - o_obs.f_x;
+          const f_oz = f_nextZ - o_obs.f_z;
+          const f_minO = f_mobRadius + o_obs.f_radius;
+          const f_oDistSq = f_ox * f_ox + f_oz * f_oz;
+          if (f_oDistSq < f_minO * f_minO && f_oDistSq > 0.00000001) {
+            const f_oDist = Math.sqrt(f_oDistSq);
+            const f_push = f_minO / f_oDist;
+            f_nextX = o_obs.f_x + f_ox * f_push;
+            f_nextZ = o_obs.f_z + f_oz * f_push;
+            // Tangent slide around static obstacles
+            const f_tx = -f_oz / f_oDist;
+            const f_tz = f_ox / f_oDist;
+            const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
+            f_nextX += f_tx * f_sign * f_step * 0.6;
+            f_nextZ += f_tz * f_sign * f_step * 0.6;
+          }
         }
       }
 
       // Prevent moving closer into hero or other mobs so this mob cannot push them
       if (is_heroImpassable) {
-        const f_newHDist = Math.hypot(f_nextX - f_heroX, f_nextZ - f_heroZ);
-        const f_curHDist = Math.hypot(o_ent.f_x - f_heroX, o_ent.f_z - f_heroZ);
-        if (f_newHDist < f_mobRadius + f_heroRadius && f_newHDist < f_curHDist) {
-          f_nextX = o_ent.f_x;
-          f_nextZ = o_ent.f_z;
+        const f_minH = f_mobRadius + f_heroRadius;
+        const f_newHx = f_nextX - f_heroX;
+        const f_newHz = f_nextZ - f_heroZ;
+        const f_newHDistSq = f_newHx * f_newHx + f_newHz * f_newHz;
+        if (f_newHDistSq < f_minH * f_minH) {
+          const f_curHx = o_ent.f_x - f_heroX;
+          const f_curHz = o_ent.f_z - f_heroZ;
+          if (f_newHDistSq < f_curHx * f_curHx + f_curHz * f_curHz) {
+            f_nextX = o_ent.f_x;
+            f_nextZ = o_ent.f_z;
+          }
         }
       }
-      for (let i_j = 0; i_j < o_ctx.a_placedEntities.length; i_j++) {
+      for (let i_q = 0; i_q < this.a_mobQueryBuf.length; i_q += 1) {
+        const i_j = this.a_mobQueryBuf[i_q];
         if (i_i === i_j) {
           continue;
         }
         const o_other = o_ctx.a_placedEntities[i_j];
-        const f_newMDist = Math.hypot(f_nextX - o_other.f_x, f_nextZ - o_other.f_z);
-        const f_curMDist = Math.hypot(o_ent.f_x - o_other.f_x, o_ent.f_z - o_other.f_z);
-        if (f_newMDist < f_mobRadius * 2 && f_newMDist < f_curMDist) {
-          f_nextX = o_ent.f_x;
-          f_nextZ = o_ent.f_z;
-          break;
+        const f_newMx = f_nextX - o_other.f_x;
+        const f_newMz = f_nextZ - o_other.f_z;
+        const f_newMDistSq = f_newMx * f_newMx + f_newMz * f_newMz;
+        if (f_newMDistSq < f_minMobDistSq) {
+          const f_curMx = o_ent.f_x - o_other.f_x;
+          const f_curMz = o_ent.f_z - o_other.f_z;
+          if (f_newMDistSq < f_curMx * f_curMx + f_curMz * f_curMz) {
+            f_nextX = o_ent.f_x;
+            f_nextZ = o_ent.f_z;
+            break;
+          }
         }
       }
 
