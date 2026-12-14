@@ -46,10 +46,12 @@ export class GroundPicker {
     let f_hitX = this.o_ray.origin.x + this.o_ray.direction.x * f_dist;
     let f_hitZ = this.o_ray.origin.z + this.o_ray.direction.z * f_dist;
 
-    if (f_hitX < -this.f_clampLimit) f_hitX = -this.f_clampLimit;
-    if (f_hitX > this.f_clampLimit) f_hitX = this.f_clampLimit;
-    if (f_hitZ < -this.f_clampLimit) f_hitZ = -this.f_clampLimit;
-    if (f_hitZ > this.f_clampLimit) f_hitZ = this.f_clampLimit;
+    const f_hitDist = Math.hypot(f_hitX, f_hitZ);
+    if (f_hitDist > this.f_clampLimit && f_hitDist > 0.0001) {
+      const f_scale = this.f_clampLimit / f_hitDist;
+      f_hitX *= f_scale;
+      f_hitZ *= f_scale;
+    }
 
     o_outPoint.set(f_hitX, 0, f_hitZ);
     return true;

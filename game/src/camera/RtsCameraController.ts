@@ -66,10 +66,12 @@ export class RtsCameraController {
   public focusOn(f_x: number, f_z: number): void {
     let f_clampedX = f_x;
     let f_clampedZ = f_z;
-    if (f_clampedX < -this.f_halfLimit) f_clampedX = -this.f_halfLimit;
-    if (f_clampedX > this.f_halfLimit) f_clampedX = this.f_halfLimit;
-    if (f_clampedZ < -this.f_halfLimit) f_clampedZ = -this.f_halfLimit;
-    if (f_clampedZ > this.f_halfLimit) f_clampedZ = this.f_halfLimit;
+    const f_dist = Math.hypot(f_clampedX, f_clampedZ);
+    if (f_dist > this.f_halfLimit && f_dist > 0.0001) {
+      const f_scale = this.f_halfLimit / f_dist;
+      f_clampedX *= f_scale;
+      f_clampedZ *= f_scale;
+    }
 
     this.o_camera.target.x = f_clampedX;
     this.o_camera.target.z = f_clampedZ;

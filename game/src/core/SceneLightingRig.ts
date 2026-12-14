@@ -15,6 +15,7 @@ import { Scene } from '@babylonjs/core/scene';
 
 const A_SHADOW_EXCLUSION_PATTERNS: readonly string[] = [
   'terrain_ground',
+  'terrain_rim',
   'merged_lanes',
   'bases_trampled_earth_merged',
   'river',

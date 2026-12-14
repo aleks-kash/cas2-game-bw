@@ -692,6 +692,23 @@ export class MapLayout {
     if (!Array.isArray(o_rawSaved.a_grass)) {
       this.generateDefaultGrass(o_rng);
     }
+    this.pruneOutsideCircle();
+  }
+
+  private pruneOutsideCircle(): void {
+    const f_treeLimit = this.o_data.f_halfMap - 2.5;
+    const f_rockLimit = this.o_data.f_halfMap - 2.2;
+    const f_grassLimit = this.o_data.f_halfMap - 1.5;
+
+    this.o_data.a_trees = this.o_data.a_trees.filter(
+      (o_tree) => Math.hypot(o_tree.f_x, o_tree.f_z) <= f_treeLimit
+    );
+    this.o_data.a_rocks = this.o_data.a_rocks.filter(
+      (o_rock) => Math.hypot(o_rock.f_x, o_rock.f_z) <= f_rockLimit
+    );
+    this.o_data.a_grass = this.o_data.a_grass.filter(
+      (o_grass) => Math.hypot(o_grass.f_x, o_grass.f_z) <= f_grassLimit
+    );
   }
 
   private cloneLanes(a_lanes: readonly ILaneDefinition[]): ILaneDefinition[] {
@@ -964,7 +981,7 @@ export class MapLayout {
 
   public isPointBlocked(f_x: number, f_z: number, f_margin: number): boolean {
     const f_edgeLimit = this.o_data.f_halfMap - f_margin - 1.5;
-    if (Math.abs(f_x) > f_edgeLimit || Math.abs(f_z) > f_edgeLimit) {
+    if (Math.hypot(f_x, f_z) > f_edgeLimit) {
       return true;
     }
 
