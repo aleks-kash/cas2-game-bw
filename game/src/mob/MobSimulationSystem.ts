@@ -145,6 +145,8 @@ export class MobSimulationSystem {
 
     const f_minMobDist = f_mobRadius * 2;
     const f_minMobDistSq = f_minMobDist * f_minMobDist;
+    const i_maxPathfindsPerFrame = 3;
+    let i_pathfindsThisFrame = 0;
 
     for (let i_i = 0; i_i < o_ctx.a_placedEntities.length; i_i++) {
       const o_ent = o_ctx.a_placedEntities[i_i];
@@ -325,8 +327,13 @@ export class MobSimulationSystem {
           continue;
         }
         const o_wp = o_ent.a_waypoints[o_ent.i_waypointIdx];
-        if (is_blockedByObs && o_ent.i_pathComputedIdx !== o_ent.i_waypointIdx) {
+        if (
+          is_blockedByObs &&
+          o_ent.i_pathComputedIdx !== o_ent.i_waypointIdx &&
+          i_pathfindsThisFrame < i_maxPathfindsPerFrame
+        ) {
           o_ent.i_pathComputedIdx = o_ent.i_waypointIdx;
+          i_pathfindsThisFrame += 1;
           const a_subPath = ObstaclePathfinder.findPath(
             o_ent.f_x,
             o_ent.f_z,
