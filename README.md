@@ -18,7 +18,17 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.13] — Editor Architecture Refactoring & Performance (Current)
+### [v0.0.14] — 1500+ Mobs Performance, HUD & Bug Fixes (Current)
+- **Spatial Hash Grid (`SpatialHashGrid`):** Replaced $O(N^2)$ / $O(N \times M)$ mob-to-mob, mob-to-obstacle, look-ahead steering, and target-search loops in `MobSimulationSystem` with zero-allocation spatial hash grid queries and squared-distance checks.
+- **Thin Instances Mob Rendering (`FootmanBatchRenderer`):** Batched all footmen (body, team-colored gear, optional vision rings, and billboard HP bars) into 2–5 draw calls instead of 4–6 meshes per mob, raising smooth 60 FPS capacity from ~36 to **1500+ mobs**.
+- **Pathfinding Optimization (`ObstaclePathfinder`):** Replaced linear open-list scan with a binary min-heap (`GridNodeMinHeap`), added cached spatial grid checks for `isPointBlocked` / `pushOutsideObstacles`, AABB pre-checks in `hasLineOfSight`, and a per-frame pathfinding budget (`3` per frame) to eliminate spawn-wave spikes.
+- **HUD Entity Counter:** Added live `Сущностей: N` counter next to the FPS badge in `HudOverlay`.
+- **Bug Fixes:**
+  - Preserved `sid_team` in `EventEditorOverlay.readFormConfig()` when editing spawn settings (count, timer, etc.).
+  - Scaled tower projectile 2D overlay (`SpellProjectileOverlayRenderer`) inversely with camera distance.
+  - Let tower projectiles finish flight to the last known target position when the target mob dies mid-air.
+
+### [v0.0.13] — Editor Architecture Refactoring & Performance
 - **SOLID / SRP Refactoring:** Decomposed `MapEditorController` from 2362 lines down to ~790 lines into focused modules (`DevModeController`, `EventEditorController`, `SubEditorsController`, `EditorPointerController`, `EditorInputController`, `MapDragDropController`, `MapWidthHandleController`, `PlacedEntityInspectorOverlay`).
 - **Modular Editor Structure:** Organized `game/src/editor/` into clear directories (`controllers/`, `tools/`, `visuals/`, `simulation/`, `services/`, `overlays/`, `previews/`, `types/`, `vfx/`).
 - **Performance & Bug Fixes:** Fixed shared `a_waypoints` mutation on mob spawn, added texture caching in `FloatingDamageManager`, smoothed frame delta in `Game.ts`, and resolved TypeScript interface gaps in `IDevEditorHandle`.
