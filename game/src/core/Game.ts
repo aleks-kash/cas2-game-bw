@@ -15,6 +15,7 @@ import { HudOverlay } from '../ui/HudOverlay';
 import { LoadingScreen } from '../ui/LoadingScreen';
 import { SelectionOverlay } from '../ui/SelectionOverlay';
 import { EngineFactory } from './EngineFactory';
+import { SceneLightingRig } from './SceneLightingRig';
 import { SceneSetup } from './SceneSetup';
 import { SeededRandom } from './SeededRandom';
 
@@ -36,6 +37,7 @@ interface IDevEditorHandle {
 export class Game {
   private readonly o_engine: Engine;
   private readonly o_scene: Scene;
+  private readonly o_lightingRig: SceneLightingRig;
   private readonly o_keyboard: KeyboardState;
   private readonly o_cameraController: RtsCameraController;
   private readonly o_cameraOrbitInput: CameraOrbitInput;
@@ -57,7 +59,7 @@ export class Game {
 
     this.o_engine = EngineFactory.createEngine(o_canvas);
     this.o_scene = new Scene(this.o_engine);
-    SceneSetup.configureScene(this.o_scene);
+    this.o_lightingRig = SceneSetup.configureScene(this.o_scene);
 
     const o_layout = new MapLayout(o_rng);
     this.o_layout = o_layout;
@@ -89,6 +91,9 @@ export class Game {
       { f_x: f_spawnX, f_z: f_spawnZ },
       o_layout.o_data.f_halfMap
     );
+    this.o_lightingRig.attachCamera(this.o_cameraController.getCamera());
+    this.o_lightingRig.syncShadowCasters();
+    this.o_lightingRig.updateShadowFocus(f_spawnX, f_spawnZ);
     this.o_cameraOrbitInput = new CameraOrbitInput(
       o_canvas,
       this.o_cameraController.getCamera()
@@ -232,6 +237,8 @@ export class Game {
         );
       }
       this.o_cameraController.update(f_smoothDeltaSeconds);
+      const o_cameraTarget = this.o_cameraController.getCamera().target;
+      this.o_lightingRig.updateShadowFocus(o_cameraTarget.x, o_cameraTarget.z);
       const is_devMode = this.o_devEditor?.isDevModeOpen() ?? false;
       const is_devModeRootOnly = this.o_devEditor?.isDevModeRootOnly() ?? false;
       const sid_visionMode = this.o_devEditor?.getVisionMode() ?? 'individual';
@@ -305,6 +312,7 @@ export class Game {
     this.o_mouseCommandInput.dispose();
     this.o_cameraOrbitInput.dispose();
     this.o_cameraController.dispose();
+    this.o_lightingRig.dispose();
     this.o_keyboard.dispose();
     this.o_scene.dispose();
     this.o_engine.dispose();
