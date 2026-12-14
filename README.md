@@ -22,7 +22,7 @@ Then open `http://localhost:5173/` in your browser.
 - **Spatial Hash Grid (`SpatialHashGrid`):** Replaced $O(N^2)$ / $O(N \times M)$ mob-to-mob, mob-to-obstacle, look-ahead steering, and target-search loops in `MobSimulationSystem` with zero-allocation spatial hash grid queries and squared-distance checks.
 - **Thin Instances Mob Rendering (`FootmanBatchRenderer`):** Batched all footmen (body, team-colored gear, optional vision rings, and billboard HP bars) into 2–5 draw calls instead of 4–6 meshes per mob, raising smooth 60 FPS capacity from ~36 to **1500+ mobs**.
 - **Pathfinding Optimization (`ObstaclePathfinder`):** Replaced linear open-list scan with a binary min-heap (`GridNodeMinHeap`), added cached spatial grid checks for `isPointBlocked` / `pushOutsideObstacles`, AABB pre-checks in `hasLineOfSight`, and a per-frame pathfinding budget (`3` per frame) to eliminate spawn-wave spikes.
-- **HUD Entity Counter:** Added live `Сущностей: N` counter next to the FPS badge in `HudOverlay`.
+- **HUD Entity Counter:** Added live `Entities: N` counter next to the FPS badge in `HudOverlay`.
 - **Bug Fixes:**
   - Preserved `sid_team` in `EventEditorOverlay.readFormConfig()` when editing spawn settings (count, timer, etc.).
   - Scaled tower projectile 2D overlay (`SpellProjectileOverlayRenderer`) inversely with camera distance.
@@ -38,7 +38,7 @@ Then open `http://localhost:5173/` in your browser.
 * Added **Mob Spawn Point** creation and editing:
   * **Spawn Conditions:** Continuous spawn (`1–120s` interval) and Quiet spawn (visibility radius with live 3D green ring, no-mobs check, and countdown timer).
   * **Mob Group:** Available/selected mob lists with per-mob quantity controls.
-  * **Action & Waypoints:** `Без действия` or `Бежать к выбранной точке` with interactive map waypoint picking (`Shift` multi-placement, `Esc` cancel), 3D waypoint markers, and route line visualization.
+  * **Action & Waypoints:** `Without action` or `Run to the selected point` with interactive map waypoint picking (`Shift` multi-placement, `Esc` cancel), 3D waypoint markers, and route line visualization.
   * **Map Placement & Management:** Cursor-following 3D target marker, click-to-edit placed spawn points with per-point saved settings, relocation, and deletion.
 
 ### [v0.0.11] — Vision Radius, Building Editor & Map Placement
