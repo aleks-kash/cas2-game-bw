@@ -77,8 +77,16 @@ export class SpellProjectileOverlayRenderer {
 
     const o_viewport = o_camera.viewport.toGlobal(i_w, i_h);
     const o_transform = this.o_scene.getTransformMatrix();
+    const o_camPos = o_camera.globalPosition;
 
     for (const o_proj of a_projectiles) {
+      const f_camDist = Math.hypot(
+        o_proj.f_x - o_camPos.x,
+        o_proj.f_y - o_camPos.y,
+        o_proj.f_z - o_camPos.z
+      );
+      const f_distScale = Math.max(0.25, Math.min(2.5, 35 / Math.max(5, f_camDist)));
+      const f_effectiveScale = o_proj.f_scale * f_distScale;
       const o_headScreen = Vector3.Project(
         new Vector3(o_proj.f_x, o_proj.f_y, o_proj.f_z),
         this.o_identityMatrix,
@@ -123,7 +131,7 @@ export class SpellProjectileOverlayRenderer {
           f_headX: o_headScreen.x,
           f_headY: o_headScreen.y,
           f_angle,
-          f_scale: o_proj.f_scale,
+          f_scale: f_effectiveScale,
           f_time: this.f_time,
           is_impacted: true,
           a_trail: a_screenTrail,
@@ -133,7 +141,7 @@ export class SpellProjectileOverlayRenderer {
           o_proj.sid_visual,
           o_headScreen.x,
           o_headScreen.y,
-          o_proj.f_scale,
+          f_effectiveScale,
           o_proj.f_impactProgress ?? 0
         );
         continue;
@@ -144,7 +152,7 @@ export class SpellProjectileOverlayRenderer {
         f_headX: o_headScreen.x,
         f_headY: o_headScreen.y,
         f_angle,
-        f_scale: o_proj.f_scale,
+        f_scale: f_effectiveScale,
         f_time: this.f_time,
         a_trail: a_screenTrail,
       });
