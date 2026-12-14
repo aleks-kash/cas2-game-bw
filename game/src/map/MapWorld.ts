@@ -135,7 +135,11 @@ export class MapWorld {
 
     if (
       this.o_splatmap &&
-      (sid_layer === 'all' || sid_layer === 'bases' || sid_layer === 'lanes' || sid_layer === 'towers')
+      (sid_layer === 'all' ||
+        sid_layer === 'bases' ||
+        sid_layer === 'lanes' ||
+        sid_layer === 'towers' ||
+        sid_layer === 'trees')
     ) {
       this.o_splatmap.update(this.o_layout.o_data);
     }

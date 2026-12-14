@@ -36,7 +36,7 @@ export class TerrainSplatPlugin extends MaterialPluginBase {
   }
 
   public override getSamplers(a_samplers: string[]): void {
-    a_samplers.push('u_grassTex', 'u_roadTex', 'u_dirtTex', 'u_macroNoiseTex');
+    a_samplers.push('u_grassTex', 'u_roadTex', 'u_dirtTex', 'u_forestTex', 'u_macroNoiseTex');
   }
 
   public override getUniforms(): {
@@ -61,6 +61,7 @@ export class TerrainSplatPlugin extends MaterialPluginBase {
     o_uniformBuffer.setTexture('u_grassTex', this.o_textures.o_grassTex);
     o_uniformBuffer.setTexture('u_roadTex', this.o_textures.o_roadTex);
     o_uniformBuffer.setTexture('u_dirtTex', this.o_textures.o_dirtTex);
+    o_uniformBuffer.setTexture('u_forestTex', this.o_textures.o_forestTex);
     o_uniformBuffer.setTexture('u_macroNoiseTex', this.o_textures.o_macroNoiseTex);
   }
 
@@ -74,6 +75,7 @@ export class TerrainSplatPlugin extends MaterialPluginBase {
           uniform sampler2D u_grassTex;
           uniform sampler2D u_roadTex;
           uniform sampler2D u_dirtTex;
+          uniform sampler2D u_forestTex;
           uniform sampler2D u_macroNoiseTex;
         #endif
       `,
@@ -81,31 +83,75 @@ export class TerrainSplatPlugin extends MaterialPluginBase {
         #ifdef TERRAIN_SPLAT
           vec4 splatWeights = baseColor;
           vec2 tileUv = vDiffuseUV * u_tileScale;
-          vec2 macroUv = vDiffuseUV * 4.5;
+          vec2 macroUvA = vDiffuseUV * 2.4;
+          vec2 macroUvB = vDiffuseUV * 6.8 + vec2(0.37, 0.61);
+          vec2 macroUvC = vDiffuseUV * 13.5 + vec2(0.71, 0.19);
 
-          vec4 grassSample = texture2D(u_grassTex, tileUv);
-          vec4 roadSample  = texture2D(u_roadTex, tileUv * 1.05);
-          vec4 dirtSample  = texture2D(u_dirtTex, tileUv * 0.92);
-          vec4 macroSample = texture2D(u_macroNoiseTex, macroUv);
+          // Rotated dual-scale sampling eliminates visible tiling across large open areas.
+          mat2 rotMat = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+          vec2 tileUvRot = (rotMat * tileUv) * 0.61 + vec2(0.19, 0.43);
 
-          // Height-blending so grass tufts and pebbles break through edges organically.
-          float hGrass = grassSample.a + splatWeights.r * 1.20;
-          float hRoad  = roadSample.a  + splatWeights.g * 1.20;
-          float hDirt  = dirtSample.a  + splatWeights.b * 1.20;
+          vec4 macroA = texture2D(u_macroNoiseTex, macroUvA);
+          vec4 macroB = texture2D(u_macroNoiseTex, macroUvB);
+          vec4 macroC = texture2D(u_macroNoiseTex, macroUvC);
 
-          float hMax = max(hGrass, max(hRoad, hDirt)) - 0.16;
-          float wGrass = max(hGrass - hMax, 0.0);
-          float wRoad  = max(hRoad  - hMax, 0.0);
-          float wDirt  = max(hDirt  - hMax, 0.0);
-          float wSum   = max(wGrass + wRoad + wDirt, 0.0001);
+          vec4 grassA = texture2D(u_grassTex, tileUv);
+          vec4 grassB = texture2D(u_grassTex, tileUvRot);
+          vec4 grassSample = mix(grassA, grassB, macroB.r);
 
-          vec3 terrainColor = (grassSample.rgb * wGrass + roadSample.rgb * wRoad + dirtSample.rgb * wDirt) / wSum;
-          float terrainHeight = (grassSample.a * wGrass + roadSample.a * wRoad + dirtSample.a * wDirt) / wSum;
+          vec4 roadA = texture2D(u_roadTex, tileUv * 1.05);
+          vec4 roadB = texture2D(u_roadTex, tileUvRot * 1.15);
+          vec4 roadSample = mix(roadA, roadB, macroB.g * 0.55);
 
-          // Subtle macro brightness and warmth variation to eliminate visible tiling.
-          float macroShade = 0.88 + macroSample.r * 0.24;
-          vec3 macroTint = mix(vec3(0.95, 1.02, 0.96), vec3(1.05, 0.99, 0.92), macroSample.g);
-          baseColor = vec4(terrainColor * macroShade * macroTint, 1.0);
+          vec4 dirtSample = texture2D(u_dirtTex, tileUv * 0.92);
+          vec4 forestSample = texture2D(u_forestTex, tileUv * 1.08);
+
+          // Expressive natural meadow zones: sunlit golden clearings, deep emerald hollows,
+          // clover/moss pockets, and occasional dry soil patches.
+          vec3 deepMeadow = vec3(0.64, 0.86, 0.68);
+          vec3 goldenClearing = vec3(1.22, 1.14, 0.78);
+          vec3 cloverMoss = vec3(0.78, 1.06, 0.74);
+
+          vec3 grassVaried = grassSample.rgb * mix(deepMeadow, goldenClearing, smoothstep(0.20, 0.80, macroA.r));
+          grassVaried *= mix(vec3(1.0), cloverMoss, smoothstep(0.42, 0.82, macroB.g) * 0.70);
+
+          // Scattered worn earth & dry grass pockets peeking through open meadows.
+          float dryPatch = smoothstep(0.60, 0.84, macroA.b * 0.55 + macroB.b * 0.30 + macroC.r * 0.15) * 0.52;
+          grassVaried = mix(grassVaried, dirtSample.rgb * 1.18, dryPatch);
+
+          // Subtle tonal variation on roads and forest floor too.
+          vec3 roadVaried = roadSample.rgb * mix(vec3(0.90, 0.87, 0.84), vec3(1.08, 1.05, 0.98), macroB.r);
+          vec3 forestVaried = forestSample.rgb * mix(vec3(0.84, 0.86, 0.82), vec3(1.10, 1.06, 0.96), macroC.g);
+
+          // 4-layer height-blending: grass (R), road (G), trampled dirt (B), forest floor (A).
+          float hGrass  = grassSample.a  + splatWeights.r * 1.22;
+          float hRoad   = roadSample.a   + splatWeights.g * 1.22;
+          float hDirt   = dirtSample.a   + splatWeights.b * 1.22;
+          float hForest = forestSample.a + splatWeights.a * 1.22;
+
+          float hMax = max(max(hGrass, hRoad), max(hDirt, hForest)) - 0.16;
+          float wGrass  = max(hGrass  - hMax, 0.0);
+          float wRoad   = max(hRoad   - hMax, 0.0);
+          float wDirt   = max(hDirt   - hMax, 0.0);
+          float wForest = max(hForest - hMax, 0.0);
+          float wSum    = max(wGrass + wRoad + wDirt + wForest, 0.0001);
+
+          vec3 terrainColor = (
+            grassVaried  * wGrass +
+            roadVaried   * wRoad +
+            dirtSample.rgb * wDirt +
+            forestVaried * wForest
+          ) / wSum;
+
+          float terrainHeight = (
+            grassSample.a  * wGrass +
+            roadSample.a   * wRoad +
+            dirtSample.a   * wDirt +
+            forestSample.a * wForest
+          ) / wSum;
+
+          float macroShade = 0.88 + macroA.g * 0.24;
+          baseColor = vec4(terrainColor * macroShade, 1.0);
         #endif
       `,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `

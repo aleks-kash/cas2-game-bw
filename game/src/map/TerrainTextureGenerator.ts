@@ -7,6 +7,7 @@ export interface ITerrainTextureSet {
   readonly o_grassTex: Texture;
   readonly o_roadTex: Texture;
   readonly o_dirtTex: Texture;
+  readonly o_forestTex: Texture;
   readonly o_macroNoiseTex: Texture;
 }
 
@@ -104,10 +105,11 @@ function createTiledRgbaTexture(
 export class TerrainTextureGenerator {
   public static createAll(o_scene: Scene): ITerrainTextureSet {
     return {
-      o_grassTex: TerrainTextureGenerator.createGrassTexture(o_scene, 256),
+      o_grassTex: TerrainTextureGenerator.createGrassTexture(o_scene, 512),
       o_roadTex: TerrainTextureGenerator.createRoadTexture(o_scene, 256),
       o_dirtTex: TerrainTextureGenerator.createDirtTexture(o_scene, 256),
-      o_macroNoiseTex: TerrainTextureGenerator.createMacroNoiseTexture(o_scene, 128),
+      o_forestTex: TerrainTextureGenerator.createForestFloorTexture(o_scene, 256),
+      o_macroNoiseTex: TerrainTextureGenerator.createMacroNoiseTexture(o_scene, 256),
     };
   }
 
@@ -118,26 +120,47 @@ export class TerrainTextureGenerator {
       for (let i_x = 0; i_x < i_size; i_x++) {
         const f_u = i_x / i_size;
 
-        const f_macro = periodicFbm(f_u, f_v, 4, 3, 101);
-        const f_tufts = periodicFbm(f_u, f_v, 14, 3, 211);
-        // Directional blade streaks (slightly stretched vertically for stylized grass texture).
-        const f_bladesA = periodicNoise(f_u * 42, f_v * 18, 42, 307);
-        const f_bladesB = periodicNoise(f_u * 26 + 0.3, f_v * 52, 52, 419);
-        const f_blade = Math.max(f_bladesA, f_bladesB);
+        const f_macro = periodicFbm(f_u, f_v, 4, 4, 101);
+        const f_clumps = periodicFbm(f_u, f_v, 10, 3, 211);
+        const f_moss = periodicFbm(f_u, f_v, 7, 3, 263);
 
-        const f_soilHint = Math.max(0, 0.36 - f_macro) * 1.4;
-        const f_height = Math.min(1, Math.max(0, f_tufts * 0.55 + f_blade * 0.45 - f_soilHint * 0.4));
+        // Multi-directional stylized grass blades at different scales.
+        const f_bladesA = periodicNoise(f_u * 64, f_v * 24, 64, 307);
+        const f_bladesB = periodicNoise(f_u * 28 + 0.37, f_v * 68, 68, 419);
+        const f_bladesC = periodicNoise((f_u + f_v) * 44, (f_u - f_v + 1) * 44, 44, 461);
+        const f_blade = Math.max(f_bladesA, Math.max(f_bladesB, f_bladesC * 0.92));
 
-        // Stylized warm-rich meadow green (matching reference palette).
-        let f_r = 74 + f_macro * 32 + f_blade * 24 + f_soilHint * 28;
-        let f_g = 114 + f_macro * 38 + f_blade * 28 - f_soilHint * 20;
-        let f_b = 42 + f_macro * 16 + f_blade * 8;
+        const f_soilHint = Math.max(0, 0.34 - f_macro) * 1.65;
+        const f_height = Math.min(
+          1,
+          Math.max(0, f_clumps * 0.45 + f_blade * 0.55 - f_soilHint * 0.45)
+        );
 
-        // Subtle sunlit tips on tall blades.
-        if (f_blade > 0.78) {
-          const f_tip = (f_blade - 0.78) * 3.0;
-          f_r += f_tip * 28;
-          f_g += f_tip * 24;
+        // Rich varied meadow palette: warm olive-green, lush emerald, and subtle soil undertone.
+        let f_r = 68 + f_macro * 36 + f_clumps * 16 + f_blade * 24 + f_soilHint * 36 - f_moss * 12;
+        let f_g = 108 + f_macro * 34 + f_clumps * 22 + f_blade * 30 - f_soilHint * 24 + f_moss * 10;
+        let f_b = 38 + f_macro * 14 + f_blade * 8 + f_moss * 10;
+
+        // Sunlit yellow-green tips on taller grass tufts.
+        if (f_blade > 0.76) {
+          const f_tip = (f_blade - 0.76) * 3.2;
+          f_r += f_tip * 32;
+          f_g += f_tip * 28;
+        }
+
+        // Tiny scattered wildflowers (yellow buttercups and pale blue blossoms) like the reference.
+        const f_flowerYellow = periodicNoise(f_u * 54, f_v * 54, 54, 479);
+        const f_flowerBlue = periodicNoise(f_u * 48 + 0.21, f_v * 48 + 0.63, 48, 491);
+        if (f_flowerYellow > 0.965 && f_soilHint < 0.08) {
+          const f_f = (f_flowerYellow - 0.965) / 0.035;
+          f_r = f_r * (1 - f_f) + 235 * f_f;
+          f_g = f_g * (1 - f_f) + 206 * f_f;
+          f_b = f_b * (1 - f_f) + 74 * f_f;
+        } else if (f_flowerBlue > 0.972 && f_soilHint < 0.08) {
+          const f_f = (f_flowerBlue - 0.972) / 0.028;
+          f_r = f_r * (1 - f_f) + 178 * f_f;
+          f_g = f_g * (1 - f_f) + 196 * f_f;
+          f_b = f_b * (1 - f_f) + 235 * f_f;
         }
 
         const i_off = (i_y * i_size + i_x) * 4;
@@ -230,18 +253,70 @@ export class TerrainTextureGenerator {
     return createTiledRgbaTexture('terrain_dirt_albedo_h', a_data, i_size, o_scene);
   }
 
+  private static createForestFloorTexture(o_scene: Scene, i_size: number): RawTexture {
+    const a_data = new Uint8Array(i_size * i_size * 4);
+    for (let i_y = 0; i_y < i_size; i_y++) {
+      const f_v = i_y / i_size;
+      for (let i_x = 0; i_x < i_size; i_x++) {
+        const f_u = i_x / i_size;
+
+        const f_humus = periodicFbm(f_u, f_v, 4, 4, 1601);
+        const f_mossPatch = periodicFbm(f_u, f_v, 6, 3, 1709);
+        // Pine needles & small twigs scattered in crossed directions.
+        const f_needlesA = periodicNoise(f_u * 48, f_v * 16, 48, 1811);
+        const f_needlesB = periodicNoise(f_u * 18 + 0.4, f_v * 52, 52, 1907);
+        const f_needle = Math.max(f_needlesA, f_needlesB);
+        const f_twig = periodicNoise((f_u + f_v) * 32, (f_u - f_v + 1) * 14, 32, 2003);
+
+        // Dark forest humus + warm russet fallen pine needles.
+        let f_r = 68 + f_humus * 26 + f_needle * 34;
+        let f_g = 56 + f_humus * 20 + f_needle * 20;
+        let f_b = 34 + f_humus * 12 + f_needle * 8;
+
+        // Forest moss patches blended into the needle litter.
+        if (f_mossPatch > 0.56) {
+          const f_m = Math.min(1, (f_mossPatch - 0.56) / 0.28);
+          f_r = f_r * (1 - f_m * 0.65) + 52 * (f_m * 0.65);
+          f_g = f_g * (1 - f_m * 0.65) + 92 * (f_m * 0.65);
+          f_b = f_b * (1 - f_m * 0.65) + 38 * (f_m * 0.65);
+        }
+
+        // Occasional lighter dry twig / bark fleck.
+        if (f_twig > 0.88) {
+          const f_t = (f_twig - 0.88) / 0.12;
+          f_r += f_t * 34;
+          f_g += f_t * 24;
+          f_b += f_t * 14;
+        }
+
+        const f_height = Math.min(
+          1,
+          Math.max(0, 0.32 + f_humus * 0.28 + f_needle * 0.35 + (f_mossPatch > 0.56 ? 0.12 : 0))
+        );
+
+        const i_off = (i_y * i_size + i_x) * 4;
+        a_data[i_off] = clampByte(f_r);
+        a_data[i_off + 1] = clampByte(f_g);
+        a_data[i_off + 2] = clampByte(f_b);
+        a_data[i_off + 3] = clampByte(f_height * 255);
+      }
+    }
+    return createTiledRgbaTexture('terrain_forest_albedo_h', a_data, i_size, o_scene);
+  }
+
   private static createMacroNoiseTexture(o_scene: Scene, i_size: number): RawTexture {
     const a_data = new Uint8Array(i_size * i_size * 4);
     for (let i_y = 0; i_y < i_size; i_y++) {
       const f_v = i_y / i_size;
       for (let i_x = 0; i_x < i_size; i_x++) {
         const f_u = i_x / i_size;
-        const f_nA = periodicFbm(f_u, f_v, 4, 3, 1301);
-        const f_nB = periodicFbm(f_u, f_v, 7, 2, 1423);
+        const f_meadowZones = periodicFbm(f_u, f_v, 3, 4, 1301);
+        const f_warmthZones = periodicFbm(f_u, f_v, 5, 3, 1423);
+        const f_soilPatches = periodicFbm(f_u, f_v, 8, 3, 1549);
         const i_off = (i_y * i_size + i_x) * 4;
-        a_data[i_off] = clampByte(f_nA * 255);
-        a_data[i_off + 1] = clampByte(f_nB * 255);
-        a_data[i_off + 2] = clampByte(((f_nA + f_nB) * 0.5) * 255);
+        a_data[i_off] = clampByte(f_meadowZones * 255);
+        a_data[i_off + 1] = clampByte(f_warmthZones * 255);
+        a_data[i_off + 2] = clampByte(f_soilPatches * 255);
         a_data[i_off + 3] = 255;
       }
     }

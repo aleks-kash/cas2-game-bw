@@ -1,4 +1,5 @@
-import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Engine } from '@babylonjs/core/Engines/engine';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Scene } from '@babylonjs/core/scene';
 import { IMapLayoutData, IMapPoint, ISideWidths } from './MapLayout';
@@ -79,25 +80,33 @@ function smoothLanePolyline(
 }
 
 /**
- * Generates and updates an RGBA terrain splatmap (R = grass, G = road, B = trampled dirt)
+ * Generates and updates an RGBA terrain splatmap:
+ * R = grass, G = road, B = trampled dirt, A = forest floor (under trees)
  * directly from MapLayout data with organic noisy borders.
  */
 export class TerrainSplatmapGenerator {
   private readonly i_size: number;
-  private readonly o_texture: DynamicTexture;
+  private readonly o_texture: RawTexture;
+  private readonly a_splatBytes: Uint8Array;
   private readonly o_roadCanvas: HTMLCanvasElement;
   private readonly o_dirtCanvas: HTMLCanvasElement;
+  private readonly o_forestCanvas: HTMLCanvasElement;
   private readonly a_noiseField: Float32Array;
 
   public constructor(o_scene: Scene, i_size = 512) {
     this.i_size = i_size;
-    this.o_texture = new DynamicTexture(
-      'terrain_splatmap_tex',
-      { width: i_size, height: i_size },
+    this.a_splatBytes = new Uint8Array(i_size * i_size * 4);
+    this.o_texture = new RawTexture(
+      this.a_splatBytes,
+      i_size,
+      i_size,
+      Engine.TEXTUREFORMAT_RGBA,
       o_scene,
       false,
+      true,
       Texture.BILINEAR_SAMPLINGMODE
     );
+    this.o_texture.name = 'terrain_splatmap_tex';
     this.o_texture.wrapU = Texture.CLAMP_ADDRESSMODE;
     this.o_texture.wrapV = Texture.CLAMP_ADDRESSMODE;
 
@@ -108,6 +117,10 @@ export class TerrainSplatmapGenerator {
     this.o_dirtCanvas = document.createElement('canvas');
     this.o_dirtCanvas.width = i_size;
     this.o_dirtCanvas.height = i_size;
+
+    this.o_forestCanvas = document.createElement('canvas');
+    this.o_forestCanvas.width = i_size;
+    this.o_forestCanvas.height = i_size;
 
     // Precompute multi-octave organic border noise once for fast live updates.
     this.a_noiseField = new Float32Array(i_size * i_size);
@@ -124,7 +137,7 @@ export class TerrainSplatmapGenerator {
     }
   }
 
-  public getTexture(): DynamicTexture {
+  public getTexture(): RawTexture {
     return this.o_texture;
   }
 
@@ -152,7 +165,6 @@ export class TerrainSplatmapGenerator {
         this.fillRibbonPolygon(o_roadCtx, a_nodes, toPxX, toPxY);
       }
 
-      // Soft road apron around center plaza so lanes blend naturally into the crossroads.
       const f_cx = toPxX(o_layout.o_centerPosition.f_x);
       const f_cy = toPxY(o_layout.o_centerPosition.f_z);
       o_roadCtx.beginPath();
@@ -168,7 +180,6 @@ export class TerrainSplatmapGenerator {
       o_dirtCtx.fillStyle = '#ffffff';
       o_dirtCtx.filter = `blur(${Math.max(3, f_worldToPx * 2.1).toFixed(1)}px)`;
 
-      // Bases: trampled earth discs with per-base width scale.
       const f_catBaseW = o_layout.o_objectScales?.bases?.f_width ?? 1.0;
       for (const o_base of o_layout.a_bases) {
         const f_w = o_base.o_customScale?.f_width ?? f_catBaseW;
@@ -180,14 +191,12 @@ export class TerrainSplatmapGenerator {
         o_dirtCtx.fill();
       }
 
-      // Center crossroads: darker trampled earth core blending into surrounding sandy roads.
       const f_cx = toPxX(o_layout.o_centerPosition.f_x);
       const f_cy = toPxY(o_layout.o_centerPosition.f_z);
       o_dirtCtx.beginPath();
       o_dirtCtx.arc(f_cx, f_cy, o_layout.f_centerRadius * 0.92 * f_worldToPx, 0, Math.PI * 2);
       o_dirtCtx.fill();
 
-      // Subtle trampled dirt ring under each tower base.
       o_dirtCtx.globalAlpha = 0.65;
       const f_catTowerW = o_layout.o_objectScales?.towers?.f_width ?? 1.0;
       for (const o_tower of o_layout.a_towers) {
@@ -202,15 +211,35 @@ export class TerrainSplatmapGenerator {
       o_dirtCtx.filter = 'none';
     }
 
-    // 3. Combine masks with organic border noise into final RGBA splatmap.
-    const o_outCtx = this.o_texture.getContext();
+    // 3. Render forest floor mask underneath every tree (groups merge into cohesive forest beds).
+    const o_forestCtx = this.o_forestCanvas.getContext('2d');
+    if (o_forestCtx) {
+      o_forestCtx.clearRect(0, 0, i_size, i_size);
+      o_forestCtx.fillStyle = '#ffffff';
+      o_forestCtx.filter = `blur(${Math.max(2, f_worldToPx * 1.6).toFixed(1)}px)`;
+
+      const f_catTreeW = o_layout.o_objectScales?.trees?.f_width ?? 1.0;
+      for (const o_tree of o_layout.a_trees) {
+        const f_tw = o_tree.o_customScale?.f_width ?? f_catTreeW;
+        const f_tx = toPxX(o_tree.f_x);
+        const f_ty = toPxY(o_tree.f_z);
+        const f_tr = 3.1 * o_tree.f_scale * f_tw * f_worldToPx;
+        o_forestCtx.beginPath();
+        o_forestCtx.arc(f_tx, f_ty, f_tr, 0, Math.PI * 2);
+        o_forestCtx.fill();
+      }
+      o_forestCtx.filter = 'none';
+    }
+
+    // 4. Combine masks with organic border noise into raw RGBA bytes (no premultiplied alpha).
     const o_roadImg = o_roadCtx?.getImageData(0, 0, i_size, i_size);
     const o_dirtImg = o_dirtCtx?.getImageData(0, 0, i_size, i_size);
-    const o_outImg = new ImageData(i_size, i_size);
+    const o_forestImg = o_forestCtx?.getImageData(0, 0, i_size, i_size);
 
     const a_road = o_roadImg ? o_roadImg.data : null;
     const a_dirt = o_dirtImg ? o_dirtImg.data : null;
-    const a_out = o_outImg.data;
+    const a_forest = o_forestImg ? o_forestImg.data : null;
+    const a_out = this.a_splatBytes;
     const a_noise = this.a_noiseField;
     const i_total = i_size * i_size;
 
@@ -218,26 +247,38 @@ export class TerrainSplatmapGenerator {
       const i_off = i_px * 4;
       const f_rawRoad = a_road ? a_road[i_off + 3] / 255 : 0;
       const f_rawDirt = a_dirt ? a_dirt[i_off + 3] / 255 : 0;
+      const f_rawForest = a_forest ? a_forest[i_off + 3] / 255 : 0;
       const f_noise = a_noise[i_px];
 
-      // Modulate soft edge zones with noise for ragged natural boundaries.
       const f_edgeWarp = (f_noise - 0.5) * 0.52;
-      const f_dirt = Math.min(1, Math.max(0, (f_rawDirt + f_edgeWarp * (1 - Math.abs(f_rawDirt * 2 - 1))) * 1.15 - 0.08));
-      const f_roadBase = Math.min(1, Math.max(0, (f_rawRoad + f_edgeWarp * (1 - Math.abs(f_rawRoad * 2 - 1))) * 1.15 - 0.08));
+      const f_dirt = Math.min(
+        1,
+        Math.max(0, (f_rawDirt + f_edgeWarp * (1 - Math.abs(f_rawDirt * 2 - 1))) * 1.15 - 0.08)
+      );
+      const f_roadBase = Math.min(
+        1,
+        Math.max(0, (f_rawRoad + f_edgeWarp * (1 - Math.abs(f_rawRoad * 2 - 1))) * 1.15 - 0.08)
+      );
+      const f_forestBase = Math.min(
+        1,
+        Math.max(0, (f_rawForest + f_edgeWarp * (1 - Math.abs(f_rawForest * 2 - 1))) * 1.15 - 0.06)
+      );
 
-      // Dirt overlays road on bases & crossroads; remaining weight goes to grass.
+      // Priority: trampled dirt > road > forest floor > grass.
       const f_wDirt = f_dirt;
-      const f_wRoad = f_roadBase * (1 - f_wDirt);
-      const f_wGrass = Math.max(0, 1 - f_wDirt - f_wRoad);
+      const f_remAfterDirt = 1 - f_wDirt;
+      const f_wRoad = f_roadBase * f_remAfterDirt;
+      const f_remAfterRoad = f_remAfterDirt - f_wRoad;
+      const f_wForest = f_forestBase * f_remAfterRoad;
+      const f_wGrass = Math.max(0, f_remAfterRoad - f_wForest);
 
       a_out[i_off] = Math.round(f_wGrass * 255);
       a_out[i_off + 1] = Math.round(f_wRoad * 255);
       a_out[i_off + 2] = Math.round(f_wDirt * 255);
-      a_out[i_off + 3] = 255;
+      a_out[i_off + 3] = Math.round(f_wForest * 255);
     }
 
-    o_outCtx.putImageData(o_outImg, 0, 0);
-    this.o_texture.update(true);
+    this.o_texture.update(this.a_splatBytes);
   }
 
   private fillRibbonPolygon(
@@ -267,7 +308,6 @@ export class TerrainSplatmapGenerator {
         f_tz = 0;
       }
 
-      // Perpendicular in XZ plane (matches StripMeshHelper orientation).
       const f_nx = -f_tz;
       const f_nz = f_tx;
 
