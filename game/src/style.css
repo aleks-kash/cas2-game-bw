@@ -39,10 +39,17 @@ body {
   letter-spacing: 0.4px;
 }
 
-.hud-fps {
+.hud-stats {
   position: absolute;
   top: 16px;
   right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-entity-count,
+.hud-fps {
   padding: 6px 12px;
   border-radius: 8px;
   background: rgba(16, 22, 19, 0.72);
@@ -50,6 +57,10 @@ body {
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.hud-entity-count {
+  color: #e2e8f0;
 }
 
 .hud-fps-good {

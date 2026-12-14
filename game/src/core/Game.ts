@@ -24,6 +24,7 @@ interface IDevEditorHandle {
   isDevModeRootOnly(): boolean;
   getVisionMode(): 'individual' | 'merged';
   getMobVisionCircles?(): IVisionCircle[];
+  getEntityCount?(): number;
   getImpassableEntityObstacles(): { f_x: number; f_z: number; f_radius: number }[];
   update(f_deltaSeconds: number): void;
   dispose(): void;
@@ -275,7 +276,8 @@ export class Game {
         this.o_mergedVision.update(false, []);
       }
       this.o_scene.render();
-      this.o_hud.update(f_deltaMs, this.o_engine.getFps());
+      const i_entityCount = this.o_devEditor?.getEntityCount?.() ?? 0;
+      this.o_hud.update(f_deltaMs, this.o_engine.getFps(), i_entityCount);
     });
   }
 

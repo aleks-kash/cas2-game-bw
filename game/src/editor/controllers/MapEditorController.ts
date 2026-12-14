@@ -814,6 +814,10 @@ export class MapEditorController {
     return this.o_simulationRunner.getImpassableEntityObstacles();
   }
 
+  public getEntityCount(): number {
+    return this.o_entityManager.a_entities.length;
+  }
+
   /** Disposes all input listeners, overlays, sub-controllers, gizmos, and placed entities. */
   public dispose(): void {
     this.o_inputController.dispose();
