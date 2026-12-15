@@ -54,6 +54,8 @@ export class Game {
   private readonly fn_onResize: () => void;
   private o_devEditor: IDevEditorHandle | null;
   private is_gameOver: boolean = false;
+  private is_victorySlowdown: boolean = false;
+  private f_victoryElapsed: number = 0;
 
   public constructor(o_canvas: HTMLCanvasElement, o_hudRoot: HTMLElement) {
     const i_mapSeed = 20261206;
@@ -229,8 +231,11 @@ export class Game {
       const sid_norm = sid_raw.startsWith('sid_') ? sid_raw : `sid_${sid_raw}`;
       this.a_defeatedTeams.add(sid_norm);
       if (this.a_defeatedTeams.has('sid_red') && this.a_defeatedTeams.has('sid_green')) {
-        this.is_gameOver = true;
-        this.o_hud.showVictoryBanner();
+        if (!this.is_victorySlowdown && !this.is_gameOver) {
+          this.is_victorySlowdown = true;
+          this.f_victoryElapsed = 0;
+          this.o_hud.showVictoryBanner();
+        }
       }
     });
   }
@@ -274,6 +279,19 @@ export class Game {
       if (this.is_gameOver) {
         this.o_scene.render();
         return;
+      }
+
+      if (this.is_victorySlowdown) {
+        this.f_victoryElapsed += f_rawDeltaSeconds;
+        const f_progress = Math.min(1, this.f_victoryElapsed / 3.0);
+        const f_timeScale = Math.max(0, 1 - f_progress);
+        f_smoothDeltaSeconds *= f_timeScale * f_timeScale;
+        if (f_progress >= 1) {
+          this.is_victorySlowdown = false;
+          this.is_gameOver = true;
+          this.o_scene.render();
+          return;
+        }
       }
 
       if (is_individualVision !== is_lastIndividualVision) {
