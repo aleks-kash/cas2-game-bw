@@ -118,7 +118,7 @@ export class SubEditorsController {
             is_impassable: o_scale.is_impassable ?? is_prevImpassable,
           };
           o_deps.o_layout.invalidateObstacleCache();
-          o_deps.o_mapWorld.rebuildLayer('towers');
+          o_deps.o_mapWorld.updateTowerInstancesOnly();
         },
         fn_onTowerBlockedChange: (is_blocked: boolean): void => {
           if (!o_deps.o_layout.o_data.o_objectScales) {
@@ -142,7 +142,7 @@ export class SubEditorsController {
             is_impassable: o_scale.is_impassable ?? is_prevImpassable,
           };
           o_deps.o_layout.invalidateObstacleCache();
-          o_deps.o_mapWorld.rebuildLayer('towers');
+          o_deps.o_mapWorld.updateTowerInstancesOnly();
         },
         fn_onFocusarBlockedChange: (is_blocked: boolean): void => {
           if (!o_deps.o_layout.o_data.o_objectScales) {

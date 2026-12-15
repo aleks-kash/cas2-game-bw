@@ -51,8 +51,10 @@ export class EventEditorController {
   private readonly o_spawnMarkerMesh: Mesh;
   private readonly o_spawnRadiusMesh: Mesh;
   private readonly a_placedMarkers: Mesh[] = [];
+  private readonly a_defeatedTeams: Set<string> = new Set();
   private o_activeMarker: Mesh | null = null;
   private readonly i_spawnTimerIntervalId: number;
+  private readonly fn_onTeamDefeated: (o_ev: Event) => void;
 
   public constructor(o_deps: IEventEditorControllerDeps) {
     this.o_scene = o_deps.o_scene;
@@ -63,6 +65,17 @@ export class EventEditorController {
 
     this.o_spawnMarkerMesh = this.createSpawnMarkerMesh(o_deps.o_scene);
     this.o_spawnRadiusMesh = this.createSpawnRadiusMesh(o_deps.o_scene);
+
+    this.fn_onTeamDefeated = (o_ev: Event): void => {
+      const o_customEv = o_ev as CustomEvent<{ sid_team?: string }>;
+      const sid_raw = o_customEv.detail?.sid_team;
+      if (!sid_raw) {
+        return;
+      }
+      const sid_norm = sid_raw.startsWith('sid_') ? sid_raw : `sid_${sid_raw}`;
+      this.a_defeatedTeams.add(sid_norm);
+    };
+    window.addEventListener('team_defeated', this.fn_onTeamDefeated);
 
     this.i_spawnTimerIntervalId = window.setInterval(() => {
       this.tickSpawnTimers(o_deps.o_heroController, o_deps.fn_onSpawnMobsAtMarker);
@@ -376,12 +389,23 @@ export class EventEditorController {
     if (this.is_spawnsPaused) {
       return;
     }
-    if (this.is_spawnsPaused) {
-      return;
-    }
+    const a_spawnPoints = this.o_overlay.getSpawnPoints();
     for (const o_marker of this.a_placedMarkers) {
       if (!o_marker.metadata) {
         continue;
+      }
+      if (this.a_defeatedTeams.size > 0) {
+        const o_spawnCfg = a_spawnPoints.find(
+          (o_pt) => Math.hypot(o_pt.f_x - o_marker.position.x, o_pt.f_z - o_marker.position.z) < 2.0
+        );
+        if (o_spawnCfg?.sid_team) {
+          const sid_team = o_spawnCfg.sid_team.startsWith('sid_')
+            ? o_spawnCfg.sid_team
+            : `sid_${o_spawnCfg.sid_team}`;
+          if (this.a_defeatedTeams.has(sid_team)) {
+            continue;
+          }
+        }
       }
       const i_interval = Number(o_marker.metadata.i_intervalSec) || 10;
       if (this.has_activeSpawnRadius) {
