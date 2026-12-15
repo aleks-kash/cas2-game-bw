@@ -116,12 +116,13 @@ export class SpellProjectileOverlayRenderer {
       }
 
       let f_angle = 0;
-      if (a_screenTrail.length > 0) {
-        const o_prev = a_screenTrail[Math.max(0, a_screenTrail.length - 2)];
+      for (let i_t = a_screenTrail.length - 1; i_t >= 0; i_t -= 1) {
+        const o_prev = a_screenTrail[i_t];
         const f_dx = o_headScreen.x - o_prev.f_x;
         const f_dy = o_headScreen.y - o_prev.f_y;
         if (Math.hypot(f_dx, f_dy) > 0.5) {
           f_angle = Math.atan2(f_dy, f_dx);
+          break;
         }
       }
 
