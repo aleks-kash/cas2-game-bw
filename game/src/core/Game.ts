@@ -277,11 +277,8 @@ export class Game {
       const is_mergedVision = is_devModeRootOnly && sid_visionMode === 'merged';
 
       if (this.is_gameOver) {
-        this.o_scene.render();
-        return;
-      }
-
-      if (this.is_victorySlowdown) {
+        f_smoothDeltaSeconds = 0;
+      } else if (this.is_victorySlowdown) {
         this.f_victoryElapsed += f_rawDeltaSeconds;
         const f_progress = Math.min(1, this.f_victoryElapsed / 3.0);
         const f_timeScale = Math.max(0, 1 - f_progress);
@@ -289,8 +286,7 @@ export class Game {
         if (f_progress >= 1) {
           this.is_victorySlowdown = false;
           this.is_gameOver = true;
-          this.o_scene.render();
-          return;
+          f_smoothDeltaSeconds = 0;
         }
       }
 
