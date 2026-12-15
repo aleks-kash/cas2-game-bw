@@ -161,7 +161,7 @@ export class SpellProjectileRenderer {
   ): void {
     const o_colors = this.getRibbonColors(sid_visual);
     o_ctx.save();
-    o_ctx.lineCap = 'round';
+    o_ctx.lineCap = 'butt';
     o_ctx.lineJoin = 'round';
 
     for (let i_idx = 1; i_idx < a_trail.length; i_idx += 1) {
