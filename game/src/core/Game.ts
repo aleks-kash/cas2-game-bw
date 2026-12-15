@@ -50,8 +50,10 @@ export class Game {
   private readonly o_hud: HudOverlay;
   private readonly o_loadingScreen: LoadingScreen;
   private readonly a_combinedObstacles: { f_x: number; f_z: number; f_radius: number }[] = [];
+  private readonly a_defeatedTeams: Set<string> = new Set();
   private readonly fn_onResize: () => void;
   private o_devEditor: IDevEditorHandle | null;
+  private is_gameOver: boolean = false;
 
   public constructor(o_canvas: HTMLCanvasElement, o_hudRoot: HTMLElement) {
     const i_mapSeed = 20261206;
@@ -217,6 +219,20 @@ export class Game {
       this.o_engine.resize();
     };
     window.addEventListener('resize', this.fn_onResize);
+
+    window.addEventListener('team_defeated', (o_ev: Event) => {
+      const o_customEv = o_ev as CustomEvent<{ sid_team?: string }>;
+      const sid_raw = o_customEv.detail?.sid_team;
+      if (!sid_raw) {
+        return;
+      }
+      const sid_norm = sid_raw.startsWith('sid_') ? sid_raw : `sid_${sid_raw}`;
+      this.a_defeatedTeams.add(sid_norm);
+      if (this.a_defeatedTeams.has('sid_red') && this.a_defeatedTeams.has('sid_green')) {
+        this.is_gameOver = true;
+        this.o_hud.showVictoryBanner();
+      }
+    });
   }
 
   public start(): void {
@@ -254,6 +270,11 @@ export class Game {
       const sid_visionMode = this.o_devEditor?.getVisionMode() ?? 'off';
       const is_individualVision = is_devModeRootOnly && sid_visionMode === 'individual';
       const is_mergedVision = is_devModeRootOnly && sid_visionMode === 'merged';
+
+      if (this.is_gameOver) {
+        this.o_scene.render();
+        return;
+      }
 
       if (is_individualVision !== is_lastIndividualVision) {
         is_lastIndividualVision = is_individualVision;

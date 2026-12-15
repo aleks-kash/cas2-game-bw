@@ -96,6 +96,18 @@ export class HudOverlay {
     }, 6000);
   }
 
+  public showVictoryBanner(): void {
+    if (this.i_defeatHideTimer !== null) {
+      window.clearTimeout(this.i_defeatHideTimer);
+      this.i_defeatHideTimer = null;
+    }
+    this.o_defeatBannerEl.style.borderColor = '#4ade80';
+    this.o_defeatBannerEl.style.fontSize = '24px';
+    this.o_defeatBannerEl.style.padding = '16px 32px';
+    this.o_defeatBannerEl.textContent = 'Победа! Мы победили!';
+    this.o_defeatBannerEl.style.display = 'block';
+  }
+
   public update(f_deltaMs: number, f_currentFps: number, i_entityCount = 0): void {
     this.f_elapsedMs += f_deltaMs;
     if (this.f_elapsedMs < 500) {
