@@ -390,7 +390,7 @@ export class TowerCombatManager {
       }
 
       if (o_proj.o_target.f_hp > 0) {
-        const f_trackLerp = o_proj.f_progress > 0.85 ? 1 : Math.min(1, f_dt * 8);
+        const f_trackLerp = Math.min(1, f_dt * 10);
         o_proj.f_lastTargetX += (o_proj.o_target.f_x - o_proj.f_lastTargetX) * f_trackLerp;
         o_proj.f_lastTargetZ += (o_proj.o_target.f_z - o_proj.f_lastTargetZ) * f_trackLerp;
       }
