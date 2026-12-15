@@ -1,4 +1,4 @@
-import { IObjectScaleOverride, ISpellDefinition } from '../../map/MapLayout';
+import { BuildingKind, IObjectScaleOverride, ISpellDefinition } from '../../map/MapLayout';
 import { BuildingPreviewCanvas } from '../previews/BuildingPreviewCanvas';
 import {
   I_SPELL_ICON_CELL_SIZE,
@@ -11,17 +11,20 @@ export interface IBuildingEditorOverlayCallbacks {
   fn_onSaveToProject: () => void;
   fn_onTowerScaleChange: (o_scale: IObjectScaleOverride) => void;
   fn_onTowerBlockedChange: (is_blocked: boolean) => void;
-  fn_onPlaceTowerModeChange: (is_active: boolean) => void;
+  fn_onFocusarScaleChange: (o_scale: IObjectScaleOverride) => void;
+  fn_onFocusarBlockedChange: (is_blocked: boolean) => void;
+  fn_onPlaceTowerModeChange: (is_active: boolean, sid_kind: BuildingKind) => void;
   fn_onTeamChange: (sid_team: string) => void;
 }
 
 /**
- * Buildings editor overlay: right-side panel with building list (Башня)
- * and a centered modal with tower size/collision settings and map placement tools.
+ * Buildings editor overlay: right-side panel with building list (Башня, Фокусар)
+ * and a centered modal with building size/collision settings and map placement tools.
  */
 export class BuildingEditorOverlay {
   private readonly o_panelEl: HTMLDivElement;
   private readonly o_towerBtnEl: HTMLButtonElement;
+  private readonly o_focusarBtnEl: HTMLButtonElement;
   private readonly o_statusEl: HTMLDivElement;
   private readonly o_centerModalEl: HTMLDivElement;
   private readonly o_centerTitleEl: HTMLDivElement;
@@ -33,10 +36,13 @@ export class BuildingEditorOverlay {
   private readonly a_spells: readonly ISpellDefinition[];
   private readonly o_callbacks: IBuildingEditorOverlayCallbacks;
   private o_towerScale: IObjectScaleOverride;
+  private o_focusarScale: IObjectScaleOverride;
   private is_towerBlocked: boolean;
+  private is_focusarBlocked: boolean;
   private is_placeTowerActive: boolean;
   private is_damageManuallyEdited: boolean;
   private sid_activeTeam: string;
+  private sid_selectedBuilding: BuildingKind;
 
   public constructor(
     o_container: HTMLElement,
@@ -44,7 +50,9 @@ export class BuildingEditorOverlay {
     o_initialScale?: IObjectScaleOverride,
     is_initialBlocked: boolean = true,
     sid_initialTeam: string = 'sid_blue',
-    a_spells: readonly ISpellDefinition[] = []
+    a_spells: readonly ISpellDefinition[] = [],
+    o_initialFocusarScale?: IObjectScaleOverride,
+    is_initialFocusarBlocked: boolean = true
   ) {
     this.o_callbacks = o_callbacks;
     this.a_spells = a_spells;
@@ -55,10 +63,15 @@ export class BuildingEditorOverlay {
           sid_spellId: o_initialScale.sid_spellId ?? 'cannon_shot',
         }
       : { f_width: 1, f_height: 1, sid_spellId: 'cannon_shot' };
+    this.o_focusarScale = o_initialFocusarScale
+      ? { ...o_initialFocusarScale }
+      : { f_width: 1, f_height: 1, i_maxHp: 3000, f_visionRadius: 16, f_collisionRadius: 2.6 };
     this.is_damageManuallyEdited = o_initialScale?.i_attackDamage !== undefined;
     this.is_towerBlocked = is_initialBlocked;
+    this.is_focusarBlocked = is_initialFocusarBlocked;
     this.is_placeTowerActive = false;
     this.sid_activeTeam = sid_initialTeam;
+    this.sid_selectedBuilding = 'tower';
 
     this.o_panelEl = document.createElement('div');
     this.o_panelEl.id = 'building_editor_panel';
@@ -96,9 +109,19 @@ export class BuildingEditorOverlay {
     this.o_towerBtnEl.className = 'editor-btn';
     this.o_towerBtnEl.textContent = 'Башня';
     this.o_towerBtnEl.addEventListener('click', () => {
-      this.selectTower();
+      this.selectBuilding('tower');
     });
     o_listEl.appendChild(this.o_towerBtnEl);
+
+    this.o_focusarBtnEl = document.createElement('button');
+    this.o_focusarBtnEl.type = 'button';
+    this.o_focusarBtnEl.className = 'editor-btn';
+    this.o_focusarBtnEl.textContent = 'Фокусар';
+    this.o_focusarBtnEl.addEventListener('click', () => {
+      this.selectBuilding('focusar');
+    });
+    o_listEl.appendChild(this.o_focusarBtnEl);
+
     this.o_panelEl.appendChild(o_listEl);
 
     const o_divider = document.createElement('div');
@@ -201,9 +224,13 @@ export class BuildingEditorOverlay {
     return this.is_placeTowerActive;
   }
 
+  public getSelectedBuildingKind(): BuildingKind {
+    return this.sid_selectedBuilding;
+  }
+
   public setPlaceTowerActive(is_active: boolean): void {
     this.is_placeTowerActive = is_active;
-    this.o_callbacks.fn_onPlaceTowerModeChange(is_active);
+    this.o_callbacks.fn_onPlaceTowerModeChange(is_active, this.sid_selectedBuilding);
   }
 
   public finishTowerPlacement(): void {
@@ -219,29 +246,50 @@ export class BuildingEditorOverlay {
     this.o_towerBtnEl.classList.remove('active');
     this.o_towerBtnEl.style.borderColor = '';
     this.o_towerBtnEl.style.boxShadow = '';
+    this.o_focusarBtnEl.classList.remove('active');
+    this.o_focusarBtnEl.style.borderColor = '';
+    this.o_focusarBtnEl.style.boxShadow = '';
     this.o_centerModalEl.style.display = 'none';
   }
 
-  private selectTower(): void {
-    this.o_towerBtnEl.classList.add('active');
-    this.o_towerBtnEl.style.borderColor = '#4ade80';
-    this.o_towerBtnEl.style.boxShadow = '0 0 0 2px #4ade80';
-    this.o_centerTitleEl.textContent = 'Башня';
+  private selectBuilding(sid_kind: BuildingKind): void {
+    this.sid_selectedBuilding = sid_kind;
+    const is_focusar = sid_kind === 'focusar';
+    const o_activeBtn = is_focusar ? this.o_focusarBtnEl : this.o_towerBtnEl;
+    const o_otherBtn = is_focusar ? this.o_towerBtnEl : this.o_focusarBtnEl;
+
+    o_otherBtn.classList.remove('active');
+    o_otherBtn.style.borderColor = '';
+    o_otherBtn.style.boxShadow = '';
+    o_activeBtn.classList.add('active');
+    o_activeBtn.style.borderColor = '#4ade80';
+    o_activeBtn.style.boxShadow = '0 0 0 2px #4ade80';
+
+    const o_scale = is_focusar ? this.o_focusarScale : this.o_towerScale;
+    const fn_notifyScale = (): void => {
+      if (is_focusar) {
+        this.o_callbacks.fn_onFocusarScaleChange({ ...this.o_focusarScale });
+      } else {
+        this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+      }
+    };
+
+    this.o_centerTitleEl.textContent = is_focusar ? 'Фокусар' : 'Башня';
     this.o_statsGridEl.innerHTML = '';
 
     this.o_statsGridEl.appendChild(
-      this.createSliderControl('Высота', 0.4, 3.0, 0.05, this.o_towerScale.f_height, (f_val) => {
-        this.o_towerScale.f_height = Number(f_val.toFixed(2));
-        this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
-        this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+      this.createSliderControl('Высота', 0.4, 3.0, 0.05, o_scale.f_height, (f_val) => {
+        o_scale.f_height = Number(f_val.toFixed(2));
+        this.o_previewCanvas.update(o_scale, this.sid_activeTeam, sid_kind);
+        fn_notifyScale();
       })
     );
 
     this.o_statsGridEl.appendChild(
-      this.createSliderControl('Ширина', 0.4, 3.0, 0.05, this.o_towerScale.f_width, (f_val) => {
-        this.o_towerScale.f_width = Number(f_val.toFixed(2));
-        this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
-        this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+      this.createSliderControl('Ширина', 0.4, 3.0, 0.05, o_scale.f_width, (f_val) => {
+        o_scale.f_width = Number(f_val.toFixed(2));
+        this.o_previewCanvas.update(o_scale, this.sid_activeTeam, sid_kind);
+        fn_notifyScale();
       })
     );
 
@@ -249,12 +297,12 @@ export class BuildingEditorOverlay {
       this.createSliderControl(
         'Очки здоровья',
         100,
-        5000,
+        is_focusar ? 10000 : 5000,
         50,
-        this.o_towerScale.i_maxHp ?? 1500,
+        o_scale.i_maxHp ?? (is_focusar ? 3000 : 1500),
         (f_val) => {
-          this.o_towerScale.i_maxHp = Math.round(f_val);
-          this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+          o_scale.i_maxHp = Math.round(f_val);
+          fn_notifyScale();
         },
         true
       )
@@ -266,10 +314,10 @@ export class BuildingEditorOverlay {
         2,
         40,
         0.5,
-        this.o_towerScale.f_visionRadius ?? 14,
+        o_scale.f_visionRadius ?? (is_focusar ? 16 : 14),
         (f_val) => {
-          this.o_towerScale.f_visionRadius = Number(f_val.toFixed(2));
-          this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+          o_scale.f_visionRadius = Number(f_val.toFixed(2));
+          fn_notifyScale();
         }
       )
     );
@@ -280,20 +328,29 @@ export class BuildingEditorOverlay {
         0.5,
         15,
         0.1,
-        this.o_towerScale.f_collisionRadius ?? 2.2,
+        o_scale.f_collisionRadius ?? (is_focusar ? 2.6 : 2.2),
         (f_val) => {
-          this.o_towerScale.f_collisionRadius = Number(f_val.toFixed(2));
-          this.o_callbacks.fn_onTowerScaleChange({ ...this.o_towerScale });
+          o_scale.f_collisionRadius = Number(f_val.toFixed(2));
+          fn_notifyScale();
         }
       )
     );
 
     this.o_extraRowEl.innerHTML = '';
 
-    const o_checkbox = this.createCheckboxControl('Непроходимый', this.is_towerBlocked, (is_checked) => {
-      this.is_towerBlocked = is_checked;
-      this.o_callbacks.fn_onTowerBlockedChange(is_checked);
-    });
+    const o_checkbox = this.createCheckboxControl(
+      'Непроходимый',
+      is_focusar ? this.is_focusarBlocked : this.is_towerBlocked,
+      (is_checked) => {
+        if (is_focusar) {
+          this.is_focusarBlocked = is_checked;
+          this.o_callbacks.fn_onFocusarBlockedChange(is_checked);
+        } else {
+          this.is_towerBlocked = is_checked;
+          this.o_callbacks.fn_onTowerBlockedChange(is_checked);
+        }
+      }
+    );
     this.o_extraRowEl.appendChild(o_checkbox);
 
     const o_placeBox = document.createElement('div');
@@ -314,7 +371,7 @@ export class BuildingEditorOverlay {
     o_addTowerBtn.addEventListener('click', () => {
       this.is_placeTowerActive = !this.is_placeTowerActive;
       o_addTowerBtn.classList.toggle('active', this.is_placeTowerActive);
-      this.o_callbacks.fn_onPlaceTowerModeChange(this.is_placeTowerActive);
+      this.o_callbacks.fn_onPlaceTowerModeChange(this.is_placeTowerActive, this.sid_selectedBuilding);
       if (this.is_placeTowerActive) {
         this.o_centerModalEl.style.display = 'none';
       }
@@ -347,7 +404,7 @@ export class BuildingEditorOverlay {
       o_btn.addEventListener('click', () => {
         this.sid_activeTeam = o_team.sid_team;
         applyTeamVisual();
-        this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
+        this.o_previewCanvas.update(o_scale, this.sid_activeTeam, sid_kind);
         this.o_callbacks.fn_onTeamChange(o_team.sid_team);
       });
       a_teamBtns.set(o_team.sid_team, o_btn);
@@ -357,11 +414,22 @@ export class BuildingEditorOverlay {
     o_inlineRow.appendChild(o_teamRow);
     o_placeBox.appendChild(o_inlineRow);
     this.o_extraRowEl.appendChild(o_placeBox);
-    this.appendTowerAttackControls();
 
-    this.o_previewCanvas.update(this.o_towerScale, this.sid_activeTeam);
+    if (is_focusar) {
+      const o_infoBox = document.createElement('div');
+      o_infoBox.className = 'entity-stat-item';
+      o_infoBox.style.fontSize = '12px';
+      o_infoBox.style.opacity = '0.85';
+      o_infoBox.textContent =
+        'Высокая башня магов. Не атакует. Уничтожение приводит к немедленному поражению команды (все мобы погибают, все здания разрушаются).';
+      this.o_extraRowEl.appendChild(o_infoBox);
+    } else {
+      this.appendTowerAttackControls();
+    }
+
+    this.o_previewCanvas.update(o_scale, this.sid_activeTeam, sid_kind);
     this.o_centerModalEl.style.display = 'flex';
-    this.o_statusEl.textContent = 'Редактируется: Башня';
+    this.o_statusEl.textContent = `Редактируется: ${is_focusar ? 'Фокусар' : 'Башня'}`;
   }
 
   private appendTowerAttackControls(): void {

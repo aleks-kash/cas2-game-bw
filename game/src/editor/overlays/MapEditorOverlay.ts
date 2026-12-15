@@ -1,10 +1,11 @@
-﻿export type EditorToolMode =
+export type EditorToolMode =
   | 'move'
   | 'delete'
   | 'ruler'
   | 'tree'
   | 'rock'
   | 'tower'
+  | 'focusar'
   | 'camp'
   | 'add_node'
   | 'add_lane'

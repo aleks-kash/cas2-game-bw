@@ -187,12 +187,18 @@ export class EditorPointerController {
       o_d.o_subEditors.o_buildingOverlay.isPlaceTowerActive()
     ) {
       if (o_d.o_groundPicker.pickGround(o_event.offsetX, o_event.offsetY, o_d.o_scratchPoint)) {
-        const o_scale = o_d.o_layout.o_data.o_objectScales?.o_tower;
+        const sid_buildingKind = o_d.o_subEditors.o_buildingOverlay.getSelectedBuildingKind();
+        const is_focusar = sid_buildingKind === 'focusar';
+        const o_scale = is_focusar
+          ? o_d.o_layout.o_data.o_objectScales?.o_focusar
+          : o_d.o_layout.o_data.o_objectScales?.o_tower;
         const o_col = o_d.o_layout.getTeamColor(o_d.fn_getTeam());
         o_d.o_towerGhostMat.emissiveColor.set(o_col.f_r, o_col.f_g, o_col.f_b);
         o_d.o_towerGhostMat.diffuseColor.set(o_col.f_r, o_col.f_g, o_col.f_b);
         o_d.o_towerGhostMesh.position.set(o_d.o_scratchPoint.x, 0, o_d.o_scratchPoint.z);
-        o_d.o_towerGhostMesh.scaling.set(o_scale?.f_width ?? 1, o_scale?.f_height ?? 1, o_scale?.f_width ?? 1);
+        const f_w = (o_scale?.f_width ?? 1) * (is_focusar ? 1.15 : 1);
+        const f_h = (o_scale?.f_height ?? 1) * (is_focusar ? 2.15 : 1);
+        o_d.o_towerGhostMesh.scaling.set(f_w, f_h, f_w);
         o_d.o_towerGhostMesh.setEnabled(true);
       } else {
         o_d.o_towerGhostMesh.setEnabled(false);

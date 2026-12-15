@@ -160,15 +160,25 @@ export class Game {
     };
     o_layout.o_data.a_towers.forEach((o_tower, i_idx) => {
       const text_team = o_teamNames[o_tower.sid_team] ?? o_tower.sid_team;
+      const is_focusar = o_tower.sid_kind === 'focusar';
       o_registry.register({
-        sid_id: `${o_tower.sid_team}_tower_${i_idx}`,
-        text_name: `Башня (${text_team})`,
-        text_role: 'Оборонительное сооружение',
+        sid_id: `${o_tower.sid_team}_${is_focusar ? 'focusar' : 'tower'}_${i_idx}`,
+        text_name: `${is_focusar ? 'Фокусар' : 'Башня'} (${text_team})`,
+        text_role: is_focusar ? 'Высокая башня магов' : 'Оборонительное сооружение',
         get text_hp(): string {
-          const i_hp = o_tower.o_customScale?.i_maxHp ?? o_layout.o_data.o_objectScales?.o_tower?.i_maxHp ?? 1500;
+          const i_defaultHp = is_focusar
+            ? o_layout.o_data.o_objectScales?.o_focusar?.i_maxHp ?? 3000
+            : o_layout.o_data.o_objectScales?.o_tower?.i_maxHp ?? 1500;
+          const i_hp = o_tower.o_customScale?.i_maxHp ?? i_defaultHp;
           return `Здоровье: ${i_hp} / ${i_hp}`;
         },
-        f_pickRadius: 2.4 * (o_tower.o_customScale?.f_width ?? o_layout.o_data.o_objectScales?.o_tower?.f_width ?? 1),
+        f_pickRadius:
+          (is_focusar ? 2.8 : 2.4) *
+          (o_tower.o_customScale?.f_width ??
+            (is_focusar
+              ? o_layout.o_data.o_objectScales?.o_focusar?.f_width
+              : o_layout.o_data.o_objectScales?.o_tower?.f_width) ??
+            1),
         getPosX: (): number => o_tower.o_position.f_x,
         getPosZ: (): number => o_tower.o_position.f_z,
       });
@@ -260,10 +270,13 @@ export class Game {
       if (is_mergedVision) {
         is_lastMergedVision = true;
         const f_defaultTowerRadius = this.o_layout.o_data.o_objectScales?.o_tower?.f_visionRadius ?? 14;
+        const f_defaultFocusarRadius = this.o_layout.o_data.o_objectScales?.o_focusar?.f_visionRadius ?? 16;
         const a_circles: IVisionCircle[] = this.o_layout.o_data.a_towers.map((o_tower) => ({
           f_x: o_tower.o_position.f_x,
           f_z: o_tower.o_position.f_z,
-          f_radius: o_tower.o_customScale?.f_visionRadius ?? f_defaultTowerRadius,
+          f_radius:
+            o_tower.o_customScale?.f_visionRadius ??
+            (o_tower.sid_kind === 'focusar' ? f_defaultFocusarRadius : f_defaultTowerRadius),
           sid_team: o_tower.sid_team,
           o_color: o_tower.o_color,
         }));

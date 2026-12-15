@@ -52,7 +52,7 @@ export class TowerBuilder {
   }
 
   public static updateInstances(o_towerMesh: Mesh, o_layout: IMapLayoutData): void {
-    const a_towers = o_layout.a_towers;
+    const a_towers = o_layout.a_towers.filter((o_tower) => o_tower.sid_kind !== 'focusar');
     if (a_towers.length === 0) {
       o_towerMesh.thinInstanceCount = 0;
       o_towerMesh.setEnabled(false);
@@ -60,7 +60,7 @@ export class TowerBuilder {
     }
     o_towerMesh.setEnabled(true);
 
-    const o_catScale = o_layout.o_objectScales?.towers;
+    const o_catScale = o_layout.o_objectScales?.o_tower ?? o_layout.o_objectScales?.towers;
     const f_catW = o_catScale?.f_width ?? 1.0;
     const f_catH = o_catScale?.f_height ?? 1.0;
 
@@ -122,7 +122,8 @@ export class TowerBuilder {
       return;
     }
 
-    const f_defaultRadius = o_layout.o_objectScales?.o_tower?.f_visionRadius ?? 14;
+    const f_defaultTowerRadius = o_layout.o_objectScales?.o_tower?.f_visionRadius ?? 14;
+    const f_defaultFocusarRadius = o_layout.o_objectScales?.o_focusar?.f_visionRadius ?? 16;
     const a_matrices = new Float32Array(a_towers.length * 16);
     const a_colors = new Float32Array(a_towers.length * 4);
     const o_scale = new Vector3(1, 1, 1);
@@ -132,6 +133,8 @@ export class TowerBuilder {
 
     for (let i_idx = 0; i_idx < a_towers.length; i_idx++) {
       const o_tower = a_towers[i_idx];
+      const f_defaultRadius =
+        o_tower.sid_kind === 'focusar' ? f_defaultFocusarRadius : f_defaultTowerRadius;
       const f_radius = o_tower.o_customScale?.f_visionRadius ?? f_defaultRadius;
       o_scale.set(f_radius, 1, f_radius);
       o_pos.set(o_tower.o_position.f_x, 0.06, o_tower.o_position.f_z);

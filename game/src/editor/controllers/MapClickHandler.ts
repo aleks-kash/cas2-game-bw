@@ -142,9 +142,10 @@ export class MapClickHandler {
         f_rotY: (f_x * 0.5) % (Math.PI * 2),
       });
       sid_addedLayer = 'rocks';
-    } else if (o_ctx.sid_mode === 'tower') {
+    } else if (o_ctx.sid_mode === 'tower' || o_ctx.sid_mode === 'focusar') {
       o_data.a_towers.push({
         sid_team: o_ctx.sid_team,
+        ...(o_ctx.sid_mode === 'focusar' ? { sid_kind: 'focusar' } : {}),
         o_position: { f_x, f_z },
         o_color: o_ctx.o_layout.getTeamColor(o_ctx.sid_team),
       });

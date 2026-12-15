@@ -1,7 +1,7 @@
-﻿import { IObjectScaleOverride } from '../../map/MapLayout';
+import { BuildingKind, IObjectScaleOverride } from '../../map/MapLayout';
 
 /**
- * 2D canvas preview for buildings (Tower) inside BuildingEditorOverlay.
+ * 2D canvas preview for buildings (Tower, Focusar) inside BuildingEditorOverlay.
  */
 export class BuildingPreviewCanvas {
   private readonly o_boxEl: HTMLDivElement;
@@ -9,12 +9,18 @@ export class BuildingPreviewCanvas {
   private readonly o_ctx: CanvasRenderingContext2D;
   private o_scale: IObjectScaleOverride;
   private sid_team: string;
+  private sid_kind: BuildingKind;
 
-  public constructor(o_initialScale?: IObjectScaleOverride, sid_initialTeam: string = 'sid_blue') {
+  public constructor(
+    o_initialScale?: IObjectScaleOverride,
+    sid_initialTeam: string = 'sid_blue',
+    sid_initialKind: BuildingKind = 'tower'
+  ) {
     this.o_scale = o_initialScale
       ? { f_width: o_initialScale.f_width, f_height: o_initialScale.f_height }
       : { f_width: 1, f_height: 1 };
     this.sid_team = sid_initialTeam;
+    this.sid_kind = sid_initialKind;
 
     this.o_boxEl = document.createElement('div');
 
@@ -36,9 +42,14 @@ export class BuildingPreviewCanvas {
     return this.o_boxEl;
   }
 
-  public update(o_scale: IObjectScaleOverride, sid_team: string): void {
+  public update(
+    o_scale: IObjectScaleOverride,
+    sid_team: string,
+    sid_kind: BuildingKind = this.sid_kind
+  ): void {
     this.o_scale = { f_width: o_scale.f_width, f_height: o_scale.f_height };
     this.sid_team = sid_team;
+    this.sid_kind = sid_kind;
     this.render();
   }
 
@@ -78,11 +89,64 @@ export class BuildingPreviewCanvas {
     }
 
     const f_cx = i_w * 0.5;
-    const f_groundY = i_h * 0.82;
+    const f_groundY = i_h * 0.86;
+    const o_colors = this.getTeamColor();
+
+    if (this.sid_kind === 'focusar') {
+      const f_baseW = Math.max(24, Math.min(78, 34 * this.o_scale.f_width));
+      const f_shaftH = Math.max(48, Math.min(118, 86 * this.o_scale.f_height));
+      const f_roofH = Math.max(20, Math.min(44, 30 * this.o_scale.f_height));
+
+      // Ground shadow
+      o_ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      o_ctx.beginPath();
+      o_ctx.ellipse(f_cx, f_groundY + 3, f_baseW * 0.85, 7, 0, 0, Math.PI * 2);
+      o_ctx.fill();
+
+      // Stepped pedestal
+      o_ctx.fillStyle = '#3b4254';
+      o_ctx.fillRect(f_cx - f_baseW * 0.65, f_groundY - 12, f_baseW * 1.3, 12);
+
+      // Tall slender mage spire shaft
+      o_ctx.fillStyle = o_colors.s_body;
+      o_ctx.beginPath();
+      o_ctx.moveTo(f_cx - f_baseW * 0.48, f_groundY - 12);
+      o_ctx.lineTo(f_cx + f_baseW * 0.48, f_groundY - 12);
+      o_ctx.lineTo(f_cx + f_baseW * 0.3, f_groundY - 12 - f_shaftH);
+      o_ctx.lineTo(f_cx - f_baseW * 0.3, f_groundY - 12 - f_shaftH);
+      o_ctx.closePath();
+      o_ctx.fill();
+
+      // Arcane collar
+      const f_collarY = f_groundY - 12 - f_shaftH;
+      o_ctx.fillStyle = '#cbd5e1';
+      o_ctx.fillRect(f_cx - f_baseW * 0.5, f_collarY - 7, f_baseW, 7);
+
+      // Tall pointed wizard roof
+      o_ctx.fillStyle = o_colors.s_roof;
+      o_ctx.beginPath();
+      o_ctx.moveTo(f_cx - f_baseW * 0.56, f_collarY - 7);
+      o_ctx.lineTo(f_cx + f_baseW * 0.56, f_collarY - 7);
+      o_ctx.lineTo(f_cx, f_collarY - 7 - f_roofH);
+      o_ctx.closePath();
+      o_ctx.fill();
+
+      // Floating arcane crystal
+      const f_crystalY = f_collarY - 14 - f_roofH;
+      o_ctx.fillStyle = '#e0f2fe';
+      o_ctx.beginPath();
+      o_ctx.moveTo(f_cx, f_crystalY - 11);
+      o_ctx.lineTo(f_cx + 6, f_crystalY);
+      o_ctx.lineTo(f_cx, f_crystalY + 11);
+      o_ctx.lineTo(f_cx - 6, f_crystalY);
+      o_ctx.closePath();
+      o_ctx.fill();
+      return;
+    }
+
     const f_bodyW = Math.max(18, Math.min(72, 26 * this.o_scale.f_width));
     const f_bodyH = Math.max(28, Math.min(110, 56 * this.o_scale.f_height));
     const f_roofH = Math.max(16, Math.min(48, 26 * this.o_scale.f_height));
-    const o_colors = this.getTeamColor();
 
     // Ground shadow
     o_ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';

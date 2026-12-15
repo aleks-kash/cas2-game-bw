@@ -131,8 +131,32 @@ export class SubEditorsController {
           };
           o_deps.o_layout.invalidateObstacleCache();
         },
-        fn_onPlaceTowerModeChange: (is_active: boolean): void => {
-          o_deps.fn_onModeChange(is_active ? 'tower' : 'move');
+        fn_onFocusarScaleChange: (o_scale): void => {
+          if (!o_deps.o_layout.o_data.o_objectScales) {
+            o_deps.o_layout.o_data.o_objectScales = {};
+          }
+          const is_prevImpassable =
+            o_deps.o_layout.o_data.o_objectScales.o_focusar?.is_impassable ?? true;
+          o_deps.o_layout.o_data.o_objectScales.o_focusar = {
+            ...o_scale,
+            is_impassable: o_scale.is_impassable ?? is_prevImpassable,
+          };
+          o_deps.o_layout.invalidateObstacleCache();
+          o_deps.o_mapWorld.rebuildLayer('towers');
+        },
+        fn_onFocusarBlockedChange: (is_blocked: boolean): void => {
+          if (!o_deps.o_layout.o_data.o_objectScales) {
+            o_deps.o_layout.o_data.o_objectScales = {};
+          }
+          const o_cur = o_deps.o_layout.o_data.o_objectScales.o_focusar ?? { f_width: 1, f_height: 1 };
+          o_deps.o_layout.o_data.o_objectScales.o_focusar = {
+            ...o_cur,
+            is_impassable: is_blocked,
+          };
+          o_deps.o_layout.invalidateObstacleCache();
+        },
+        fn_onPlaceTowerModeChange: (is_active: boolean, sid_kind): void => {
+          o_deps.fn_onModeChange(is_active ? sid_kind : 'move');
           if (!is_active) {
             this.o_towerGhostMesh.setEnabled(false);
           }
@@ -144,7 +168,9 @@ export class SubEditorsController {
       o_deps.o_layout.o_data.o_objectScales?.o_tower,
       o_deps.o_layout.o_data.o_objectScales?.o_tower?.is_impassable ?? true,
       o_deps.sid_initialTeam,
-      o_deps.o_layout.o_data.a_spells
+      o_deps.o_layout.o_data.a_spells,
+      o_deps.o_layout.o_data.o_objectScales?.o_focusar,
+      o_deps.o_layout.o_data.o_objectScales?.o_focusar?.is_impassable ?? true
     );
 
     this.o_magicOverlay = new MagicEditorOverlay(

@@ -44,6 +44,7 @@ export interface IMobSimulationContext {
   is_showDamageNumbers: boolean;
   is_showHitboxes: boolean;
   fn_onEntityRemoved?: (i_removedIdx: number) => void;
+  fn_onTeamDefeated?: (sid_team: string) => void;
 }
 
 export interface IMobSimulationStepResult {
@@ -258,14 +259,15 @@ export class MobSimulationSystem {
         let f_effectiveRange = f_attackRange;
         if (i_enemyTowerIdx >= 0) {
           const o_t = a_towers[i_enemyTowerIdx];
-          const f_towerW =
-            o_t.o_customScale?.f_width ??
-            o_ctx.o_layout.o_data.o_objectScales?.o_tower?.f_width ??
-            1.0;
+          const is_focusar = o_t.sid_kind === 'focusar';
+          const o_defaultScale = is_focusar
+            ? o_ctx.o_layout.o_data.o_objectScales?.o_focusar
+            : o_ctx.o_layout.o_data.o_objectScales?.o_tower;
+          const f_towerW = o_t.o_customScale?.f_width ?? o_defaultScale?.f_width ?? 1.0;
           const f_colR =
             o_t.o_customScale?.f_collisionRadius ??
-            o_ctx.o_layout.o_data.o_objectScales?.o_tower?.f_collisionRadius ??
-            2.2 * f_towerW;
+            o_defaultScale?.f_collisionRadius ??
+            (is_focusar ? 2.6 : 2.2) * f_towerW;
           f_effectiveRange = f_attackRange + f_colR + f_mobRadius;
         }
         if (f_enemyDist <= f_effectiveRange) {
@@ -298,25 +300,22 @@ export class MobSimulationSystem {
               o_tState.f_hp = Math.max(0, o_tState.f_hp - i_mobDamage);
               o_ctx.o_towerCombatManager.updateHealthBarVisual(o_tower, o_tState, o_ctx.is_showMobHealthBar);
               if (o_ctx.is_showDamageNumbers) {
+                const is_focusar = o_tower.sid_kind === 'focusar';
                 const f_towerH =
                   o_tower.o_customScale?.f_height ??
-                  o_ctx.o_layout.o_data.o_objectScales?.o_tower?.f_height ??
+                  (is_focusar
+                    ? o_ctx.o_layout.o_data.o_objectScales?.o_focusar?.f_height
+                    : o_ctx.o_layout.o_data.o_objectScales?.o_tower?.f_height) ??
                   1;
                 o_ctx.o_floatingDamageManager?.spawnDamageNumber(
                   o_tower.o_position.f_x,
-                  11.5 * f_towerH + 2.2,
+                  (is_focusar ? 13.0 : 11.5) * f_towerH + 2.2,
                   o_tower.o_position.f_z,
                   i_mobDamage
                 );
               }
               if (o_tState.f_hp <= 0) {
-                o_tState.o_fill?.dispose(false, false);
-                o_tState.o_bg?.dispose(false, false);
-                o_ctx.o_towerCombatManager.deleteState(o_tower);
-                o_ctx.o_towerCombatManager.spawnDestructionDebris(o_tower.o_position.f_x, o_tower.o_position.f_z, o_tower.o_color);
-                a_towers.splice(i_enemyTowerIdx, 1);
-                o_ctx.o_layout.invalidateObstacleCache();
-                o_ctx.o_mapWorld.updateTowerInstancesOnly();
+                this.handleBuildingDestroyed(o_tower, o_ctx);
               }
             }
           }
@@ -768,20 +767,7 @@ export class MobSimulationSystem {
                   );
                 }
                 if (o_tState.f_hp <= 0) {
-                  const i_curIdx = a_towers.indexOf(o_targetTower);
-                  if (i_curIdx >= 0) {
-                    o_tState.o_fill?.dispose(false, false);
-                    o_tState.o_bg?.dispose(false, false);
-                    o_ctx.o_towerCombatManager.deleteState(o_targetTower);
-                    o_ctx.o_towerCombatManager.spawnDestructionDebris(
-                      o_targetTower.o_position.f_x,
-                      o_targetTower.o_position.f_z,
-                      o_targetTower.o_color
-                    );
-                    a_towers.splice(i_curIdx, 1);
-                    o_ctx.o_layout.invalidateObstacleCache();
-                    o_ctx.o_mapWorld.updateTowerInstancesOnly();
-                  }
+                  this.handleBuildingDestroyed(o_targetTower, o_ctx);
                 }
               }
             );
@@ -836,5 +822,83 @@ export class MobSimulationSystem {
       f_mobVisionRadius,
       a_staticObs,
     };
+  }
+
+  private normalizeTeamId(sid_team: string): string {
+    return sid_team.startsWith('sid_') ? sid_team : `sid_${sid_team}`;
+  }
+
+  private handleBuildingDestroyed(
+    o_tower: import('../map/MapLayout').ITowerDefinition,
+    o_ctx: IMobSimulationContext
+  ): void {
+    const a_towers = o_ctx.o_layout.o_data.a_towers;
+    const i_idx = a_towers.indexOf(o_tower);
+    if (i_idx < 0) {
+      return;
+    }
+
+    const o_tState = o_ctx.o_towerCombatManager.getOrCreateState(o_tower);
+    o_tState.o_fill?.dispose(false, false);
+    o_tState.o_bg?.dispose(false, false);
+    o_ctx.o_towerCombatManager.deleteState(o_tower);
+    o_ctx.o_towerCombatManager.spawnDestructionDebris(
+      o_tower.o_position.f_x,
+      o_tower.o_position.f_z,
+      o_tower.o_color
+    );
+    a_towers.splice(i_idx, 1);
+
+    if (o_tower.sid_kind === 'focusar') {
+      this.triggerTeamDefeat(this.normalizeTeamId(o_tower.sid_team), o_ctx);
+    }
+
+    o_ctx.o_layout.invalidateObstacleCache();
+    o_ctx.o_mapWorld.updateTowerInstancesOnly();
+  }
+
+  private triggerTeamDefeat(sid_defeatedTeam: string, o_ctx: IMobSimulationContext): void {
+    // Kill all mobs belonging to the defeated team
+    for (const o_ent of o_ctx.a_placedEntities) {
+      const sid_entTeam = this.normalizeTeamId(o_ent.sid_team);
+      if (sid_entTeam === sid_defeatedTeam && (o_ent.f_hp ?? 1) > 0) {
+        o_ent.f_hp = 0;
+        if (o_ent.o_view instanceof FootmanView) {
+          o_ent.o_view.setHealthBarVisible(false, 0);
+        }
+      }
+    }
+
+    // Kill player hero if they belong to the defeated team
+    if (sid_defeatedTeam === 'sid_blue' && (o_ctx.f_heroHp ?? 0) > 0) {
+      o_ctx.f_heroHp = 0;
+      o_ctx.o_heroRef.setHealthBarVisible(false, 0);
+    }
+
+    // Destroy all remaining buildings belonging to the defeated team
+    const a_towers = o_ctx.o_layout.o_data.a_towers;
+    for (let i_idx = a_towers.length - 1; i_idx >= 0; i_idx -= 1) {
+      const o_otherTower = a_towers[i_idx];
+      if (this.normalizeTeamId(o_otherTower.sid_team) !== sid_defeatedTeam) {
+        continue;
+      }
+      const o_otherState = o_ctx.o_towerCombatManager.getOrCreateState(o_otherTower);
+      o_otherState.o_fill?.dispose(false, false);
+      o_otherState.o_bg?.dispose(false, false);
+      o_ctx.o_towerCombatManager.deleteState(o_otherTower);
+      o_ctx.o_towerCombatManager.spawnDestructionDebris(
+        o_otherTower.o_position.f_x,
+        o_otherTower.o_position.f_z,
+        o_otherTower.o_color
+      );
+      a_towers.splice(i_idx, 1);
+    }
+
+    o_ctx.fn_onTeamDefeated?.(sid_defeatedTeam);
+    window.dispatchEvent(
+      new CustomEvent('team_defeated', {
+        detail: { sid_team: sid_defeatedTeam },
+      })
+    );
   }
 }

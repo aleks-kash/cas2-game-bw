@@ -201,8 +201,11 @@ export interface ILaneDefinition {
   a_sideWidths?: ISideWidths[];
 }
 
+export type BuildingKind = 'tower' | 'focusar';
+
 export interface ITowerDefinition {
   sid_team: string;
+  sid_kind?: BuildingKind;
   o_position: IMapPoint;
   o_color: IRgbColor;
   o_customScale?: IObjectScaleOverride;
@@ -261,7 +264,7 @@ export interface IMapSaveData {
   a_lanes: ILaneDefinition[];
   a_riverPoints: IMapPoint[];
   a_riverSideWidths?: ISideWidths[];
-  a_towers: { sid_team: string; o_position: IMapPoint; o_customScale?: IObjectScaleOverride }[];
+  a_towers: { sid_team: string; sid_kind?: BuildingKind; o_position: IMapPoint; o_customScale?: IObjectScaleOverride }[];
   a_camps: ICampDefinition[];
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
@@ -730,6 +733,7 @@ export class MapLayout {
   private hydrateTowers(
     a_savedTowers: readonly {
       sid_team: string;
+      sid_kind?: BuildingKind;
       o_position: IMapPoint;
       o_customScale?: IObjectScaleOverride;
     }[],
@@ -737,6 +741,7 @@ export class MapLayout {
   ): ITowerDefinition[] {
     return a_savedTowers.map((o_tower) => ({
       sid_team: o_tower.sid_team,
+      sid_kind: o_tower.sid_kind,
       o_position: { f_x: o_tower.o_position.f_x, f_z: o_tower.o_position.f_z },
       o_color: this.getTeamColor(o_tower.sid_team, a_bases),
       o_customScale: cloneScaleOverride(o_tower.o_customScale),
@@ -866,6 +871,7 @@ export class MapLayout {
         : undefined,
       a_towers: this.o_data.a_towers.map((o_tower) => ({
         sid_team: o_tower.sid_team,
+        ...(o_tower.sid_kind ? { sid_kind: o_tower.sid_kind } : {}),
         o_position: {
           f_x: Number(o_tower.o_position.f_x.toFixed(2)),
           f_z: Number(o_tower.o_position.f_z.toFixed(2)),
@@ -977,7 +983,31 @@ export class MapLayout {
 
     collect('trees', 1.1, this.o_data.a_trees);
     collect('rocks', 1.2, this.o_data.a_rocks);
-    collect('towers', 2.2, this.o_data.a_towers);
+    collect(
+      'towers',
+      2.2,
+      this.o_data.a_towers.filter((o_tower) => o_tower.sid_kind !== 'focusar')
+    );
+    const o_focusarCat = o_scales?.o_focusar;
+    const f_focusarCatW = o_focusarCat?.f_width ?? 1.0;
+    const is_focusarCatImpassable = o_focusarCat?.is_impassable ?? true;
+    for (const o_tower of this.o_data.a_towers) {
+      if (o_tower.sid_kind !== 'focusar') {
+        continue;
+      }
+      const is_impassable = o_tower.o_customScale?.is_impassable ?? is_focusarCatImpassable;
+      if (!is_impassable) {
+        continue;
+      }
+      const f_w = o_tower.o_customScale?.f_width ?? f_focusarCatW;
+      const f_radius =
+        o_tower.o_customScale?.f_collisionRadius ?? o_focusarCat?.f_collisionRadius ?? 2.6 * f_w;
+      a_obstacles.push({
+        f_x: o_tower.o_position.f_x,
+        f_z: o_tower.o_position.f_z,
+        f_radius,
+      });
+    }
     collect('camps', 2.4, this.o_data.a_camps);
     collect('bases', 6.5, this.o_data.a_bases);
     collect('grass', 0.6, this.o_data.a_grass);

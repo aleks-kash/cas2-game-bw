@@ -2,6 +2,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { SeededRandom } from '../core/SeededRandom';
 import { BaseStubBuilder } from './BaseStubBuilder';
+import { FocusarBuilder } from './FocusarBuilder';
 import { LaneBuilder } from './LaneBuilder';
 import { MapLayout } from './MapLayout';
 import { NeutralCampBuilder } from './NeutralCampBuilder';
@@ -33,6 +34,7 @@ export class MapWorld {
   private a_riverMeshes: Mesh[];
   private a_campMeshes: Mesh[];
   private o_towerMesh: Mesh | null;
+  private o_focusarMesh: Mesh | null;
   private o_towerVisionMesh: Mesh | null;
   private o_treeMesh: Mesh | null;
   private o_rockMesh: Mesh | null;
@@ -47,6 +49,7 @@ export class MapWorld {
     this.a_riverMeshes = [];
     this.a_campMeshes = [];
     this.o_towerMesh = null;
+    this.o_focusarMesh = null;
     this.o_towerVisionMesh = null;
     this.o_treeMesh = null;
     this.o_rockMesh = null;
@@ -58,6 +61,7 @@ export class MapWorld {
     this.o_splatmap = TerrainBuilder.build(this.o_scene, this.o_layout.o_data, o_rng);
 
     this.o_towerMesh = TowerBuilder.createMesh(this.o_scene, this.o_layout.o_data);
+    this.o_focusarMesh = FocusarBuilder.createMesh(this.o_scene, this.o_layout.o_data);
     this.o_towerVisionMesh = TowerBuilder.buildVisionRings(this.o_scene, this.o_layout.o_data);
     this.o_treeMesh = VegetationScatterer.createTreeMesh(this.o_scene, this.o_layout.o_data);
     this.o_rockMesh = VegetationScatterer.createRockMesh(this.o_scene, this.o_layout.o_data);
@@ -77,9 +81,12 @@ export class MapWorld {
   public updateTowerInstancesOnly(): void {
     if (this.o_towerMesh) {
       TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
-      if (this.o_towerVisionMesh) {
-        TowerBuilder.updateVisionInstances(this.o_towerVisionMesh, this.o_layout.o_data);
-      }
+    }
+    if (this.o_focusarMesh) {
+      FocusarBuilder.updateInstances(this.o_focusarMesh, this.o_layout.o_data);
+    }
+    if (this.o_towerVisionMesh) {
+      TowerBuilder.updateVisionInstances(this.o_towerVisionMesh, this.o_layout.o_data);
     }
   }
 
@@ -111,8 +118,13 @@ export class MapWorld {
       this.a_campMeshes = NeutralCampBuilder.build(this.o_scene, this.o_layout.o_data);
     }
 
-    if ((sid_layer === 'all' || sid_layer === 'towers') && this.o_towerMesh) {
-      TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
+    if (sid_layer === 'all' || sid_layer === 'towers') {
+      if (this.o_towerMesh) {
+        TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
+      }
+      if (this.o_focusarMesh) {
+        FocusarBuilder.updateInstances(this.o_focusarMesh, this.o_layout.o_data);
+      }
       if (this.o_towerVisionMesh) {
         TowerBuilder.updateVisionInstances(this.o_towerVisionMesh, this.o_layout.o_data);
       }

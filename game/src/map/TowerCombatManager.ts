@@ -49,6 +49,7 @@ interface ITowerDebrisPiece {
 }
 
 export interface ITowerLike {
+  sid_kind?: 'tower' | 'focusar';
   o_position: { f_x: number; f_z: number };
   o_customScale?: { i_maxHp?: number; f_height?: number };
 }
@@ -77,10 +78,11 @@ export class TowerCombatManager {
   public getOrCreateState(o_tower: ITowerLike): ITowerCombatState {
     let o_state = this.o_towerCombatMap.get(o_tower);
     if (!o_state) {
-      const f_maxHp =
-        o_tower.o_customScale?.i_maxHp ??
-        this.o_layout.o_data.o_objectScales?.o_tower?.i_maxHp ??
-        1500;
+      const is_focusar = o_tower.sid_kind === 'focusar';
+      const f_defaultHp = is_focusar
+        ? this.o_layout.o_data.o_objectScales?.o_focusar?.i_maxHp ?? 3000
+        : this.o_layout.o_data.o_objectScales?.o_tower?.i_maxHp ?? 1500;
+      const f_maxHp = o_tower.o_customScale?.i_maxHp ?? f_defaultHp;
       o_state = { f_hp: f_maxHp, f_maxHp, f_attackCooldown: 0, o_bg: null, o_fill: null };
       this.o_towerCombatMap.set(o_tower, o_state);
     }
@@ -119,13 +121,17 @@ export class TowerCombatManager {
         o_fillMat.disableLighting = true;
         this.o_towerHpFillMat = o_fillMat;
       }
+      const is_focusar = o_tower.sid_kind === 'focusar';
       const f_h =
         o_tower.o_customScale?.f_height ??
-        this.o_layout.o_data.o_objectScales?.o_tower?.f_height ??
+        (is_focusar
+          ? this.o_layout.o_data.o_objectScales?.o_focusar?.f_height
+          : this.o_layout.o_data.o_objectScales?.o_tower?.f_height) ??
         1;
-      const o_bg = MeshBuilder.CreatePlane('tower_hp_bg', { width: 2.6, height: 0.24 }, this.o_scene);
+      const f_barY = is_focusar ? 13.0 * f_h + 1.4 : 11.5 * f_h + 2.0;
+      const o_bg = MeshBuilder.CreatePlane('tower_hp_bg', { width: is_focusar ? 3.2 : 2.6, height: 0.24 }, this.o_scene);
       o_bg.material = this.o_towerHpBgMat;
-      o_bg.position.set(o_tower.o_position.f_x, 11.5 * f_h + 2.0, o_tower.o_position.f_z);
+      o_bg.position.set(o_tower.o_position.f_x, f_barY, o_tower.o_position.f_z);
       o_bg.billboardMode = Mesh.BILLBOARDMODE_ALL;
       o_bg.isPickable = false;
 
@@ -148,6 +154,9 @@ export class TowerCombatManager {
 
   public syncAllHealthBars(is_visible: boolean): void {
     for (const o_tower of this.o_layout.o_data.a_towers) {
+      if (o_tower.sid_kind === 'focusar') {
+        continue;
+      }
       const o_state = this.getOrCreateState(o_tower);
       this.updateHealthBarVisual(o_tower, o_state, is_visible);
     }
@@ -275,6 +284,9 @@ export class TowerCombatManager {
     const a_spells = this.o_layout.o_data.a_spells;
 
     for (const o_tower of this.o_layout.o_data.a_towers) {
+      if (o_tower.sid_kind === 'focusar') {
+        continue;
+      }
       const o_state = this.getOrCreateState(o_tower);
       if (o_state.f_hp <= 0) {
         continue;
