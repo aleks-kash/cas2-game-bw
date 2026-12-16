@@ -18,7 +18,7 @@ export interface ISimulatedEntity {
   f_x: number;
   f_z: number;
   o_view: FootmanView | HeroView;
-  a_waypoints?: { f_x: number; f_z: number }[];
+  a_waypoints?: { f_x: number; f_z: number; is_avoidance?: boolean }[];
   i_waypointIdx?: number;
   f_waypointRadius?: number;
   f_hp?: number;
@@ -359,10 +359,13 @@ export class MobSimulationSystem {
             a_staticObs
           );
           if (a_subPath.length > 1) {
-            const a_inserted: { f_x: number; f_z: number }[] = a_subPath.map((o_pt) => ({
-              f_x: o_pt.f_x,
-              f_z: o_pt.f_z,
-            }));
+            const a_inserted: { f_x: number; f_z: number; is_avoidance?: boolean }[] = a_subPath.map(
+              (o_pt, i_subIdx) => ({
+                f_x: o_pt.f_x,
+                f_z: o_pt.f_z,
+                is_avoidance: i_subIdx < a_subPath.length - 1 ? true : o_wp.is_avoidance,
+              })
+            );
             o_ent.a_waypoints.splice(o_ent.i_waypointIdx, 1, ...a_inserted);
             continue;
           }
@@ -583,19 +586,9 @@ export class MobSimulationSystem {
         if (f_mDistSq < f_minMobDistSq) {
           if (f_mDistSq > 0.00000001) {
             const f_mDist = Math.sqrt(f_mDistSq);
-            const is_ally = o_other.sid_team === o_ent.sid_team;
-            if (is_ally) {
-              const is_forwardPriority =
-                (o_ent.i_waypointIdx ?? 0) > (o_other.i_waypointIdx ?? 0);
-              const f_pushRatio = is_forwardPriority ? 0.25 : 0.45;
-              const f_overlap = (f_minMobDist - f_mDist) * f_pushRatio;
-              f_nextX += (f_mx / f_mDist) * f_overlap;
-              f_nextZ += (f_mz / f_mDist) * f_overlap;
-            } else {
-              const f_push = f_minMobDist / f_mDist;
-              f_nextX = o_other.f_x + f_mx * f_push;
-              f_nextZ = o_other.f_z + f_mz * f_push;
-            }
+            const f_push = f_minMobDist / f_mDist;
+            f_nextX = o_other.f_x + f_mx * f_push;
+            f_nextZ = o_other.f_z + f_mz * f_push;
             // Tangent slide around other mobs so they don't deadlock head-on
             const f_tx = -f_mz / f_mDist;
             const f_tz = f_mx / f_mDist;
@@ -653,19 +646,6 @@ export class MobSimulationSystem {
           continue;
         }
         const o_other = o_ctx.a_placedEntities[i_j];
-        if (o_other.sid_team === o_ent.sid_team) {
-          if ((o_ent.i_waypointIdx ?? 0) > (o_other.i_waypointIdx ?? 0)) {
-            continue;
-          }
-          const f_otherDirX = o_other.f_smoothDirX ?? f_dirX;
-          const f_otherDirZ = o_other.f_smoothDirZ ?? f_dirZ;
-          const f_dirDot =
-            (o_ent.f_smoothDirX ?? f_dirX) * f_otherDirX +
-            (o_ent.f_smoothDirZ ?? f_dirZ) * f_otherDirZ;
-          if (f_dirDot > 0.2) {
-            continue;
-          }
-        }
         const f_newMx = f_nextX - o_other.f_x;
         const f_newMz = f_nextZ - o_other.f_z;
         const f_newMDistSq = f_newMx * f_newMx + f_newMz * f_newMz;

@@ -1,6 +1,7 @@
 export interface IWaypointPoint {
   f_x: number;
   f_z: number;
+  is_avoidance?: boolean;
 }
 
 export interface IWaypointTrackedEntity {
@@ -27,6 +28,7 @@ export interface IWaypointDirectionResult {
  */
 export class MobWaypointHelper {
   public static readonly f_FINAL_ARRIVAL_RADIUS = 2.6;
+  public static readonly f_AVOIDANCE_ARRIVAL_RADIUS = 1.2;
   public static readonly f_INTERMEDIATE_ARRIVAL_RADIUS = 4.5;
   public static readonly f_CORRIDOR_HALF_WIDTH = 8.0;
   public static readonly f_CROWD_SKIP_RADIUS = 7.5;
@@ -96,6 +98,10 @@ export class MobWaypointHelper {
     i_waypointIdx: number,
     f_customRadius?: number
   ): boolean {
+    const o_curWp = a_waypoints[i_waypointIdx];
+    if (o_curWp?.is_avoidance) {
+      return f_distToCur < MobWaypointHelper.f_AVOIDANCE_ARRIVAL_RADIUS;
+    }
     const is_final = i_waypointIdx >= a_waypoints.length - 1;
     if (is_final) {
       return f_distToCur < MobWaypointHelper.f_FINAL_ARRIVAL_RADIUS;
@@ -107,7 +113,7 @@ export class MobWaypointHelper {
     return MobWaypointHelper.hasCrossedWaypointGate(
       f_mobX,
       f_mobZ,
-      a_waypoints[i_waypointIdx],
+      o_curWp,
       a_waypoints[i_waypointIdx + 1],
       f_customRadius
     );
@@ -130,6 +136,9 @@ export class MobWaypointHelper {
   ): IWaypointDirectionResult {
     const f_baseDirX = f_dist > 0.0001 ? f_dx / f_dist : 0;
     const f_baseDirZ = f_dist > 0.0001 ? f_dz / f_dist : 0;
+    if (a_waypoints[i_waypointIdx]?.is_avoidance) {
+      return { f_dirX: f_baseDirX, f_dirZ: f_baseDirZ };
+    }
     const is_intermediate = i_waypointIdx < a_waypoints.length - 1;
     const f_crowdSkipRadius = MobWaypointHelper.getCrowdSkipRadius(f_customRadius);
     if (!is_intermediate || f_dist >= f_crowdSkipRadius) {
