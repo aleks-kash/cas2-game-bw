@@ -1,10 +1,11 @@
-﻿import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { LinesMesh } from '@babylonjs/core/Meshes/linesMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
+import { MobWaypointHelper } from '../../mob/MobWaypointHelper';
 
 /**
  * Manages editor 3D route/waypoint visuals.
@@ -32,7 +33,8 @@ export class EditorVisualsManager {
   public rebuildEventRouteVisuals(
     is_visible: boolean,
     o_spawnCoords: { f_x: number; f_z: number } | undefined,
-    a_waypoints: readonly { f_x: number; f_z: number }[]
+    a_waypoints: readonly { f_x: number; f_z: number }[],
+    f_waypointRadius?: number
   ): void {
     this.clearEventRouteVisuals();
     if (!is_visible) {
@@ -44,9 +46,16 @@ export class EditorVisualsManager {
       a_linePoints.push(new Vector3(o_spawnCoords.f_x, 0.2, o_spawnCoords.f_z));
     }
 
+    const f_effectiveRadius = MobWaypointHelper.getEffectiveArrivalRadius(f_waypointRadius);
+
     const o_wpMat = new StandardMaterial('event_wp_mat', this.o_scene);
     o_wpMat.diffuseColor = new Color3(0.05, 0.05, 0.05);
     o_wpMat.emissiveColor = new Color3(0.02, 0.02, 0.02);
+
+    const o_ringMat = new StandardMaterial('event_wp_radius_mat', this.o_scene);
+    o_ringMat.diffuseColor = new Color3(0.22, 0.74, 0.97);
+    o_ringMat.emissiveColor = new Color3(0.15, 0.6, 0.9);
+    o_ringMat.alpha = 0.7;
 
     a_waypoints.forEach((o_wp, i_idx) => {
       const o_wpMesh = MeshBuilder.CreateCylinder(
@@ -58,6 +67,17 @@ export class EditorVisualsManager {
       o_wpMesh.material = o_wpMat;
       o_wpMesh.isPickable = false;
       this.a_eventWaypointMeshes.push(o_wpMesh);
+
+      const o_radiusRing = MeshBuilder.CreateTorus(
+        `event_wp_radius_${i_idx}`,
+        { diameter: f_effectiveRadius * 2, thickness: 0.14, tessellation: 40 },
+        this.o_scene
+      );
+      o_radiusRing.position.set(o_wp.f_x, 0.1, o_wp.f_z);
+      o_radiusRing.material = o_ringMat;
+      o_radiusRing.isPickable = false;
+      this.a_eventWaypointMeshes.push(o_radiusRing);
+
       a_linePoints.push(new Vector3(o_wp.f_x, 0.2, o_wp.f_z));
     });
 

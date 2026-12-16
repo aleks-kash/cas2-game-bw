@@ -1,3 +1,5 @@
+import { MobWaypointHelper } from '../../mob/MobWaypointHelper';
+
 export interface ISpawnPointMob {
   sid_id: string;
   text_name: string;
@@ -21,6 +23,7 @@ export interface ISpawnPointConfig {
   a_mobs: ISpawnPointMob[];
   sid_action: 'none' | 'run_to_point';
   a_waypoints: ISpawnPointWaypoint[];
+  f_waypointRadius?: number;
 }
 
 export interface IEventEditorOverlayCallbacks {
@@ -34,7 +37,8 @@ export interface IEventEditorOverlayCallbacks {
   fn_onPickWaypoint?: () => void;
   fn_onWaypointsChange?: (
     a_waypoints: ISpawnPointWaypoint[],
-    o_spawnCoords: { f_x: number; f_z: number } | null
+    o_spawnCoords: { f_x: number; f_z: number } | null,
+    f_waypointRadius?: number
   ) => void;
   fn_onSpawnRadiusChange?: (
     f_radius: number,
@@ -68,6 +72,7 @@ export class EventEditorOverlay {
   private readonly a_spawnPoints: ISpawnPointConfig[];
   private a_selectedMobsRef: { sid_id: string; text_name: string; i_count: number }[];
   private a_waypointsRef: ISpawnPointWaypoint[];
+  private f_waypointRadiusRef: number;
   private fn_renderWaypoints: () => void;
   private fn_updateWaypointBtnState: () => void;
   private fn_loadConfigToForm: (o_cfg: ISpawnPointConfig) => void;
@@ -85,6 +90,7 @@ export class EventEditorOverlay {
     this.a_spawnPoints = [];
     this.a_selectedMobsRef = [];
     this.a_waypointsRef = [];
+    this.f_waypointRadiusRef = MobWaypointHelper.f_INTERMEDIATE_ARRIVAL_RADIUS;
     this.fn_renderWaypoints = (): void => {};
     this.fn_updateWaypointBtnState = (): void => {};
     this.fn_loadConfigToForm = (): void => {};
@@ -686,6 +692,46 @@ export class EventEditorOverlay {
     o_waypointWarningEl.style.color = '#ff8a8a';
     o_addWaypointRow.appendChild(o_waypointWarningEl);
 
+    const o_wpRadiusWrap = document.createElement('div');
+    o_wpRadiusWrap.style.display = 'flex';
+    o_wpRadiusWrap.style.alignItems = 'center';
+    o_wpRadiusWrap.style.gap = '8px';
+    o_wpRadiusWrap.style.marginLeft = 'auto';
+
+    const o_wpRadiusLabel = document.createElement('span');
+    o_wpRadiusLabel.textContent = 'Радиус точки:';
+    o_wpRadiusLabel.style.fontSize = '12px';
+    o_wpRadiusLabel.style.color = '#cbd5e1';
+
+    const o_wpRadiusRange = document.createElement('input');
+    o_wpRadiusRange.type = 'range';
+    o_wpRadiusRange.min = '1.5';
+    o_wpRadiusRange.max = '15';
+    o_wpRadiusRange.step = '0.5';
+    o_wpRadiusRange.value = String(this.f_waypointRadiusRef);
+    o_wpRadiusRange.style.width = '120px';
+    o_wpRadiusRange.style.cursor = 'pointer';
+
+    const o_wpRadiusVal = document.createElement('span');
+    o_wpRadiusVal.textContent = this.f_waypointRadiusRef.toFixed(1);
+    o_wpRadiusVal.style.fontSize = '12px';
+    o_wpRadiusVal.style.minWidth = '30px';
+    o_wpRadiusVal.style.textAlign = 'right';
+    o_wpRadiusVal.style.color = '#38bdf8';
+
+    o_wpRadiusRange.addEventListener('input', () => {
+      const f_val = Number(o_wpRadiusRange.value);
+      this.f_waypointRadiusRef = MobWaypointHelper.getEffectiveArrivalRadius(f_val);
+      o_wpRadiusVal.textContent = this.f_waypointRadiusRef.toFixed(1);
+      this.syncActiveSpawnFromForm();
+      this.notifyWaypointsChanged();
+    });
+
+    o_wpRadiusWrap.appendChild(o_wpRadiusLabel);
+    o_wpRadiusWrap.appendChild(o_wpRadiusRange);
+    o_wpRadiusWrap.appendChild(o_wpRadiusVal);
+    o_addWaypointRow.appendChild(o_wpRadiusWrap);
+
     o_waypointsBody.appendChild(o_addWaypointRow);
 
     this.fn_updateWaypointBtnState = (): void => {
@@ -896,6 +942,9 @@ export class EventEditorOverlay {
       }
       renderMobLists();
       this.a_waypointsRef = [];
+      this.f_waypointRadiusRef = MobWaypointHelper.f_INTERMEDIATE_ARRIVAL_RADIUS;
+      o_wpRadiusRange.value = String(this.f_waypointRadiusRef);
+      o_wpRadiusVal.textContent = this.f_waypointRadiusRef.toFixed(1);
       this.fn_renderWaypoints();
       this.fn_updateWaypointBtnState();
       this.notifyWaypointsChanged();
@@ -957,6 +1006,9 @@ export class EventEditorOverlay {
       });
       renderMobLists();
       this.a_waypointsRef = (o_cfg.a_waypoints ?? []).map((o_wp) => ({ ...o_wp }));
+      this.f_waypointRadiusRef = MobWaypointHelper.getEffectiveArrivalRadius(o_cfg.f_waypointRadius);
+      o_wpRadiusRange.value = String(this.f_waypointRadiusRef);
+      o_wpRadiusVal.textContent = this.f_waypointRadiusRef.toFixed(1);
       this.fn_renderWaypoints();
       this.notifyWaypointsChanged();
     };
@@ -1012,7 +1064,8 @@ export class EventEditorOverlay {
     const o_spawnCoords = o_active ? { f_x: o_active.f_x, f_z: o_active.f_z } : null;
     this.o_callbacks.fn_onWaypointsChange?.(
       this.a_waypointsRef.map((o_wp) => ({ ...o_wp })),
-      o_spawnCoords
+      o_spawnCoords,
+      this.f_waypointRadiusRef
     );
   }
 
@@ -1087,6 +1140,7 @@ export class EventEditorOverlay {
       sid_team: this.sid_selectedTeam,
       sid_action: o_actRadio?.value === 'run_to_point' ? 'run_to_point' : 'none',
       a_waypoints: this.a_waypointsRef.map((o_wp) => ({ ...o_wp })),
+      f_waypointRadius: this.f_waypointRadiusRef,
     };
   }
 

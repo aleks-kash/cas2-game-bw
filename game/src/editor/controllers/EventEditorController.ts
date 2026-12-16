@@ -117,9 +117,10 @@ export class EventEditorController {
       },
       fn_onWaypointsChange: (
         a_waypoints: ISpawnPointWaypoint[],
-        o_spawnCoords: { f_x: number; f_z: number } | null
+        o_spawnCoords: { f_x: number; f_z: number } | null,
+        f_waypointRadius?: number
       ): void => {
-        this.rebuildRouteVisuals(a_waypoints, o_spawnCoords);
+        this.rebuildRouteVisuals(a_waypoints, o_spawnCoords, f_waypointRadius);
       },
       fn_onSpawnRadiusChange: (
         f_radius: number,
@@ -216,7 +217,11 @@ export class EventEditorController {
     const a_spawns = this.o_overlay.getSpawnPoints();
     const o_first = a_spawns[0];
     if (o_first && o_first.a_waypoints && o_first.a_waypoints.length > 0) {
-      this.rebuildRouteVisuals(o_first.a_waypoints, { f_x: o_first.f_x, f_z: o_first.f_z });
+      this.rebuildRouteVisuals(
+        o_first.a_waypoints,
+        { f_x: o_first.f_x, f_z: o_first.f_z },
+        o_first.f_waypointRadius
+      );
     }
   }
 
@@ -329,12 +334,14 @@ export class EventEditorController {
 
   public rebuildRouteVisuals(
     a_waypoints: ISpawnPointWaypoint[],
-    o_spawnCoords: { f_x: number; f_z: number } | null
+    o_spawnCoords: { f_x: number; f_z: number } | null,
+    f_waypointRadius?: number
   ): void {
     this.o_visualsManager.rebuildEventRouteVisuals(
       this.is_open || this.fn_isDevModeOpen(),
       o_spawnCoords ?? undefined,
-      a_waypoints
+      a_waypoints,
+      f_waypointRadius
     );
   }
 
@@ -378,7 +385,11 @@ export class EventEditorController {
     }
     const o_first = a_savedSpawns[0];
     if (is_show && o_first && o_first.a_waypoints && o_first.a_waypoints.length > 0) {
-      this.rebuildRouteVisuals(o_first.a_waypoints, { f_x: o_first.f_x, f_z: o_first.f_z });
+      this.rebuildRouteVisuals(
+        o_first.a_waypoints,
+        { f_x: o_first.f_x, f_z: o_first.f_z },
+        o_first.f_waypointRadius
+      );
     }
   }
 

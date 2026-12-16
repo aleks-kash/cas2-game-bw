@@ -8,6 +8,7 @@ export interface IWaypointTrackedEntity {
   f_z: number;
   a_waypoints?: IWaypointPoint[];
   i_waypointIdx?: number;
+  f_waypointRadius?: number;
   f_stuckSeconds?: number;
   f_stuckAnchorX?: number;
   f_stuckAnchorZ?: number;
@@ -36,6 +37,24 @@ export class MobWaypointHelper {
   public static readonly f_FINAL_STUCK_SECONDS = 5.0;
 
   /**
+   * Возвращает эффективный радиус достижения промежуточной контрольной точки.
+   */
+  public static getEffectiveArrivalRadius(f_customRadius?: number): number {
+    if (f_customRadius !== undefined && Number.isFinite(f_customRadius) && f_customRadius > 0) {
+      return f_customRadius;
+    }
+    return MobWaypointHelper.f_INTERMEDIATE_ARRIVAL_RADIUS;
+  }
+
+  /**
+   * Возвращает расширенный радиус зоны толкучки (пропуск вейпоинта и сглаживание входа).
+   */
+  public static getCrowdSkipRadius(f_customRadius?: number): number {
+    const f_arrival = MobWaypointHelper.getEffectiveArrivalRadius(f_customRadius);
+    return f_arrival + 3.0;
+  }
+
+  /**
    * Проверяет, пересёк ли моб контрольную линию (ворота) текущего промежуточного вейпоинта
    * в пределах ширины коридора.
    */
@@ -43,7 +62,8 @@ export class MobWaypointHelper {
     f_mobX: number,
     f_mobZ: number,
     o_curWp: IWaypointPoint,
-    o_nextWp: IWaypointPoint
+    o_nextWp: IWaypointPoint,
+    f_customRadius?: number
   ): boolean {
     const f_segX = o_nextWp.f_x - o_curWp.f_x;
     const f_segZ = o_nextWp.f_z - o_curWp.f_z;
@@ -51,16 +71,18 @@ export class MobWaypointHelper {
     if (f_segLen < 0.001) {
       return false;
     }
+    const f_arrival = MobWaypointHelper.getEffectiveArrivalRadius(f_customRadius);
+    const f_corridorHalfWidth = Math.max(f_arrival * 1.6, 4.0);
     const f_dirX = f_segX / f_segLen;
     const f_dirZ = f_segZ / f_segLen;
     const f_relX = f_mobX - o_curWp.f_x;
     const f_relZ = f_mobZ - o_curWp.f_z;
     const f_along = f_relX * f_dirX + f_relZ * f_dirZ;
-    if (f_along < 0 || f_along > f_segLen + MobWaypointHelper.f_CORRIDOR_HALF_WIDTH) {
+    if (f_along < 0 || f_along > f_segLen + f_corridorHalfWidth) {
       return false;
     }
     const f_perpDist = Math.abs(f_relX * -f_dirZ + f_relZ * f_dirX);
-    return f_perpDist <= MobWaypointHelper.f_CORRIDOR_HALF_WIDTH;
+    return f_perpDist <= f_corridorHalfWidth;
   }
 
   /**
@@ -71,20 +93,23 @@ export class MobWaypointHelper {
     f_mobZ: number,
     f_distToCur: number,
     a_waypoints: readonly IWaypointPoint[],
-    i_waypointIdx: number
+    i_waypointIdx: number,
+    f_customRadius?: number
   ): boolean {
     const is_final = i_waypointIdx >= a_waypoints.length - 1;
     if (is_final) {
       return f_distToCur < MobWaypointHelper.f_FINAL_ARRIVAL_RADIUS;
     }
-    if (f_distToCur < MobWaypointHelper.f_INTERMEDIATE_ARRIVAL_RADIUS) {
+    const f_arrivalRadius = MobWaypointHelper.getEffectiveArrivalRadius(f_customRadius);
+    if (f_distToCur < f_arrivalRadius) {
       return true;
     }
     return MobWaypointHelper.hasCrossedWaypointGate(
       f_mobX,
       f_mobZ,
       a_waypoints[i_waypointIdx],
-      a_waypoints[i_waypointIdx + 1]
+      a_waypoints[i_waypointIdx + 1],
+      f_customRadius
     );
   }
 
@@ -100,12 +125,14 @@ export class MobWaypointHelper {
     f_dz: number,
     f_dist: number,
     a_waypoints: readonly IWaypointPoint[],
-    i_waypointIdx: number
+    i_waypointIdx: number,
+    f_customRadius?: number
   ): IWaypointDirectionResult {
     const f_baseDirX = f_dist > 0.0001 ? f_dx / f_dist : 0;
     const f_baseDirZ = f_dist > 0.0001 ? f_dz / f_dist : 0;
     const is_intermediate = i_waypointIdx < a_waypoints.length - 1;
-    if (!is_intermediate || f_dist >= MobWaypointHelper.f_CROWD_SKIP_RADIUS) {
+    const f_crowdSkipRadius = MobWaypointHelper.getCrowdSkipRadius(f_customRadius);
+    if (!is_intermediate || f_dist >= f_crowdSkipRadius) {
       return { f_dirX: f_baseDirX, f_dirZ: f_baseDirZ };
     }
     const o_nextWp = a_waypoints[i_waypointIdx + 1];
@@ -117,7 +144,7 @@ export class MobWaypointHelper {
     }
     const f_nextDirX = f_nextDx / f_nextDist;
     const f_nextDirZ = f_nextDz / f_nextDist;
-    const f_closeness = 1 - f_dist / MobWaypointHelper.f_CROWD_SKIP_RADIUS;
+    const f_closeness = 1 - f_dist / f_crowdSkipRadius;
     const f_nextWeight = 0.35 + 0.35 * f_closeness;
     const f_blendX = f_baseDirX * (1 - f_nextWeight) + f_nextDirX * f_nextWeight;
     const f_blendZ = f_baseDirZ * (1 - f_nextWeight) + f_nextDirZ * f_nextWeight;
@@ -180,7 +207,8 @@ export class MobWaypointHelper {
       }
       return;
     }
-    if (f_distToCurWp < MobWaypointHelper.f_CROWD_SKIP_RADIUS) {
+    const f_crowdSkipRadius = MobWaypointHelper.getCrowdSkipRadius(o_ent.f_waypointRadius);
+    if (f_distToCurWp < f_crowdSkipRadius) {
       if (o_ent.f_stuckSeconds >= MobWaypointHelper.f_CROWD_SKIP_SECONDS) {
         o_ent.i_waypointIdx += 1;
         MobWaypointHelper.resetStuckState(o_ent);

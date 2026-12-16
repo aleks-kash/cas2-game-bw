@@ -15,6 +15,7 @@ export interface IMobSpawnConfig {
   sid_team?: string;
   sid_action?: string;
   a_waypoints?: { f_x: number; f_z: number }[];
+  f_waypointRadius?: number;
   a_mobs: IMobSpawnEntry[];
 }
 
@@ -26,6 +27,7 @@ export interface ISpawnedMobEntity {
   o_view: FootmanView;
   a_waypoints?: { f_x: number; f_z: number }[];
   i_waypointIdx?: number;
+  f_waypointRadius?: number;
 }
 
 /**
@@ -107,6 +109,7 @@ export function spawnMobsAtConfig(
         o_view: o_foot,
         a_waypoints,
         i_waypointIdx: a_waypoints ? 0 : undefined,
+        f_waypointRadius: o_spawnCfg.f_waypointRadius,
       };
       a_entities.push(o_entRef);
       o_registry?.register({

@@ -20,6 +20,7 @@ export interface ISimulatedEntity {
   o_view: FootmanView | HeroView;
   a_waypoints?: { f_x: number; f_z: number }[];
   i_waypointIdx?: number;
+  f_waypointRadius?: number;
   f_hp?: number;
   f_maxHp?: number;
   f_attackTimer?: number;
@@ -377,7 +378,8 @@ export class MobSimulationSystem {
             o_ent.f_z,
             f_dist,
             o_ent.a_waypoints,
-            o_ent.i_waypointIdx
+            o_ent.i_waypointIdx,
+            o_ent.f_waypointRadius
           )
         ) {
           o_ent.i_waypointIdx += 1;
@@ -401,7 +403,8 @@ export class MobSimulationSystem {
           f_dz,
           f_dist,
           o_ent.a_waypoints,
-          o_ent.i_waypointIdx
+          o_ent.i_waypointIdx,
+          o_ent.f_waypointRadius
         );
         f_dirX = o_seekDir.f_dirX;
         f_dirZ = o_seekDir.f_dirZ;
@@ -506,7 +509,7 @@ export class MobSimulationSystem {
         o_ent.a_waypoints !== undefined &&
         o_ent.i_waypointIdx !== undefined &&
         o_ent.i_waypointIdx < o_ent.a_waypoints.length - 1 &&
-        f_dist < MobWaypointHelper.f_CROWD_SKIP_RADIUS;
+        f_dist < MobWaypointHelper.getCrowdSkipRadius(o_ent.f_waypointRadius);
       if (!is_nearFinal && (f_leftBlock > 0 || f_rightBlock > 0)) {
         if (o_ent.i_avoidSide === undefined) {
           o_ent.i_avoidSide = f_rightBlock > f_leftBlock ? -1 : 1;
