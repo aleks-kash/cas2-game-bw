@@ -101,10 +101,30 @@ export class HudOverlay {
       window.clearTimeout(this.i_defeatHideTimer);
       this.i_defeatHideTimer = null;
     }
+    this.o_defeatBannerEl.style.top = '58px';
+    this.o_defeatBannerEl.style.transform = 'translateX(-50%)';
     this.o_defeatBannerEl.style.borderColor = '#4ade80';
+    this.o_defeatBannerEl.style.color = '#ffffff';
     this.o_defeatBannerEl.style.fontSize = '24px';
+    this.o_defeatBannerEl.style.letterSpacing = 'normal';
     this.o_defeatBannerEl.style.padding = '16px 32px';
     this.o_defeatBannerEl.textContent = 'Победа! Мы победили!';
+    this.o_defeatBannerEl.style.display = 'block';
+  }
+
+  public showDefeatBanner(): void {
+    if (this.i_defeatHideTimer !== null) {
+      window.clearTimeout(this.i_defeatHideTimer);
+      this.i_defeatHideTimer = null;
+    }
+    this.o_defeatBannerEl.style.top = '50%';
+    this.o_defeatBannerEl.style.transform = 'translate(-50%, -50%)';
+    this.o_defeatBannerEl.style.borderColor = '#ef4444';
+    this.o_defeatBannerEl.style.color = '#ef4444';
+    this.o_defeatBannerEl.style.fontSize = '42px';
+    this.o_defeatBannerEl.style.letterSpacing = '6px';
+    this.o_defeatBannerEl.style.padding = '20px 48px';
+    this.o_defeatBannerEl.textContent = 'DEFEAT';
     this.o_defeatBannerEl.style.display = 'block';
   }
 

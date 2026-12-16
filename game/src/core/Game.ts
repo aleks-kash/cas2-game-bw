@@ -230,6 +230,14 @@ export class Game {
       }
       const sid_norm = sid_raw.startsWith('sid_') ? sid_raw : `sid_${sid_raw}`;
       this.a_defeatedTeams.add(sid_norm);
+      if (sid_norm === 'sid_blue') {
+        if (!this.is_victorySlowdown && !this.is_gameOver) {
+          this.is_victorySlowdown = true;
+          this.f_victoryElapsed = 0;
+          this.o_hud.showDefeatBanner();
+        }
+        return;
+      }
       if (this.a_defeatedTeams.has('sid_red') && this.a_defeatedTeams.has('sid_green')) {
         if (!this.is_victorySlowdown && !this.is_gameOver) {
           this.is_victorySlowdown = true;
