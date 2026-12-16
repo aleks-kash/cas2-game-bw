@@ -26,6 +26,7 @@ export interface ISimulatedEntity {
   f_stuckSeconds?: number;
   f_stuckAnchorX?: number;
   f_stuckAnchorZ?: number;
+  f_stuckPauseTimer?: number;
   i_pathComputedIdx?: number;
   i_avoidSide?: number;
   f_smoothDirX?: number;
@@ -175,6 +176,9 @@ export class MobSimulationSystem {
       }
       if (o_ent.f_attackTimer !== undefined && o_ent.f_attackTimer > 0) {
         o_ent.f_attackTimer = Math.max(0, o_ent.f_attackTimer - f_dt);
+      }
+      if (o_ent.f_stuckPauseTimer !== undefined && o_ent.f_stuckPauseTimer > 0) {
+        o_ent.f_stuckPauseTimer = Math.max(0, o_ent.f_stuckPauseTimer - f_dt);
       }
 
       // Check for closest enemy mob, enemy tower, or enemy hero within vision radius
@@ -331,6 +335,9 @@ export class MobSimulationSystem {
           continue;
         }
         if (o_ent.i_waypointIdx >= o_ent.a_waypoints.length) {
+          continue;
+        }
+        if ((o_ent.f_stuckPauseTimer ?? 0) > 0) {
           continue;
         }
         const o_wp = o_ent.a_waypoints[o_ent.i_waypointIdx];
@@ -614,7 +621,15 @@ export class MobSimulationSystem {
         o_ent.o_view.setPositionAndFacing(o_ent.f_x, o_ent.f_z, f_facing);
       }
 
-      if (o_ent.a_waypoints && o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1) {
+      if (
+        !is_enemyHero &&
+        i_enemyMobIdx < 0 &&
+        i_enemyTowerIdx < 0 &&
+        o_ent.a_waypoints &&
+        o_ent.i_waypointIdx !== undefined &&
+        o_ent.i_waypointIdx < o_ent.a_waypoints.length
+      ) {
+        const is_finalWaypoint = o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1;
         if (o_ent.f_stuckAnchorX === undefined || o_ent.f_stuckAnchorZ === undefined) {
           o_ent.f_stuckAnchorX = o_ent.f_x;
           o_ent.f_stuckAnchorZ = o_ent.f_z;
@@ -630,8 +645,16 @@ export class MobSimulationSystem {
             o_ent.f_stuckSeconds = 0;
           } else {
             o_ent.f_stuckSeconds = (o_ent.f_stuckSeconds ?? 0) + f_dt;
-            if (o_ent.f_stuckSeconds >= 5) {
-              o_ent.i_waypointIdx = o_ent.a_waypoints.length;
+            if (is_finalWaypoint) {
+              if (o_ent.f_stuckSeconds >= 5) {
+                o_ent.i_waypointIdx = o_ent.a_waypoints.length;
+              }
+            } else if (o_ent.f_stuckSeconds >= 0.35) {
+              o_ent.f_stuckPauseTimer = 1.0;
+              o_ent.f_stuckSeconds = 0;
+              o_ent.f_stuckAnchorX = undefined;
+              o_ent.f_stuckAnchorZ = undefined;
+              o_ent.i_avoidSide = undefined;
             }
           }
         }
