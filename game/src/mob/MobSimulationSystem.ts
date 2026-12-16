@@ -6,6 +6,7 @@ import { MapLayout } from '../map/MapLayout';
 import { MapWorld } from '../map/MapWorld';
 import { ITowerMobTarget, TowerCombatManager } from '../map/TowerCombatManager';
 import { FootmanView } from './FootmanView';
+import { MobWaypointHelper } from './MobWaypointHelper';
 
 export interface IFloatingDamageSink {
   spawnDamageNumber(f_x: number, f_y: number, f_z: number, i_amount: number): void;
@@ -258,6 +259,7 @@ export class MobSimulationSystem {
       let f_dx = 0;
       let f_dz = 0;
       let f_dist = 0;
+      let is_followingWaypoint = false;
 
       if (is_enemyHero || i_enemyMobIdx >= 0 || i_enemyTowerIdx >= 0) {
         let f_effectiveRange = f_attackRange;
@@ -369,14 +371,41 @@ export class MobSimulationSystem {
         f_dx = f_targetX - o_ent.f_x;
         f_dz = f_targetZ - o_ent.f_z;
         f_dist = Math.hypot(f_dx, f_dz);
-        if (f_dist < 2.6) {
+        if (
+          MobWaypointHelper.isWaypointReached(
+            o_ent.f_x,
+            o_ent.f_z,
+            f_dist,
+            o_ent.a_waypoints,
+            o_ent.i_waypointIdx
+          )
+        ) {
           o_ent.i_waypointIdx += 1;
+          MobWaypointHelper.resetStuckState(o_ent);
           continue;
         }
+        is_followingWaypoint = true;
       }
       const f_step = Math.min(f_dist, f_speed * f_dt);
-      const f_dirX = f_dx / f_dist;
-      const f_dirZ = f_dz / f_dist;
+      let f_dirX = f_dist > 0.0001 ? f_dx / f_dist : 0;
+      let f_dirZ = f_dist > 0.0001 ? f_dz / f_dist : 0;
+      if (
+        is_followingWaypoint &&
+        o_ent.a_waypoints &&
+        o_ent.i_waypointIdx !== undefined
+      ) {
+        const o_seekDir = MobWaypointHelper.computeWaypointSeekDirection(
+          o_ent.f_x,
+          o_ent.f_z,
+          f_dx,
+          f_dz,
+          f_dist,
+          o_ent.a_waypoints,
+          o_ent.i_waypointIdx
+        );
+        f_dirX = o_seekDir.f_dirX;
+        f_dirZ = o_seekDir.f_dirZ;
+      }
 
       // Proactive look-ahead steering around hero and other mobs
       let f_steerX = f_dirX;
@@ -414,7 +443,7 @@ export class MobSimulationSystem {
           continue;
         }
         const o_other = o_ctx.a_placedEntities[i_j];
-        const f_w = this.computeLookAheadWeight(
+        let f_w = this.computeLookAheadWeight(
           o_ent.f_x,
           o_ent.f_z,
           f_dirX,
@@ -427,6 +456,11 @@ export class MobSimulationSystem {
           o_other.f_z,
           f_mobRadius
         );
+        if (o_other.sid_team === o_ent.sid_team) {
+          const is_forwardPriority =
+            (o_ent.i_waypointIdx ?? 0) > (o_other.i_waypointIdx ?? 0);
+          f_w *= is_forwardPriority ? 0.25 : 0.55;
+        }
         if (f_w > 0) {
           f_rightBlock += f_w;
         } else if (f_w < 0) {
@@ -467,14 +501,25 @@ export class MobSimulationSystem {
         o_ent.a_waypoints !== undefined &&
         o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1 &&
         f_dist < f_mobRadius * 4.5;
+      const is_nearIntermediate =
+        is_followingWaypoint &&
+        o_ent.a_waypoints !== undefined &&
+        o_ent.i_waypointIdx !== undefined &&
+        o_ent.i_waypointIdx < o_ent.a_waypoints.length - 1 &&
+        f_dist < MobWaypointHelper.f_CROWD_SKIP_RADIUS;
       if (!is_nearFinal && (f_leftBlock > 0 || f_rightBlock > 0)) {
         if (o_ent.i_avoidSide === undefined) {
           o_ent.i_avoidSide = f_rightBlock > f_leftBlock ? -1 : 1;
         }
         const f_totalBlock = Math.min(2.5, f_leftBlock + f_rightBlock);
-        const f_forwardScale = Math.max(0.15, 1 - f_totalBlock * 0.45);
-        f_steerX = f_dirX * f_forwardScale + f_perpX * o_ent.i_avoidSide * f_totalBlock * 1.8;
-        f_steerZ = f_dirZ * f_forwardScale + f_perpZ * o_ent.i_avoidSide * f_totalBlock * 1.8;
+        const f_forwardScale = is_nearIntermediate
+          ? Math.max(0.5, 1 - f_totalBlock * 0.25)
+          : Math.max(0.15, 1 - f_totalBlock * 0.45);
+        const f_lateralGain = is_nearIntermediate ? 0.75 : 1.5;
+        f_steerX =
+          f_dirX * f_forwardScale + f_perpX * o_ent.i_avoidSide * f_totalBlock * f_lateralGain;
+        f_steerZ =
+          f_dirZ * f_forwardScale + f_perpZ * o_ent.i_avoidSide * f_totalBlock * f_lateralGain;
       } else {
         o_ent.i_avoidSide = undefined;
       }
@@ -535,13 +580,23 @@ export class MobSimulationSystem {
         if (f_mDistSq < f_minMobDistSq) {
           if (f_mDistSq > 0.00000001) {
             const f_mDist = Math.sqrt(f_mDistSq);
-            const f_push = f_minMobDist / f_mDist;
-            f_nextX = o_other.f_x + f_mx * f_push;
-            f_nextZ = o_other.f_z + f_mz * f_push;
+            const is_ally = o_other.sid_team === o_ent.sid_team;
+            if (is_ally) {
+              const is_forwardPriority =
+                (o_ent.i_waypointIdx ?? 0) > (o_other.i_waypointIdx ?? 0);
+              const f_pushRatio = is_forwardPriority ? 0.25 : 0.45;
+              const f_overlap = (f_minMobDist - f_mDist) * f_pushRatio;
+              f_nextX += (f_mx / f_mDist) * f_overlap;
+              f_nextZ += (f_mz / f_mDist) * f_overlap;
+            } else {
+              const f_push = f_minMobDist / f_mDist;
+              f_nextX = o_other.f_x + f_mx * f_push;
+              f_nextZ = o_other.f_z + f_mz * f_push;
+            }
             // Tangent slide around other mobs so they don't deadlock head-on
             const f_tx = -f_mz / f_mDist;
             const f_tz = f_mx / f_mDist;
-            const f_sign = f_tx * f_dx + f_tz * f_dz >= 0 ? 1 : -1;
+            const f_sign = f_tx * f_dirX + f_tz * f_dirZ >= 0 ? 1 : -1;
             f_nextX += f_tx * f_sign * f_step * 0.5;
             f_nextZ += f_tz * f_sign * f_step * 0.5;
           } else {
@@ -595,6 +650,19 @@ export class MobSimulationSystem {
           continue;
         }
         const o_other = o_ctx.a_placedEntities[i_j];
+        if (o_other.sid_team === o_ent.sid_team) {
+          if ((o_ent.i_waypointIdx ?? 0) > (o_other.i_waypointIdx ?? 0)) {
+            continue;
+          }
+          const f_otherDirX = o_other.f_smoothDirX ?? f_dirX;
+          const f_otherDirZ = o_other.f_smoothDirZ ?? f_dirZ;
+          const f_dirDot =
+            (o_ent.f_smoothDirX ?? f_dirX) * f_otherDirX +
+            (o_ent.f_smoothDirZ ?? f_dirZ) * f_otherDirZ;
+          if (f_dirDot > 0.2) {
+            continue;
+          }
+        }
         const f_newMx = f_nextX - o_other.f_x;
         const f_newMz = f_nextZ - o_other.f_z;
         const f_newMDistSq = f_newMx * f_newMx + f_newMz * f_newMz;
@@ -621,43 +689,8 @@ export class MobSimulationSystem {
         o_ent.o_view.setPositionAndFacing(o_ent.f_x, o_ent.f_z, f_facing);
       }
 
-      if (
-        !is_enemyHero &&
-        i_enemyMobIdx < 0 &&
-        i_enemyTowerIdx < 0 &&
-        o_ent.a_waypoints &&
-        o_ent.i_waypointIdx !== undefined &&
-        o_ent.i_waypointIdx < o_ent.a_waypoints.length
-      ) {
-        const is_finalWaypoint = o_ent.i_waypointIdx === o_ent.a_waypoints.length - 1;
-        if (o_ent.f_stuckAnchorX === undefined || o_ent.f_stuckAnchorZ === undefined) {
-          o_ent.f_stuckAnchorX = o_ent.f_x;
-          o_ent.f_stuckAnchorZ = o_ent.f_z;
-          o_ent.f_stuckSeconds = 0;
-        } else {
-          const f_moved = Math.hypot(
-            o_ent.f_x - o_ent.f_stuckAnchorX,
-            o_ent.f_z - o_ent.f_stuckAnchorZ,
-          );
-          if (f_moved > 0.25) {
-            o_ent.f_stuckAnchorX = o_ent.f_x;
-            o_ent.f_stuckAnchorZ = o_ent.f_z;
-            o_ent.f_stuckSeconds = 0;
-          } else {
-            o_ent.f_stuckSeconds = (o_ent.f_stuckSeconds ?? 0) + f_dt;
-            if (is_finalWaypoint) {
-              if (o_ent.f_stuckSeconds >= 5) {
-                o_ent.i_waypointIdx = o_ent.a_waypoints.length;
-              }
-            } else if (o_ent.f_stuckSeconds >= 0.35) {
-              o_ent.f_stuckPauseTimer = 1.0;
-              o_ent.f_stuckSeconds = 0;
-              o_ent.f_stuckAnchorX = undefined;
-              o_ent.f_stuckAnchorZ = undefined;
-              o_ent.i_avoidSide = undefined;
-            }
-          }
-        }
+      if (is_followingWaypoint) {
+        MobWaypointHelper.updateStuckHandling(o_ent, f_dt, f_dist);
       }
     }
 
