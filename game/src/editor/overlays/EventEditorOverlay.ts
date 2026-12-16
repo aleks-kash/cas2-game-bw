@@ -219,6 +219,23 @@ export class EventEditorOverlay {
     o_rightArea.style.overflowY = 'auto';
     o_rightArea.style.boxSizing = 'border-box';
 
+    const o_collapseRow = document.createElement('div');
+    o_collapseRow.style.display = 'flex';
+    o_collapseRow.style.justifyContent = 'flex-end';
+    o_collapseRow.style.marginBottom = '6px';
+
+    const o_collapseBtn = document.createElement('button');
+    o_collapseBtn.type = 'button';
+    o_collapseBtn.className = 'editor-btn';
+    o_collapseBtn.textContent = '◀';
+    o_collapseBtn.title = 'Свернуть панель';
+    o_collapseBtn.style.width = '32px';
+    o_collapseBtn.style.height = '26px';
+    o_collapseBtn.style.padding = '0';
+    o_collapseBtn.style.fontSize = '12px';
+    o_collapseBtn.style.lineHeight = '1';
+    o_collapseRow.appendChild(o_collapseBtn);
+
     const o_conditionsBtn = document.createElement('button');
     o_conditionsBtn.type = 'button';
     o_conditionsBtn.className = 'editor-btn';
@@ -429,16 +446,49 @@ export class EventEditorOverlay {
     o_mobsColsRow.appendChild(o_selectedMobsCol);
     o_mobGroupSection.appendChild(o_mobsColsRow);
 
+    let is_panelCollapsed = false;
+    let sid_activeSection: 'conditions' | 'mob_group' | 'action' | null = null;
+
+    const applyPanelCollapsedState = (is_collapsed: boolean): void => {
+      is_panelCollapsed = is_collapsed;
+      o_collapseBtn.textContent = is_collapsed ? '▶' : '◀';
+      o_collapseBtn.title = is_collapsed ? 'Развернуть панель' : 'Свернуть панель';
+      if (is_collapsed) {
+        o_rightArea.style.display = 'none';
+        this.o_centerPanelEl.style.width = '240px';
+        this.o_centerPanelEl.style.left = '24px';
+        this.o_centerPanelEl.style.transform = 'translate(0, -50%)';
+        o_footerRow.style.flexDirection = 'column';
+        o_footerRow.style.alignItems = 'stretch';
+        this.o_deleteSpawnBtn.style.marginLeft = '0';
+      } else {
+        this.o_centerPanelEl.style.width = 'min(920px, calc(100vw - 360px))';
+        this.o_centerPanelEl.style.left = '';
+        this.o_centerPanelEl.style.transform = '';
+        o_footerRow.style.flexDirection = 'row';
+        o_footerRow.style.alignItems = 'center';
+        this.o_deleteSpawnBtn.style.marginLeft = 'auto';
+        if (sid_activeSection !== null) {
+          o_rightArea.style.display = 'flex';
+          o_conditionsSection.style.display = sid_activeSection === 'conditions' ? 'flex' : 'none';
+          o_mobGroupSection.style.display = sid_activeSection === 'mob_group' ? 'flex' : 'none';
+          o_actionSection.style.display = sid_activeSection === 'action' ? 'flex' : 'none';
+        }
+      }
+    };
+
     const selectSection = (sid_section: 'conditions' | 'mob_group' | 'action'): void => {
       const is_conditions = sid_section === 'conditions';
       const is_mobGroup = sid_section === 'mob_group';
       const is_action = sid_section === 'action';
       const is_alreadyActive =
-        (is_conditions && o_conditionsBtn.classList.contains('is-active')) ||
-        (is_mobGroup && o_mobGroupBtn.classList.contains('is-active')) ||
-        (is_action && o_actionBtn.classList.contains('is-active'));
+        !is_panelCollapsed &&
+        ((is_conditions && o_conditionsBtn.classList.contains('is-active')) ||
+          (is_mobGroup && o_mobGroupBtn.classList.contains('is-active')) ||
+          (is_action && o_actionBtn.classList.contains('is-active')));
 
       if (is_alreadyActive) {
+        sid_activeSection = null;
         o_conditionsBtn.classList.remove('is-active');
         o_mobGroupBtn.classList.remove('is-active');
         o_actionBtn.classList.remove('is-active');
@@ -449,14 +499,23 @@ export class EventEditorOverlay {
         return;
       }
 
+      sid_activeSection = sid_section;
       o_conditionsBtn.classList.toggle('is-active', is_conditions);
       o_mobGroupBtn.classList.toggle('is-active', is_mobGroup);
       o_actionBtn.classList.toggle('is-active', is_action);
-      o_rightArea.style.display = 'flex';
-      o_conditionsSection.style.display = is_conditions ? 'flex' : 'none';
-      o_mobGroupSection.style.display = is_mobGroup ? 'flex' : 'none';
-      o_actionSection.style.display = is_action ? 'flex' : 'none';
+      if (is_panelCollapsed) {
+        applyPanelCollapsedState(false);
+      } else {
+        o_rightArea.style.display = 'flex';
+        o_conditionsSection.style.display = is_conditions ? 'flex' : 'none';
+        o_mobGroupSection.style.display = is_mobGroup ? 'flex' : 'none';
+        o_actionSection.style.display = is_action ? 'flex' : 'none';
+      }
     };
+
+    o_collapseBtn.addEventListener('click', () => {
+      applyPanelCollapsedState(!is_panelCollapsed);
+    });
 
     o_conditionsBtn.addEventListener('click', () => {
       selectSection('conditions');
@@ -468,6 +527,7 @@ export class EventEditorOverlay {
       selectSection('action');
     });
 
+    o_leftArea.appendChild(o_collapseRow);
     o_leftArea.appendChild(o_conditionsBtn);
     o_leftArea.appendChild(o_mobGroupBtn);
     o_leftArea.appendChild(o_actionBtn);
