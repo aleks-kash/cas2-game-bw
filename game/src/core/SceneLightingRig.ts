@@ -20,6 +20,8 @@ const A_SHADOW_EXCLUSION_PATTERNS: readonly string[] = [
   'bases_trampled_earth_merged',
   'river',
   'grass',
+  'trees_instanced',
+  'tree_chunk',
   'vision',
   'hp_',
   'path_',
