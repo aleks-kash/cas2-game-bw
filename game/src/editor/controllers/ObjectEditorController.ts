@@ -1,4 +1,4 @@
-﻿import '@babylonjs/core/Meshes/thinInstanceMesh';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
 import '@babylonjs/core/Rendering/outlineRenderer';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
@@ -142,12 +142,28 @@ export class ObjectEditorController {
           }
           const o_prev = this.o_layout.o_data.o_objectScales[sid_category];
           this.o_layout.o_data.o_objectScales[sid_category] = {
+            ...o_prev,
             f_width: Number(f_widthScale.toFixed(2)),
             f_height: Number(f_heightScale.toFixed(2)),
             is_impassable: o_prev?.is_impassable,
           };
           this.o_mapWorld.rebuildLayer(sid_category);
           this.syncSelectedWithCategoryChange(sid_category);
+          this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
+        },
+        fn_onTurfRadiusChange: (f_turfRadius: number): void => {
+          if (!this.o_layout.o_data.o_objectScales) {
+            this.o_layout.o_data.o_objectScales = {};
+          }
+          const o_prev = this.o_layout.o_data.o_objectScales.trees;
+          this.o_layout.o_data.o_objectScales.trees = {
+            ...o_prev,
+            f_width: o_prev?.f_width ?? 1.0,
+            f_height: o_prev?.f_height ?? 1.0,
+            f_turfRadius: Number(f_turfRadius.toFixed(2)),
+          };
+          this.o_mapWorld.updateTreeTurfOnly();
+          this.syncSelectedWithCategoryChange('trees');
           this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
         },
         fn_onImpassableChange: (
@@ -159,6 +175,7 @@ export class ObjectEditorController {
           }
           const o_prev = this.o_layout.o_data.o_objectScales[sid_category];
           this.o_layout.o_data.o_objectScales[sid_category] = {
+            ...o_prev,
             f_width: o_prev?.f_width ?? 1.0,
             f_height: o_prev?.f_height ?? 1.0,
             is_impassable,
@@ -190,15 +207,44 @@ export class ObjectEditorController {
         const o_prev = this.getObjectCustomScale(sid_category, i_index);
         const o_cat = this.getCategoryScale(sid_category);
         const is_impassable = o_prev?.is_impassable ?? o_cat.is_impassable ?? false;
+        const f_turfRadius =
+          sid_category === 'trees'
+            ? o_prev?.f_turfRadius ?? o_cat.f_turfRadius ?? 1.0
+            : undefined;
         this.setObjectCustomScale(sid_category, i_index, {
+          ...o_prev,
           f_width: Number(f_width.toFixed(2)),
           f_height: Number(f_height.toFixed(2)),
+          ...(f_turfRadius !== undefined ? { f_turfRadius } : {}),
           is_impassable,
         });
         this.o_mapWorld.rebuildLayer(sid_category);
         this.showSelectionVisual(sid_category, i_index);
         this.refreshCustomMarkers();
-        this.o_selectedOverlay.updateState(f_width, f_height, is_impassable, true);
+        this.o_selectedOverlay.updateState(f_width, f_height, is_impassable, true, f_turfRadius);
+        this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
+      },
+      fn_onTurfRadiusChange: (f_turfRadius: number): void => {
+        if (!this.o_selected || this.o_selected.sid_category !== 'trees') {
+          return;
+        }
+        const { sid_category, i_index } = this.o_selected;
+        const o_prev = this.getObjectCustomScale(sid_category, i_index);
+        const o_cat = this.getCategoryScale(sid_category);
+        const f_width = o_prev?.f_width ?? o_cat.f_width;
+        const f_height = o_prev?.f_height ?? o_cat.f_height;
+        const is_impassable = o_prev?.is_impassable ?? o_cat.is_impassable ?? false;
+        const f_roundedTurf = Number(f_turfRadius.toFixed(2));
+        this.setObjectCustomScale(sid_category, i_index, {
+          ...o_prev,
+          f_width,
+          f_height,
+          f_turfRadius: f_roundedTurf,
+          is_impassable,
+        });
+        this.o_mapWorld.updateTreeTurfOnly();
+        this.refreshCustomMarkers();
+        this.o_selectedOverlay.updateState(f_width, f_height, is_impassable, true, f_roundedTurf);
         this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
       },
       fn_onImpassableChange: (is_impassable: boolean): void => {
@@ -210,13 +256,19 @@ export class ObjectEditorController {
         const o_cat = this.getCategoryScale(sid_category);
         const f_width = o_prev?.f_width ?? o_cat.f_width;
         const f_height = o_prev?.f_height ?? o_cat.f_height;
+        const f_turfRadius =
+          sid_category === 'trees'
+            ? o_prev?.f_turfRadius ?? o_cat.f_turfRadius ?? 1.0
+            : undefined;
         this.setObjectCustomScale(sid_category, i_index, {
+          ...o_prev,
           f_width: Number(f_width.toFixed(2)),
           f_height: Number(f_height.toFixed(2)),
+          ...(f_turfRadius !== undefined ? { f_turfRadius } : {}),
           is_impassable,
         });
         this.refreshCustomMarkers();
-        this.o_selectedOverlay.updateState(f_width, f_height, is_impassable, true);
+        this.o_selectedOverlay.updateState(f_width, f_height, is_impassable, true, f_turfRadius);
         this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
       },
       fn_onResetConfirm: (): void => {
@@ -227,11 +279,14 @@ export class ObjectEditorController {
         this.setObjectCustomScale(sid_category, i_index, undefined);
         this.o_mapWorld.rebuildLayer(sid_category);
         const o_catScale = this.getCategoryScale(sid_category);
+        const f_turfRadius =
+          sid_category === 'trees' ? o_catScale.f_turfRadius ?? 1.0 : undefined;
         this.o_selectedOverlay.updateState(
           o_catScale.f_width,
           o_catScale.f_height,
           o_catScale.is_impassable ?? false,
-          false
+          false,
+          f_turfRadius
         );
         this.showSelectionVisual(sid_category, i_index);
         this.refreshCustomMarkers();
@@ -308,6 +363,8 @@ export class ObjectEditorController {
     const o_cat = this.getCategoryScale(sid_category);
     const f_width = o_custom?.f_width ?? o_cat.f_width;
     const f_height = o_custom?.f_height ?? o_cat.f_height;
+    const f_turfRadius =
+      sid_category === 'trees' ? o_custom?.f_turfRadius ?? o_cat.f_turfRadius ?? 1.0 : undefined;
     const is_impassable = o_custom?.is_impassable ?? o_cat.is_impassable ?? false;
     const sid_team =
       sid_category === 'towers' ? this.o_layout.o_data.a_towers[i_index]?.sid_team : undefined;
@@ -318,7 +375,8 @@ export class ObjectEditorController {
       is_impassable,
       o_custom !== undefined,
       sid_team,
-      sid_category === 'towers'
+      sid_category === 'towers',
+      f_turfRadius
     );
     this.showSelectionVisual(sid_category, i_index);
   }
@@ -332,11 +390,13 @@ export class ObjectEditorController {
       return;
     }
     const o_cat = this.getCategoryScale(sid_category);
+    const f_turfRadius = sid_category === 'trees' ? o_cat.f_turfRadius ?? 1.0 : undefined;
     this.o_selectedOverlay.updateState(
       o_cat.f_width,
       o_cat.f_height,
       o_cat.is_impassable ?? false,
-      false
+      false,
+      f_turfRadius
     );
     this.showSelectionVisual(sid_category, this.o_selected.i_index);
   }
@@ -432,6 +492,7 @@ export class ObjectEditorController {
     return {
       f_width: o_entry?.f_width ?? 1.0,
       f_height: o_entry?.f_height ?? 1.0,
+      f_turfRadius: o_entry?.f_turfRadius,
       is_impassable: o_entry?.is_impassable ?? false,
     };
   }

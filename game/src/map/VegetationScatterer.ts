@@ -6,6 +6,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { GlbModelLoader, GlbProgressCallback } from '../core/GlbModelLoader';
+import { ChunkedThinInstanceLayer } from './ChunkedThinInstanceLayer';
 import { IMapLayoutData } from './MapLayout';
 import { MeshColorHelper } from './MeshColorHelper';
 
@@ -13,6 +14,7 @@ const S_TREE_MODEL_ROOT_URL = '/assets/models/landscape/';
 const S_TREE_MODEL_FILE_NAME = 'Pine_Tree_1.glb';
 const F_TREE_TARGET_HEIGHT = 4.85;
 const I_SHADOW_ONLY_LAYER_MASK = 0x20000000;
+const I_TREE_CHUNK_GRID_DIVISIONS = 6;
 
 /**
  * Builds and updates instanced trees and rocks from MapLayout data, plus procedural grass tufts.
@@ -74,9 +76,29 @@ export class VegetationScatterer {
     return o_treeProto;
   }
 
-  public static async loadTreeModelMesh(
+  public static createTreeChunkLayer(
     o_scene: Scene,
-    o_layoutData: IMapLayoutData,
+    o_layoutData: IMapLayoutData
+  ): ChunkedThinInstanceLayer | null {
+    const o_treeProto = VegetationScatterer.createTreeMesh(o_scene, o_layoutData);
+    if (!o_treeProto) {
+      return null;
+    }
+
+    const o_layer = new ChunkedThinInstanceLayer(o_treeProto, {
+      f_halfMap: o_layoutData.f_halfMap,
+      i_gridDivisions: I_TREE_CHUNK_GRID_DIVISIONS,
+      s_chunkNamePrefix: 'tree_chunk',
+      is_pickable: false,
+      is_receiveShadows: false,
+    });
+    const a_matrices = VegetationScatterer.buildTreeMatrices(o_layoutData);
+    o_layer.updateInstances(a_matrices, o_layoutData.a_trees);
+    return o_layer;
+  }
+
+  public static async loadTreePrototypeMesh(
+    o_scene: Scene,
     fn_onProgress?: GlbProgressCallback
   ): Promise<Mesh | null> {
     const o_treeProto = await GlbModelLoader.loadNormalizedPrototype(o_scene, {
@@ -92,6 +114,19 @@ export class VegetationScatterer {
     }
 
     o_treeProto.receiveShadows = false;
+    return o_treeProto;
+  }
+
+  public static async loadTreeModelMesh(
+    o_scene: Scene,
+    o_layoutData: IMapLayoutData,
+    fn_onProgress?: GlbProgressCallback
+  ): Promise<Mesh | null> {
+    const o_treeProto = await VegetationScatterer.loadTreePrototypeMesh(o_scene, fn_onProgress);
+    if (!o_treeProto) {
+      return null;
+    }
+
     VegetationScatterer.updateTrees(o_treeProto, o_layoutData);
     return o_treeProto;
   }
@@ -188,8 +223,11 @@ export class VegetationScatterer {
       return;
     }
     o_treeMesh.setEnabled(true);
+    o_treeMesh.unfreezeWorldMatrix();
     o_treeMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
     o_treeMesh.thinInstanceCount = i_treeCount;
+    o_treeMesh.computeWorldMatrix(true);
+    o_treeMesh.freezeWorldMatrix();
   }
 
   public static updateTrees(o_treeMesh: Mesh, o_layoutData: IMapLayoutData): void {

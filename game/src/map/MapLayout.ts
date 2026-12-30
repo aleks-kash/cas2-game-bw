@@ -22,6 +22,7 @@ export interface IRgbColor {
 export interface IObjectScaleOverride {
   f_width: number;
   f_height: number;
+  f_turfRadius?: number;
   is_impassable?: boolean;
   i_maxHp?: number;
   f_visionRadius?: number;
@@ -390,6 +391,9 @@ function cloneScaleOverride(o_scale?: IObjectScaleOverride): IObjectScaleOverrid
     f_width: Number(o_scale.f_width.toFixed(2)),
     f_height: Number(o_scale.f_height.toFixed(2)),
   };
+  if (o_scale.f_turfRadius !== undefined) {
+    o_cloned.f_turfRadius = Number(o_scale.f_turfRadius.toFixed(2));
+  }
   if (o_scale.is_impassable !== undefined) {
     o_cloned.is_impassable = Boolean(o_scale.is_impassable);
   }

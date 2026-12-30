@@ -2,6 +2,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { SeededRandom } from '../core/SeededRandom';
 import { BaseStubBuilder } from './BaseStubBuilder';
+import { ChunkedThinInstanceLayer } from './ChunkedThinInstanceLayer';
 import { FocusarBuilder } from './FocusarBuilder';
 import { LaneBuilder } from './LaneBuilder';
 import { MapLayout } from './MapLayout';
@@ -42,11 +43,13 @@ export class MapWorld {
   private o_towerMesh: Mesh | null;
   private o_focusarMesh: Mesh | null;
   private o_towerVisionMesh: Mesh | null;
-  private o_treeMesh: Mesh | null;
+  private o_treeLayer: ChunkedThinInstanceLayer | null;
   private o_treeShadowProxyMesh: Mesh | null;
+  private a_treeShadowMatrices: Float32Array | null;
   private o_rockMesh: Mesh | null;
   private o_grassMesh: Mesh | null;
   private o_splatmap: TerrainSplatmapGenerator | null;
+  private i_splatmapRafId: number | null;
 
   public constructor(o_scene: Scene, o_layout: MapLayout) {
     this.o_scene = o_scene;
@@ -58,11 +61,13 @@ export class MapWorld {
     this.o_towerMesh = null;
     this.o_focusarMesh = null;
     this.o_towerVisionMesh = null;
-    this.o_treeMesh = null;
+    this.o_treeLayer = null;
     this.o_treeShadowProxyMesh = null;
+    this.a_treeShadowMatrices = null;
     this.o_rockMesh = null;
     this.o_grassMesh = null;
     this.o_splatmap = null;
+    this.i_splatmapRafId = null;
   }
 
   public buildInitial(o_rng: SeededRandom): void {
@@ -71,7 +76,7 @@ export class MapWorld {
     this.o_towerMesh = TowerBuilder.createMesh(this.o_scene, this.o_layout.o_data);
     this.o_focusarMesh = FocusarBuilder.createMesh(this.o_scene, this.o_layout.o_data);
     this.o_towerVisionMesh = TowerBuilder.buildVisionRings(this.o_scene, this.o_layout.o_data);
-    this.o_treeMesh = VegetationScatterer.createTreeMesh(this.o_scene, this.o_layout.o_data);
+    this.o_treeLayer = VegetationScatterer.createTreeChunkLayer(this.o_scene, this.o_layout.o_data);
     this.o_treeShadowProxyMesh = VegetationScatterer.createTreeShadowProxyMesh(
       this.o_scene,
       this.o_layout.o_data
@@ -145,22 +150,34 @@ export class MapWorld {
     fn_onProgress?: (f_fraction: number, i_loadedBytes: number, i_totalBytes: number) => void
   ): Promise<void> {
     try {
-      const o_loadedTreeMesh = await VegetationScatterer.loadTreeModelMesh(
+      const o_loadedTreeProto = await VegetationScatterer.loadTreePrototypeMesh(
         this.o_scene,
-        this.o_layout.o_data,
         fn_onProgress
       );
-      if (!o_loadedTreeMesh) {
+      if (!o_loadedTreeProto) {
         return;
       }
       if (this.o_scene.isDisposed) {
-        o_loadedTreeMesh.dispose(false, true);
+        o_loadedTreeProto.dispose(false, true);
         return;
       }
-      const o_previousTreeMesh = this.o_treeMesh;
-      this.o_treeMesh = o_loadedTreeMesh;
-      this.syncTreeInstances();
-      o_previousTreeMesh?.dispose(false, true);
+      const a_matrices = VegetationScatterer.buildTreeMatrices(this.o_layout.o_data);
+      if (this.o_treeLayer) {
+        this.o_treeLayer.replacePrototype(
+          o_loadedTreeProto,
+          a_matrices,
+          this.o_layout.o_data.a_trees
+        );
+      } else {
+        o_loadedTreeProto.dispose(false, true);
+      }
+      if (this.o_treeShadowProxyMesh) {
+        VegetationScatterer.applyTreeMatrices(
+          this.o_treeShadowProxyMesh,
+          a_matrices,
+          this.o_layout.o_data.a_trees.length
+        );
+      }
     } catch (e_error) {
       console.warn(
         '[MapWorld] Не удалось загрузить GLB-модель дерева, используется процедурный меш:',
@@ -251,16 +268,29 @@ export class MapWorld {
       VegetationScatterer.updateGrass(this.o_grassMesh, this.o_layout.o_data);
     }
 
-    if (
-      this.o_splatmap &&
-      (sid_layer === 'all' ||
+    if (this.o_splatmap) {
+      if (sid_layer === 'trees') {
+        this.scheduleForestSplatmapUpdate();
+      } else if (
+        sid_layer === 'all' ||
         sid_layer === 'bases' ||
         sid_layer === 'lanes' ||
-        sid_layer === 'towers' ||
-        sid_layer === 'trees')
-    ) {
-      this.o_splatmap.update(this.o_layout.o_data);
+        sid_layer === 'towers'
+      ) {
+        if (this.i_splatmapRafId !== null) {
+          window.cancelAnimationFrame(this.i_splatmapRafId);
+          this.i_splatmapRafId = null;
+        }
+        this.o_splatmap.update(this.o_layout.o_data);
+      }
     }
+  }
+
+  public updateTreeTurfOnly(): void {
+    if (!this.o_splatmap) {
+      return;
+    }
+    this.scheduleForestSplatmapUpdate();
   }
 
   public setLayerScale(
@@ -271,17 +301,53 @@ export class MapWorld {
     this.rebuildLayer(sid_layer);
   }
 
+  private scheduleForestSplatmapUpdate(): void {
+    if (this.i_splatmapRafId !== null) {
+      return;
+    }
+    this.i_splatmapRafId = window.requestAnimationFrame((): void => {
+      this.i_splatmapRafId = null;
+      if (!this.o_scene.isDisposed && this.o_splatmap) {
+        this.o_splatmap.updateForestFloorOnly(this.o_layout.o_data);
+      }
+    });
+  }
+
   private syncTreeInstances(): void {
-    if (!this.o_treeMesh && !this.o_treeShadowProxyMesh) {
+    if (!this.o_treeLayer && !this.o_treeShadowProxyMesh) {
       return;
     }
     const a_matrices = VegetationScatterer.buildTreeMatrices(this.o_layout.o_data);
-    const i_treeCount = this.o_layout.o_data.a_trees.length;
-    if (this.o_treeMesh) {
-      VegetationScatterer.applyTreeMatrices(this.o_treeMesh, a_matrices, i_treeCount);
+    const a_trees = this.o_layout.o_data.a_trees;
+    if (this.o_treeLayer) {
+      this.o_treeLayer.updateInstances(a_matrices, a_trees);
     }
     if (this.o_treeShadowProxyMesh) {
-      VegetationScatterer.applyTreeMatrices(this.o_treeShadowProxyMesh, a_matrices, i_treeCount);
+      this.updateTreeShadowProxyMatrices(a_matrices, a_trees.length);
     }
+  }
+
+  private updateTreeShadowProxyMatrices(a_matrices: Float32Array, i_treeCount: number): void {
+    const o_proxy = this.o_treeShadowProxyMesh;
+    if (!o_proxy) {
+      return;
+    }
+    if (i_treeCount === 0) {
+      o_proxy.thinInstanceCount = 0;
+      o_proxy.setEnabled(false);
+      this.a_treeShadowMatrices = null;
+      return;
+    }
+    if (
+      this.a_treeShadowMatrices &&
+      this.a_treeShadowMatrices.length === a_matrices.length &&
+      o_proxy.thinInstanceCount === i_treeCount
+    ) {
+      this.a_treeShadowMatrices.set(a_matrices);
+      o_proxy.thinInstanceBufferUpdated('matrix');
+      return;
+    }
+    this.a_treeShadowMatrices = a_matrices;
+    VegetationScatterer.applyTreeMatrices(o_proxy, a_matrices, i_treeCount);
   }
 }

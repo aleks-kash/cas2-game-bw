@@ -27,6 +27,7 @@ const A_SHADOW_EXCLUSION_PATTERNS: readonly string[] = [
   'path_',
   'gizmo',
   'editor_',
+  'obj_sel_',
   'selection_',
   'preview_',
   'projectile',

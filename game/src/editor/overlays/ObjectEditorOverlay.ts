@@ -1,4 +1,4 @@
-﻿export type ObjectCategoryKind =
+export type ObjectCategoryKind =
   | 'trees'
   | 'rocks'
   | 'towers'
@@ -12,6 +12,7 @@ export interface IObjectEditorOverlayCallbacks {
     f_widthScale: number,
     f_heightScale: number
   ) => void;
+  fn_onTurfRadiusChange?: (f_turfRadius: number) => void;
   fn_onImpassableChange: (
     sid_category: ObjectCategoryKind,
     is_impassable: boolean
@@ -36,7 +37,10 @@ export class ObjectEditorOverlay {
   public constructor(
     o_container: HTMLElement,
     o_callbacks: IObjectEditorOverlayCallbacks,
-    o_initialScales?: Record<string, { f_width: number; f_height: number; is_impassable?: boolean }>
+    o_initialScales?: Record<
+      string,
+      { f_width: number; f_height: number; f_turfRadius?: number; is_impassable?: boolean }
+    >
   ) {
     this.o_panelEl = document.createElement('div');
     this.o_panelEl.id = 'object_editor_panel';
@@ -82,7 +86,8 @@ export class ObjectEditorOverlay {
           o_callbacks,
           o_saved?.f_width ?? 1.0,
           o_saved?.f_height ?? 1.0,
-          o_saved?.is_impassable ?? false
+          o_saved?.is_impassable ?? false,
+          o_saved?.f_turfRadius ?? 1.0
         )
       );
     }
@@ -127,7 +132,8 @@ export class ObjectEditorOverlay {
     o_callbacks: IObjectEditorOverlayCallbacks,
     f_initialWidth: number,
     f_initialHeight: number,
-    is_initialImpassable: boolean
+    is_initialImpassable: boolean,
+    f_initialTurfRadius: number
   ): HTMLDivElement {
     const o_accordion = document.createElement('div');
     o_accordion.className = 'editor-accordion';
@@ -145,18 +151,26 @@ export class ObjectEditorOverlay {
     let f_heightScale = f_initialHeight;
 
     o_body.appendChild(
-      this.createScaleSlider('Высота', f_heightScale, (f_val: number) => {
+      this.createScaleSlider('Высота', f_heightScale, 0.2, 3.0, (f_val: number) => {
         f_heightScale = f_val;
         o_callbacks.fn_onScaleChange(o_config.sid_category, f_widthScale, f_heightScale);
       })
     );
 
     o_body.appendChild(
-      this.createScaleSlider('Ширина', f_widthScale, (f_val: number) => {
+      this.createScaleSlider('Ширина', f_widthScale, 0.2, 3.0, (f_val: number) => {
         f_widthScale = f_val;
         o_callbacks.fn_onScaleChange(o_config.sid_category, f_widthScale, f_heightScale);
       })
     );
+
+    if (o_config.sid_category === 'trees') {
+      o_body.appendChild(
+        this.createScaleSlider('Радиус дёрна', f_initialTurfRadius, 0.0, 2.5, (f_val: number) => {
+          o_callbacks.fn_onTurfRadiusChange?.(f_val);
+        })
+      );
+    }
 
     o_body.appendChild(
       this.createCheckbox('Непроходимый', is_initialImpassable, (is_checked: boolean) => {
@@ -180,6 +194,8 @@ export class ObjectEditorOverlay {
   private createScaleSlider(
     text_name: string,
     f_initial: number,
+    f_min: number,
+    f_max: number,
     fn_onChange: (f_val: number) => void
   ): HTMLDivElement {
     const o_wrap = document.createElement('div');
@@ -191,8 +207,8 @@ export class ObjectEditorOverlay {
 
     const o_slider = document.createElement('input');
     o_slider.type = 'range';
-    o_slider.min = '0.2';
-    o_slider.max = '3.0';
+    o_slider.min = String(f_min);
+    o_slider.max = String(f_max);
     o_slider.step = '0.05';
     o_slider.value = String(f_initial);
     o_slider.className = 'editor-slider';

@@ -92,6 +92,8 @@ export class TerrainSplatmapGenerator {
   private readonly o_dirtCanvas: HTMLCanvasElement;
   private readonly o_forestCanvas: HTMLCanvasElement;
   private readonly a_noiseField: Float32Array;
+  private a_cachedRoadData: Uint8ClampedArray | null;
+  private a_cachedDirtData: Uint8ClampedArray | null;
 
   public constructor(o_scene: Scene, i_size = 512) {
     this.i_size = i_size;
@@ -121,6 +123,8 @@ export class TerrainSplatmapGenerator {
     this.o_forestCanvas = document.createElement('canvas');
     this.o_forestCanvas.width = i_size;
     this.o_forestCanvas.height = i_size;
+    this.a_cachedRoadData = null;
+    this.a_cachedDirtData = null;
 
     // Precompute multi-octave organic border noise once for fast live updates.
     this.a_noiseField = new Float32Array(i_size * i_size);
@@ -151,7 +155,7 @@ export class TerrainSplatmapGenerator {
     const toPxY = (f_wz: number): number => (f_halfMap - f_wz) * f_worldToPx;
 
     // 1. Render road mask (lanes + subtle edge feather).
-    const o_roadCtx = this.o_roadCanvas.getContext('2d');
+    const o_roadCtx = this.o_roadCanvas.getContext('2d', { willReadFrequently: true });
     if (o_roadCtx) {
       o_roadCtx.clearRect(0, 0, i_size, i_size);
       o_roadCtx.fillStyle = '#ffffff';
@@ -174,74 +178,114 @@ export class TerrainSplatmapGenerator {
     }
 
     // 2. Render trampled dirt mask (bases, center crossroads, and slight wear around towers).
-    const o_dirtCtx = this.o_dirtCanvas.getContext('2d');
+    const o_dirtCtx = this.o_dirtCanvas.getContext('2d', { willReadFrequently: true });
     if (o_dirtCtx) {
       o_dirtCtx.clearRect(0, 0, i_size, i_size);
       o_dirtCtx.fillStyle = '#ffffff';
       o_dirtCtx.filter = `blur(${Math.max(3, f_worldToPx * 2.1).toFixed(1)}px)`;
 
+      o_dirtCtx.beginPath();
       const f_catBaseW = o_layout.o_objectScales?.bases?.f_width ?? 1.0;
       for (const o_base of o_layout.a_bases) {
         const f_w = o_base.o_customScale?.f_width ?? f_catBaseW;
         const f_bx = toPxX(o_base.o_position.f_x);
         const f_by = toPxY(o_base.o_position.f_z);
         const f_br = o_layout.f_baseStubRadius * f_w * f_worldToPx;
-        o_dirtCtx.beginPath();
+        o_dirtCtx.moveTo(f_bx + f_br, f_by);
         o_dirtCtx.arc(f_bx, f_by, f_br, 0, Math.PI * 2);
-        o_dirtCtx.fill();
       }
 
       const f_cx = toPxX(o_layout.o_centerPosition.f_x);
       const f_cy = toPxY(o_layout.o_centerPosition.f_z);
-      o_dirtCtx.beginPath();
-      o_dirtCtx.arc(f_cx, f_cy, o_layout.f_centerRadius * 0.92 * f_worldToPx, 0, Math.PI * 2);
+      const f_cr = o_layout.f_centerRadius * 0.92 * f_worldToPx;
+      o_dirtCtx.moveTo(f_cx + f_cr, f_cy);
+      o_dirtCtx.arc(f_cx, f_cy, f_cr, 0, Math.PI * 2);
       o_dirtCtx.fill();
 
       o_dirtCtx.globalAlpha = 0.65;
+      o_dirtCtx.beginPath();
       const f_catTowerW = o_layout.o_objectScales?.towers?.f_width ?? 1.0;
       for (const o_tower of o_layout.a_towers) {
         const f_tw = o_tower.o_customScale?.f_width ?? f_catTowerW;
         const f_tx = toPxX(o_tower.o_position.f_x);
         const f_ty = toPxY(o_tower.o_position.f_z);
-        o_dirtCtx.beginPath();
-        o_dirtCtx.arc(f_tx, f_ty, 2.3 * f_tw * f_worldToPx, 0, Math.PI * 2);
-        o_dirtCtx.fill();
+        const f_tr = 2.3 * f_tw * f_worldToPx;
+        o_dirtCtx.moveTo(f_tx + f_tr, f_ty);
+        o_dirtCtx.arc(f_tx, f_ty, f_tr, 0, Math.PI * 2);
       }
+      o_dirtCtx.fill();
       o_dirtCtx.globalAlpha = 1.0;
       o_dirtCtx.filter = 'none';
     }
 
-    // 3. Render forest floor mask underneath every tree (groups merge into cohesive forest beds).
-    const o_forestCtx = this.o_forestCanvas.getContext('2d');
-    if (o_forestCtx) {
-      o_forestCtx.clearRect(0, 0, i_size, i_size);
-      o_forestCtx.fillStyle = '#ffffff';
-      o_forestCtx.filter = `blur(${Math.max(2, f_worldToPx * 1.6).toFixed(1)}px)`;
-
-      const f_catTreeW = o_layout.o_objectScales?.trees?.f_width ?? 1.0;
-      for (const o_tree of o_layout.a_trees) {
-        const f_tw = o_tree.o_customScale?.f_width ?? f_catTreeW;
-        const f_tx = toPxX(o_tree.f_x);
-        const f_ty = toPxY(o_tree.f_z);
-        const f_tr = 3.1 * o_tree.f_scale * f_tw * f_worldToPx;
-        o_forestCtx.beginPath();
-        o_forestCtx.arc(f_tx, f_ty, f_tr, 0, Math.PI * 2);
-        o_forestCtx.fill();
-      }
-      o_forestCtx.filter = 'none';
-    }
+    // 3. Render forest floor mask underneath every tree in a single compound path (1 blur pass).
+    const a_forest = this.renderForestMask(o_layout);
 
     // 4. Combine masks with organic border noise into raw RGBA bytes (no premultiplied alpha).
     const o_roadImg = o_roadCtx?.getImageData(0, 0, i_size, i_size);
     const o_dirtImg = o_dirtCtx?.getImageData(0, 0, i_size, i_size);
-    const o_forestImg = o_forestCtx?.getImageData(0, 0, i_size, i_size);
+    this.a_cachedRoadData = o_roadImg ? o_roadImg.data : null;
+    this.a_cachedDirtData = o_dirtImg ? o_dirtImg.data : null;
 
-    const a_road = o_roadImg ? o_roadImg.data : null;
-    const a_dirt = o_dirtImg ? o_dirtImg.data : null;
-    const a_forest = o_forestImg ? o_forestImg.data : null;
+    this.composeSplatBytes(this.a_cachedRoadData, this.a_cachedDirtData, a_forest);
+    this.o_texture.update(this.a_splatBytes);
+  }
+
+  /**
+   * Fast path when only tree turf radii or tree positions/widths changed:
+   * reuses cached road & dirt masks and runs a single compound-path blur for forest floor.
+   */
+  public updateForestFloorOnly(o_layout: IMapLayoutData): void {
+    if (!this.a_cachedRoadData || !this.a_cachedDirtData) {
+      this.update(o_layout);
+      return;
+    }
+    const a_forest = this.renderForestMask(o_layout);
+    this.composeSplatBytes(this.a_cachedRoadData, this.a_cachedDirtData, a_forest);
+    this.o_texture.update(this.a_splatBytes);
+  }
+
+  private renderForestMask(o_layout: IMapLayoutData): Uint8ClampedArray | null {
+    const i_size = this.i_size;
+    const f_halfMap = o_layout.f_halfMap;
+    const f_worldToPx = i_size / o_layout.f_mapSize;
+
+    const o_forestCtx = this.o_forestCanvas.getContext('2d', { willReadFrequently: true });
+    if (!o_forestCtx) {
+      return null;
+    }
+
+    o_forestCtx.clearRect(0, 0, i_size, i_size);
+    o_forestCtx.fillStyle = '#ffffff';
+    o_forestCtx.filter = `blur(${Math.max(2, f_worldToPx * 1.6).toFixed(1)}px)`;
+    o_forestCtx.beginPath();
+
+    const f_catTurfRadius = o_layout.o_objectScales?.trees?.f_turfRadius ?? 1.0;
+    for (const o_tree of o_layout.a_trees) {
+      const f_turfRadius = o_tree.o_customScale?.f_turfRadius ?? f_catTurfRadius;
+      if (f_turfRadius <= 0.01) {
+        continue;
+      }
+      const f_tx = (o_tree.f_x + f_halfMap) * f_worldToPx;
+      const f_ty = (f_halfMap - o_tree.f_z) * f_worldToPx;
+      const f_tr = 3.1 * o_tree.f_scale * f_turfRadius * f_worldToPx;
+      o_forestCtx.moveTo(f_tx + f_tr, f_ty);
+      o_forestCtx.arc(f_tx, f_ty, f_tr, 0, Math.PI * 2);
+    }
+    o_forestCtx.fill();
+    o_forestCtx.filter = 'none';
+
+    return o_forestCtx.getImageData(0, 0, i_size, i_size).data;
+  }
+
+  private composeSplatBytes(
+    a_road: Uint8ClampedArray | null,
+    a_dirt: Uint8ClampedArray | null,
+    a_forest: Uint8ClampedArray | null
+  ): void {
     const a_out = this.a_splatBytes;
     const a_noise = this.a_noiseField;
-    const i_total = i_size * i_size;
+    const i_total = this.i_size * this.i_size;
 
     for (let i_px = 0; i_px < i_total; i_px++) {
       const i_off = i_px * 4;
@@ -277,8 +321,6 @@ export class TerrainSplatmapGenerator {
       a_out[i_off + 2] = Math.round(f_wDirt * 255);
       a_out[i_off + 3] = Math.round(f_wForest * 255);
     }
-
-    this.o_texture.update(this.a_splatBytes);
   }
 
   private fillRibbonPolygon(

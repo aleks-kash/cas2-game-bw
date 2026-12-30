@@ -1,5 +1,6 @@
-﻿export interface ISelectedObjectOverlayCallbacks {
+export interface ISelectedObjectOverlayCallbacks {
   fn_onScaleChange: (f_width: number, f_height: number) => void;
+  fn_onTurfRadiusChange?: (f_turfRadius: number) => void;
   fn_onImpassableChange: (is_impassable: boolean) => void;
   fn_onResetConfirm: () => void;
   fn_onTeamChange?: (sid_team: string) => void;
@@ -7,6 +8,7 @@
 }
 
 interface ISliderControl {
+  o_wrapEl: HTMLDivElement;
   o_labelEl: HTMLDivElement;
   o_inputEl: HTMLInputElement;
   text_name: string;
@@ -20,6 +22,7 @@ export class SelectedObjectOverlay {
   private readonly o_titleEl: HTMLDivElement;
   private readonly o_heightSlider: ISliderControl;
   private readonly o_widthSlider: ISliderControl;
+  private readonly o_turfSlider: ISliderControl;
   private readonly o_impassableCheckbox: HTMLInputElement;
   private readonly o_teamSectionEl: HTMLDivElement;
   private readonly a_teamButtons: Map<string, HTMLButtonElement>;
@@ -42,15 +45,20 @@ export class SelectedObjectOverlay {
     this.o_titleEl.className = 'editor-title';
     this.o_panelEl.appendChild(this.o_titleEl);
 
-    this.o_heightSlider = this.createSlider('Высота', (f_val: number) => {
+    this.o_heightSlider = this.createSlider('Высота', 0.2, 3.0, (f_val: number) => {
       this.f_height = f_val;
       o_callbacks.fn_onScaleChange(this.f_width, this.f_height);
     });
 
-    this.o_widthSlider = this.createSlider('Ширина', (f_val: number) => {
+    this.o_widthSlider = this.createSlider('Ширина', 0.2, 3.0, (f_val: number) => {
       this.f_width = f_val;
       o_callbacks.fn_onScaleChange(this.f_width, this.f_height);
     });
+
+    this.o_turfSlider = this.createSlider('Радиус дёрна', 0.0, 2.5, (f_val: number) => {
+      o_callbacks.fn_onTurfRadiusChange?.(f_val);
+    });
+    this.o_turfSlider.o_wrapEl.style.display = 'none';
 
     this.o_impassableCheckbox = this.createCheckbox('Непроходимый', (is_checked: boolean) => {
       o_callbacks.fn_onImpassableChange(is_checked);
@@ -131,7 +139,8 @@ export class SelectedObjectOverlay {
     is_impassable: boolean,
     has_customSettings: boolean,
     sid_team?: string,
-    is_deletable: boolean = false
+    is_deletable: boolean = false,
+    f_turfRadius?: number
   ): void {
     this.o_titleEl.textContent = text_title;
     if (sid_team) {
@@ -140,8 +149,9 @@ export class SelectedObjectOverlay {
     } else {
       this.o_teamSectionEl.style.display = 'none';
     }
+    this.o_turfSlider.o_wrapEl.style.display = f_turfRadius !== undefined ? 'block' : 'none';
     this.o_deleteBtn.style.display = is_deletable ? 'block' : 'none';
-    this.updateState(f_width, f_height, is_impassable, has_customSettings);
+    this.updateState(f_width, f_height, is_impassable, has_customSettings, f_turfRadius);
     this.o_panelEl.style.display = 'flex';
   }
 
@@ -158,12 +168,16 @@ export class SelectedObjectOverlay {
     f_width: number,
     f_height: number,
     is_impassable: boolean,
-    has_customSettings: boolean
+    has_customSettings: boolean,
+    f_turfRadius?: number
   ): void {
     this.f_width = f_width;
     this.f_height = f_height;
     this.applySliderValue(this.o_widthSlider, f_width);
     this.applySliderValue(this.o_heightSlider, f_height);
+    if (f_turfRadius !== undefined) {
+      this.applySliderValue(this.o_turfSlider, f_turfRadius);
+    }
     this.o_impassableCheckbox.checked = is_impassable;
     this.o_resetBtn.disabled = !has_customSettings;
   }
@@ -208,19 +222,21 @@ export class SelectedObjectOverlay {
 
   private createSlider(
     text_name: string,
+    f_min: number,
+    f_max: number,
     fn_onInput: (f_val: number) => void
   ): ISliderControl {
-    const o_wrap = document.createElement('div');
+    const o_wrapEl = document.createElement('div');
 
     const o_labelEl = document.createElement('div');
     o_labelEl.className = 'editor-subtitle';
     o_labelEl.textContent = `${text_name}: 1.00`;
-    o_wrap.appendChild(o_labelEl);
+    o_wrapEl.appendChild(o_labelEl);
 
     const o_inputEl = document.createElement('input');
     o_inputEl.type = 'range';
-    o_inputEl.min = '0.2';
-    o_inputEl.max = '3.0';
+    o_inputEl.min = String(f_min);
+    o_inputEl.max = String(f_max);
     o_inputEl.step = '0.05';
     o_inputEl.value = '1';
     o_inputEl.className = 'editor-slider';
@@ -229,10 +245,10 @@ export class SelectedObjectOverlay {
       o_labelEl.textContent = `${text_name}: ${f_val.toFixed(2)}`;
       fn_onInput(f_val);
     });
-    o_wrap.appendChild(o_inputEl);
+    o_wrapEl.appendChild(o_inputEl);
 
-    this.o_panelEl.appendChild(o_wrap);
-    return { o_labelEl, o_inputEl, text_name };
+    this.o_panelEl.appendChild(o_wrapEl);
+    return { o_wrapEl, o_labelEl, o_inputEl, text_name };
   }
 
   private applySliderValue(o_slider: ISliderControl, f_value: number): void {
