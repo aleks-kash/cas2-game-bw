@@ -104,6 +104,12 @@ body {
 }
 
 .loading-box {
+  width: min(380px, 86vw);
+  padding: 24px 28px;
+  border-radius: 12px;
+  background: rgba(20, 30, 24, 0.92);
+  border: 1px solid rgba(110, 231, 135, 0.22);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
   text-align: center;
   color: #f4f7f2;
 }
@@ -111,12 +117,57 @@ body {
 .loading-title {
   font-size: 28px;
   font-weight: 700;
+  margin-bottom: 16px;
+  letter-spacing: 0.5px;
+}
+
+.loading-status-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 8px;
 }
 
 .loading-text {
-  font-size: 15px;
-  color: #a8b8ad;
+  font-size: 14px;
+  color: #d7e4da;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loading-percent {
+  font-size: 14px;
+  font-weight: 700;
+  color: #6ee787;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.loading-bar-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.loading-bar-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34a853, #6ee787);
+  transition: width 0.15s ease-out;
+}
+
+.loading-detail {
+  font-size: 12px;
+  color: #8ea394;
+  min-height: 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 .selection-box {

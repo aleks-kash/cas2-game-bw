@@ -17,7 +17,14 @@
     <div id="loading_screen">
       <div class="loading-box">
         <div class="loading-title">Cast &amp; Run</div>
-        <div class="loading-text">Загрузка…</div>
+        <div class="loading-status-row">
+          <span id="loading_text" class="loading-text">Инициализация…</span>
+          <span id="loading_percent" class="loading-percent">0%</span>
+        </div>
+        <div class="loading-bar-track">
+          <div id="loading_bar_fill" class="loading-bar-fill"></div>
+        </div>
+        <div id="loading_detail" class="loading-detail">Подготовка сцены</div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
