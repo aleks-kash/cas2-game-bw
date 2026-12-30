@@ -5,8 +5,14 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
+import { GlbModelLoader, GlbProgressCallback } from '../core/GlbModelLoader';
 import { IMapLayoutData } from './MapLayout';
 import { MeshColorHelper } from './MeshColorHelper';
+
+const S_TREE_MODEL_ROOT_URL = '/assets/models/landscape/';
+const S_TREE_MODEL_FILE_NAME = 'Pine_Tree_1.glb';
+const F_TREE_TARGET_HEIGHT = 4.85;
+const I_SHADOW_ONLY_LAYER_MASK = 0x20000000;
 
 /**
  * Builds and updates instanced trees and rocks from MapLayout data, plus procedural grass tufts.
@@ -54,6 +60,7 @@ export class VegetationScatterer {
 
     o_treeProto.name = 'trees_instanced';
     o_treeProto.isPickable = false;
+    o_treeProto.receiveShadows = false;
 
     const o_treeMat = new StandardMaterial('tree_mat', o_scene);
     o_treeMat.diffuseColor = Color3.White();
@@ -67,20 +74,90 @@ export class VegetationScatterer {
     return o_treeProto;
   }
 
-  public static updateTrees(o_treeMesh: Mesh, o_layoutData: IMapLayoutData): void {
-    const a_trees = o_layoutData.a_trees;
-    if (a_trees.length === 0) {
-      o_treeMesh.thinInstanceCount = 0;
-      o_treeMesh.setEnabled(false);
-      return;
+  public static async loadTreeModelMesh(
+    o_scene: Scene,
+    o_layoutData: IMapLayoutData,
+    fn_onProgress?: GlbProgressCallback
+  ): Promise<Mesh | null> {
+    const o_treeProto = await GlbModelLoader.loadNormalizedPrototype(o_scene, {
+      s_rootUrl: S_TREE_MODEL_ROOT_URL,
+      s_fileName: S_TREE_MODEL_FILE_NAME,
+      s_meshName: 'trees_instanced',
+      f_targetHeight: F_TREE_TARGET_HEIGHT,
+      is_pickable: false,
+      fn_onProgress,
+    });
+    if (!o_treeProto) {
+      return null;
     }
-    o_treeMesh.setEnabled(true);
+
+    o_treeProto.receiveShadows = false;
+    VegetationScatterer.updateTrees(o_treeProto, o_layoutData);
+    return o_treeProto;
+  }
+
+  /**
+   * Builds a lightweight shadow-only proxy (~24 triangles) hidden from the main camera via layerMask.
+   */
+  public static createTreeShadowProxyMesh(
+    o_scene: Scene,
+    o_layoutData: IMapLayoutData
+  ): Mesh | null {
+    const o_trunk = MeshBuilder.CreateCylinder(
+      'tree_shadow_proto_trunk',
+      { diameterTop: 0.35, diameterBottom: 0.55, height: 1.6, tessellation: 4 },
+      o_scene
+    );
+    o_trunk.position.y = 0.8;
+    o_trunk.bakeCurrentTransformIntoVertices();
+
+    const o_crown = MeshBuilder.CreateCylinder(
+      'tree_shadow_proto_crown',
+      { diameterTop: 0.08, diameterBottom: 2.1, height: 3.3, tessellation: 6 },
+      o_scene
+    );
+    o_crown.position.y = 3.05;
+    o_crown.bakeCurrentTransformIntoVertices();
+
+    const o_shadowProxy = Mesh.MergeMeshes(
+      [o_trunk, o_crown],
+      true,
+      true,
+      undefined,
+      false,
+      false
+    );
+    if (!o_shadowProxy) {
+      return null;
+    }
+
+    o_shadowProxy.name = 'tree_shadow_proxy';
+    o_shadowProxy.isPickable = false;
+    o_shadowProxy.receiveShadows = false;
+    o_shadowProxy.layerMask = I_SHADOW_ONLY_LAYER_MASK;
+
+    const o_proxyMat = new StandardMaterial('tree_shadow_proxy_mat', o_scene);
+    o_proxyMat.disableLighting = true;
+    o_proxyMat.freeze();
+    o_shadowProxy.material = o_proxyMat;
+    o_shadowProxy.alwaysSelectAsActiveMesh = true;
+    o_shadowProxy.freezeWorldMatrix();
+
+    VegetationScatterer.updateTrees(o_shadowProxy, o_layoutData);
+    return o_shadowProxy;
+  }
+
+  public static buildTreeMatrices(o_layoutData: IMapLayoutData): Float32Array {
+    const a_trees = o_layoutData.a_trees;
+    const a_matrices = new Float32Array(a_trees.length * 16);
+    if (a_trees.length === 0) {
+      return a_matrices;
+    }
 
     const o_catScale = o_layoutData.o_objectScales?.trees;
     const f_catW = o_catScale?.f_width ?? 1.0;
     const f_catH = o_catScale?.f_height ?? 1.0;
 
-    const a_matrices = new Float32Array(a_trees.length * 16);
     const o_scale = new Vector3();
     const o_rot = new Quaternion();
     const o_pos = new Vector3();
@@ -97,8 +174,27 @@ export class VegetationScatterer {
       o_matrix.copyToArray(a_matrices, i_idx * 16);
     }
 
+    return a_matrices;
+  }
+
+  public static applyTreeMatrices(
+    o_treeMesh: Mesh,
+    a_matrices: Float32Array,
+    i_treeCount: number
+  ): void {
+    if (i_treeCount === 0) {
+      o_treeMesh.thinInstanceCount = 0;
+      o_treeMesh.setEnabled(false);
+      return;
+    }
+    o_treeMesh.setEnabled(true);
     o_treeMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
-    o_treeMesh.thinInstanceCount = a_trees.length;
+    o_treeMesh.thinInstanceCount = i_treeCount;
+  }
+
+  public static updateTrees(o_treeMesh: Mesh, o_layoutData: IMapLayoutData): void {
+    const a_matrices = VegetationScatterer.buildTreeMatrices(o_layoutData);
+    VegetationScatterer.applyTreeMatrices(o_treeMesh, a_matrices, o_layoutData.a_trees.length);
   }
 
   public static createRockMesh(o_scene: Scene, o_layoutData: IMapLayoutData): Mesh {

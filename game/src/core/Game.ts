@@ -58,6 +58,9 @@ export class Game {
   private f_victoryElapsed: number = 0;
 
   public constructor(o_canvas: HTMLCanvasElement, o_hudRoot: HTMLElement) {
+    this.o_loadingScreen = new LoadingScreen();
+    this.o_loadingScreen.setProgress(5, 'Инициализация 3D-движка…', 'Запуск WebGL');
+
     const i_mapSeed = 20261206;
     const o_rng = new SeededRandom(i_mapSeed);
 
@@ -65,12 +68,15 @@ export class Game {
     this.o_scene = new Scene(this.o_engine);
     this.o_lightingRig = SceneSetup.configureScene(this.o_scene);
 
+    this.o_loadingScreen.setProgress(15, 'Построение карты…', 'Ландшафт, дороги и базы');
     const o_layout = new MapLayout(o_rng);
     this.o_layout = o_layout;
     const o_mapWorld = new MapWorld(this.o_scene, o_layout);
     this.o_mapWorld = o_mapWorld;
     this.o_mergedVision = new MergedVisionIndicator(this.o_scene);
     o_mapWorld.buildInitial(o_rng);
+
+    this.o_loadingScreen.setProgress(22, 'Настройка героя и камеры…', 'Освещение и управление');
 
     // Spawn the player's wizard hero outside the Blue base gate facing map center.
     const o_blueBase = o_layout.o_data.a_bases[1];
@@ -123,7 +129,6 @@ export class Game {
     );
 
     this.o_hud = new HudOverlay(o_hudRoot);
-    this.o_loadingScreen = new LoadingScreen();
     this.o_devEditor = null;
 
     const o_hero = this.o_heroController;
@@ -249,16 +254,7 @@ export class Game {
   }
 
   public start(): void {
-    this.o_scene.executeWhenReady((): void => {
-      this.o_loadingScreen.hide();
-      if (import.meta.env.DEV) {
-        const i_activeMeshes = this.o_scene.getActiveMeshes().length;
-        const i_drawCalls = this.o_engine._drawCalls.current;
-        console.info(
-          `[Cast & Run] Готово. Активных мешей: ${i_activeMeshes}, draw calls (после 1-го кадра): ${i_drawCalls}`
-        );
-      }
-    });
+    void this.runBootLoadingSequenceAsync();
 
     let f_smoothDeltaSeconds = 1 / 60;
     let is_lastIndividualVision: boolean | null = null;
@@ -341,6 +337,38 @@ export class Game {
       this.o_scene.render();
       const i_entityCount = this.o_devEditor?.getEntityCount?.() ?? 0;
       this.o_hud.update(f_deltaMs, this.o_engine.getFps(), i_entityCount);
+    });
+  }
+
+  private async runBootLoadingSequenceAsync(): Promise<void> {
+    await this.o_mapWorld.loadModelsAsync((o_progress) => {
+      const f_percent = 25 + o_progress.f_fraction * 65;
+      this.o_loadingScreen.setProgress(
+        f_percent,
+        o_progress.text_status,
+        o_progress.text_detail
+      );
+    });
+
+    if (this.o_scene.isDisposed) {
+      return;
+    }
+
+    this.o_lightingRig.syncShadowCasters();
+    this.o_loadingScreen.setProgress(94, 'Компиляция шейдеров…', 'Подготовка первого кадра');
+
+    this.o_scene.executeWhenReady((): void => {
+      this.o_loadingScreen.setProgress(100, 'Готово!', 'Запуск игры');
+      window.setTimeout((): void => {
+        this.o_loadingScreen.hide();
+      }, 120);
+      if (import.meta.env.DEV) {
+        const i_activeMeshes = this.o_scene.getActiveMeshes().length;
+        const i_drawCalls = this.o_engine._drawCalls.current;
+        console.info(
+          `[Cast & Run] Готово. Активных мешей: ${i_activeMeshes}, draw calls (после 1-го кадра): ${i_drawCalls}`
+        );
+      }
     });
   }
 
