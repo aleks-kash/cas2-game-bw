@@ -18,7 +18,22 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.0.15] — Hero Spell Combat, Stylized RTS Lighting & Splatmapped Island Terrain (Current)
+### [v0.2.0] — 3D GLB Models, Tree Rendering Optimization, Loading Screen & Match Flow (Current)
+- **3D GLB Asset Pipeline (`GlbModelLoader`, `@babylonjs/loaders`, `scripts/optimize-glb.mjs`):**
+  - Added reusable `.glb` model loading and normalization (grounded at `y = 0`, centered X/Z, scaled to target height) and replaced procedural trees with the 3D `Pine_Tree_1.glb` model.
+  - Added `npm run optimize-glb` local optimization script (`@gltf-transform` + `meshoptimizer`).
+- **Major Rendering & Editor Performance Optimizations:**
+  - **6×6 Spatial Chunks & Frustum Culling (`ChunkedThinInstanceLayer`):** Split thin-instanced trees into `6×6` spatial chunks with per-chunk `BoundingInfo` and shared materials/textures so off-screen chunks are culled by Babylon.js.
+  - **Lightweight Tree Shadow Proxy (`tree_shadow_proxy`, `SceneLightingRig`):** Excluded high-poly `.glb` trees from `ShadowGenerator` and cast directional shadows from a ~24-triangle camera-hidden (`layerMask`) proxy mesh with zero self-shadowing.
+  - **Smooth Live Editor Updates (`TerrainSplatmapGenerator`, `MapWorld`):** Reused GPU instance matrix buffers in-place (`thinInstanceBufferUpdated`) when scaling, cached road/dirt splatmap masks, and merged 348 forest-floor circles into a single compound-path blur pass (`updateForestFloorOnly`) with `willReadFrequently: true`.
+- **Interactive Loading Screen (`LoadingScreen`, `MapWorld.loadModelsAsync`):** Added a live progress bar, percentage readout, current stage/model label (e.g. `Загрузка модели: Дерево`), and MB/asset download progress during boot.
+- **Object Editor — Tree Turf Radius (`f_turfRadius`):** Added a dedicated **«Радиус дёрна»** (`0.00–2.50`) slider for trees globally and per-tree, decoupled from tree width scaling and persisted in `map.json`.
+- **Focusar, Victory / Defeat Flow & Mob/VFX Polish:**
+  - Added the **Focusar** mage tower (`FocusarBuilder`), team defeat handling, 3-second slow-motion slowdown on match end, and Victory / centered `DEFEAT` banners.
+  - Improved mob crowd steering, waypoint gate arrival, configurable waypoint radius slider with 3D rings, collapsible Event Editor panel, and smoother spell projectile tracking and trails.
+- **Task Tracking Workflow (`game_concept/tasks/`):** Added a per-task Markdown tracker (`game_concept/tasks/` and `done/`) documented in `AGENTS.md`.
+
+### [v0.0.15] — Hero Spell Combat, Stylized RTS Lighting & Splatmapped Island Terrain
 - **Hero Spell Combat (`EntityEditorOverlay`, `MobSimulationSystem`, `TowerCombatManager`):** Added an "Атака героя" spell selector and damage override in the Entity Editor. The hero now automatically attacks the nearest enemy unit or enemy tower within vision range using the bound spell, and enemy towers can target and damage the hero.
 - **Circular Island & Splatmapped Terrain:** Converted the map terrain and bounds into a circular island with unified splatmapped terrain, height-blended grass, roads, trampled earth, and a smooth radial alpha fade on bases.
 - **Stylized RTS Lighting & Post-Processing:** Added stylized RTS lighting, soft PCF shadows, and a post-processing pipeline.
