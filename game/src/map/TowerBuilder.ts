@@ -5,11 +5,25 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
+import { GlbModelLoader, GlbProgressCallback } from '../core/GlbModelLoader';
+import { ChunkedThinInstanceLayer, IChunkedInstancePosition } from './ChunkedThinInstanceLayer';
 import { IMapLayoutData } from './MapLayout';
 import { MeshColorHelper } from './MeshColorHelper';
 
+const S_TOWER_MODEL_ROOT_URL = '/assets/models/buildings/faction_humans/';
+const S_TOWER_MODEL_FILE_NAME = 'Defense_Tower_1.glb';
+const F_TOWER_TARGET_HEIGHT = 4.9;
+const I_SHADOW_ONLY_LAYER_MASK = 0x20000000;
+const I_TOWER_CHUNK_GRID_DIVISIONS = 6;
+
+export interface ITowerInstanceBatch {
+  readonly a_matrices: Float32Array;
+  readonly a_positions: IChunkedInstancePosition[];
+}
+
 /**
- * Builds and updates all lane outpost towers in a single draw call using thin instances.
+ * Builds and updates lane outpost towers (chunked GLB with procedural fallback + lightweight shadow proxy)
+ * and tower vision rings.
  */
 export class TowerBuilder {
   public static createMesh(o_scene: Scene, o_layout: IMapLayoutData): Mesh | null {
@@ -38,6 +52,7 @@ export class TowerBuilder {
 
     o_towerProto.name = 'outpost_towers';
     o_towerProto.isPickable = false;
+    o_towerProto.receiveShadows = false;
 
     const o_towerMat = new StandardMaterial('tower_mat', o_scene);
     o_towerMat.diffuseColor = Color3.White();
@@ -51,21 +66,104 @@ export class TowerBuilder {
     return o_towerProto;
   }
 
-  public static updateInstances(o_towerMesh: Mesh, o_layout: IMapLayoutData): void {
-    const a_towers = o_layout.a_towers.filter((o_tower) => o_tower.sid_kind !== 'focusar');
-    if (a_towers.length === 0) {
-      o_towerMesh.thinInstanceCount = 0;
-      o_towerMesh.setEnabled(false);
-      return;
+  public static createChunkLayer(
+    o_scene: Scene,
+    o_layout: IMapLayoutData
+  ): ChunkedThinInstanceLayer | null {
+    const o_towerProto = TowerBuilder.createMesh(o_scene, o_layout);
+    if (!o_towerProto) {
+      return null;
     }
-    o_towerMesh.setEnabled(true);
+
+    const o_layer = new ChunkedThinInstanceLayer(o_towerProto, {
+      f_halfMap: o_layout.f_halfMap,
+      i_gridDivisions: I_TOWER_CHUNK_GRID_DIVISIONS,
+      s_chunkNamePrefix: 'tower_chunk',
+      is_pickable: false,
+      is_receiveShadows: false,
+    });
+    const o_batch = TowerBuilder.buildOutpostBatch(o_layout);
+    o_layer.updateInstances(o_batch.a_matrices, o_batch.a_positions);
+    return o_layer;
+  }
+
+  public static async loadPrototypeMesh(
+    o_scene: Scene,
+    fn_onProgress?: GlbProgressCallback
+  ): Promise<Mesh | null> {
+    const o_towerProto = await GlbModelLoader.loadNormalizedPrototype(o_scene, {
+      s_rootUrl: S_TOWER_MODEL_ROOT_URL,
+      s_fileName: S_TOWER_MODEL_FILE_NAME,
+      s_meshName: 'outpost_towers',
+      f_targetHeight: F_TOWER_TARGET_HEIGHT,
+      is_pickable: false,
+      fn_onProgress,
+    });
+    if (!o_towerProto) {
+      return null;
+    }
+
+    o_towerProto.receiveShadows = false;
+    return o_towerProto;
+  }
+
+  /**
+   * Builds a lightweight shadow-only proxy (~24 triangles) hidden from the main camera via layerMask.
+   */
+  public static createShadowProxyMesh(o_scene: Scene, o_layout: IMapLayoutData): Mesh | null {
+    const o_body = MeshBuilder.CreateCylinder(
+      'tower_shadow_proto_body',
+      { diameterTop: 1.35, diameterBottom: 1.75, height: 3.3, tessellation: 6 },
+      o_scene
+    );
+    o_body.position.y = 1.65;
+    o_body.bakeCurrentTransformIntoVertices();
+
+    const o_roof = MeshBuilder.CreateCylinder(
+      'tower_shadow_proto_roof',
+      { diameterTop: 0.12, diameterBottom: 1.85, height: 1.55, tessellation: 6 },
+      o_scene
+    );
+    o_roof.position.y = 4.05;
+    o_roof.bakeCurrentTransformIntoVertices();
+
+    const o_shadowProxy = Mesh.MergeMeshes([o_body, o_roof], true, true, undefined, false, false);
+    if (!o_shadowProxy) {
+      return null;
+    }
+
+    o_shadowProxy.name = 'tower_shadow_proxy';
+    o_shadowProxy.isPickable = false;
+    o_shadowProxy.receiveShadows = false;
+    o_shadowProxy.layerMask = I_SHADOW_ONLY_LAYER_MASK;
+
+    const o_proxyMat = new StandardMaterial('tower_shadow_proxy_mat', o_scene);
+    o_proxyMat.disableLighting = true;
+    o_proxyMat.freeze();
+    o_shadowProxy.material = o_proxyMat;
+    o_shadowProxy.alwaysSelectAsActiveMesh = true;
+    o_shadowProxy.freezeWorldMatrix();
+
+    const o_batch = TowerBuilder.buildOutpostBatch(o_layout);
+    TowerBuilder.applyMatrices(o_shadowProxy, o_batch.a_matrices, o_batch.a_positions.length);
+    return o_shadowProxy;
+  }
+
+  public static buildOutpostBatch(o_layout: IMapLayoutData): ITowerInstanceBatch {
+    const a_towers = o_layout.a_towers.filter((o_tower) => o_tower.sid_kind !== 'focusar');
+    const a_matrices = new Float32Array(a_towers.length * 16);
+    const a_positions: IChunkedInstancePosition[] = new Array<IChunkedInstancePosition>(
+      a_towers.length
+    );
+
+    if (a_towers.length === 0) {
+      return { a_matrices, a_positions };
+    }
 
     const o_catScale = o_layout.o_objectScales?.o_tower ?? o_layout.o_objectScales?.towers;
     const f_catW = o_catScale?.f_width ?? 1.0;
     const f_catH = o_catScale?.f_height ?? 1.0;
 
-    const a_matrices = new Float32Array(a_towers.length * 16);
-    const a_colors = new Float32Array(a_towers.length * 4);
     const o_scale = new Vector3();
     const o_rot = Quaternion.Identity();
     const o_pos = new Vector3();
@@ -79,17 +177,33 @@ export class TowerBuilder {
       o_pos.set(o_tower.o_position.f_x, 0, o_tower.o_position.f_z);
       Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
       o_matrix.copyToArray(a_matrices, i_idx * 16);
-
-      const i_colorOffset = i_idx * 4;
-      a_colors[i_colorOffset] = o_tower.o_color.f_r;
-      a_colors[i_colorOffset + 1] = o_tower.o_color.f_g;
-      a_colors[i_colorOffset + 2] = o_tower.o_color.f_b;
-      a_colors[i_colorOffset + 3] = 1;
+      a_positions[i_idx] = { f_x: o_tower.o_position.f_x, f_z: o_tower.o_position.f_z };
     }
 
+    return { a_matrices, a_positions };
+  }
+
+  public static applyMatrices(
+    o_towerMesh: Mesh,
+    a_matrices: Float32Array,
+    i_towerCount: number
+  ): void {
+    if (i_towerCount === 0) {
+      o_towerMesh.thinInstanceCount = 0;
+      o_towerMesh.setEnabled(false);
+      return;
+    }
+    o_towerMesh.setEnabled(true);
+    o_towerMesh.unfreezeWorldMatrix();
     o_towerMesh.thinInstanceSetBuffer('matrix', a_matrices, 16, false);
-    o_towerMesh.thinInstanceSetBuffer('color', a_colors, 4, false);
-    o_towerMesh.thinInstanceCount = a_towers.length;
+    o_towerMesh.thinInstanceCount = i_towerCount;
+    o_towerMesh.computeWorldMatrix(true);
+    o_towerMesh.freezeWorldMatrix();
+  }
+
+  public static updateInstances(o_towerMesh: Mesh, o_layout: IMapLayoutData): void {
+    const o_batch = TowerBuilder.buildOutpostBatch(o_layout);
+    TowerBuilder.applyMatrices(o_towerMesh, o_batch.a_matrices, o_batch.a_positions.length);
   }
 
   public static buildVisionRings(o_scene: Scene, o_layout: IMapLayoutData): Mesh {

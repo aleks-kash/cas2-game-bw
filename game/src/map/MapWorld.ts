@@ -40,7 +40,9 @@ export class MapWorld {
   private a_laneMeshes: Mesh[];
   private a_riverMeshes: Mesh[];
   private a_campMeshes: Mesh[];
-  private o_towerMesh: Mesh | null;
+  private o_towerLayer: ChunkedThinInstanceLayer | null;
+  private o_towerShadowProxyMesh: Mesh | null;
+  private a_towerShadowMatrices: Float32Array | null;
   private o_focusarMesh: Mesh | null;
   private o_towerVisionMesh: Mesh | null;
   private o_treeLayer: ChunkedThinInstanceLayer | null;
@@ -58,7 +60,9 @@ export class MapWorld {
     this.a_laneMeshes = [];
     this.a_riverMeshes = [];
     this.a_campMeshes = [];
-    this.o_towerMesh = null;
+    this.o_towerLayer = null;
+    this.o_towerShadowProxyMesh = null;
+    this.a_towerShadowMatrices = null;
     this.o_focusarMesh = null;
     this.o_towerVisionMesh = null;
     this.o_treeLayer = null;
@@ -73,7 +77,11 @@ export class MapWorld {
   public buildInitial(o_rng: SeededRandom): void {
     this.o_splatmap = TerrainBuilder.build(this.o_scene, this.o_layout.o_data, o_rng);
 
-    this.o_towerMesh = TowerBuilder.createMesh(this.o_scene, this.o_layout.o_data);
+    this.o_towerLayer = TowerBuilder.createChunkLayer(this.o_scene, this.o_layout.o_data);
+    this.o_towerShadowProxyMesh = TowerBuilder.createShadowProxyMesh(
+      this.o_scene,
+      this.o_layout.o_data
+    );
     this.o_focusarMesh = FocusarBuilder.createMesh(this.o_scene, this.o_layout.o_data);
     this.o_towerVisionMesh = TowerBuilder.buildVisionRings(this.o_scene, this.o_layout.o_data);
     this.o_treeLayer = VegetationScatterer.createTreeChunkLayer(this.o_scene, this.o_layout.o_data);
@@ -106,6 +114,12 @@ export class MapWorld {
         text_label: 'Дерево',
         fn_load: async (fn_itemProgress): Promise<void> => {
           await this.loadTreeModelAsync(fn_itemProgress);
+        },
+      },
+      {
+        text_label: 'Башня',
+        fn_load: async (fn_itemProgress): Promise<void> => {
+          await this.loadTowerModelAsync(fn_itemProgress);
         },
       },
     ];
@@ -186,15 +200,47 @@ export class MapWorld {
     }
   }
 
+  private async loadTowerModelAsync(
+    fn_onProgress?: (f_fraction: number, i_loadedBytes: number, i_totalBytes: number) => void
+  ): Promise<void> {
+    try {
+      const o_loadedTowerProto = await TowerBuilder.loadPrototypeMesh(
+        this.o_scene,
+        fn_onProgress
+      );
+      if (!o_loadedTowerProto) {
+        return;
+      }
+      if (this.o_scene.isDisposed) {
+        o_loadedTowerProto.dispose(false, true);
+        return;
+      }
+      const o_batch = TowerBuilder.buildOutpostBatch(this.o_layout.o_data);
+      if (this.o_towerLayer) {
+        this.o_towerLayer.replacePrototype(
+          o_loadedTowerProto,
+          o_batch.a_matrices,
+          o_batch.a_positions
+        );
+      } else {
+        o_loadedTowerProto.dispose(false, true);
+      }
+      this.updateTowerShadowProxyMatrices(o_batch.a_matrices, o_batch.a_positions.length);
+    } catch (e_error) {
+      console.warn(
+        '[MapWorld] Не удалось загрузить GLB-модель башни, используется процедурный меш:',
+        e_error
+      );
+    }
+  }
+
   public setTowerVisionVisible(is_visible: boolean): void {
     this.o_towerVisionMesh?.setEnabled(is_visible);
   }
 
   /** Fast path for runtime tower destruction: updates GPU instances without rebuilding the terrain splatmap. */
   public updateTowerInstancesOnly(): void {
-    if (this.o_towerMesh) {
-      TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
-    }
+    this.syncTowerInstances();
     if (this.o_focusarMesh) {
       FocusarBuilder.updateInstances(this.o_focusarMesh, this.o_layout.o_data);
     }
@@ -232,9 +278,7 @@ export class MapWorld {
     }
 
     if (sid_layer === 'all' || sid_layer === 'towers') {
-      if (this.o_towerMesh) {
-        TowerBuilder.updateInstances(this.o_towerMesh, this.o_layout.o_data);
-      }
+      this.syncTowerInstances();
       if (this.o_focusarMesh) {
         FocusarBuilder.updateInstances(this.o_focusarMesh, this.o_layout.o_data);
       }
@@ -311,6 +355,41 @@ export class MapWorld {
         this.o_splatmap.updateForestFloorOnly(this.o_layout.o_data);
       }
     });
+  }
+
+  private syncTowerInstances(): void {
+    if (!this.o_towerLayer && !this.o_towerShadowProxyMesh) {
+      return;
+    }
+    const o_batch = TowerBuilder.buildOutpostBatch(this.o_layout.o_data);
+    if (this.o_towerLayer) {
+      this.o_towerLayer.updateInstances(o_batch.a_matrices, o_batch.a_positions);
+    }
+    this.updateTowerShadowProxyMatrices(o_batch.a_matrices, o_batch.a_positions.length);
+  }
+
+  private updateTowerShadowProxyMatrices(a_matrices: Float32Array, i_towerCount: number): void {
+    const o_proxy = this.o_towerShadowProxyMesh;
+    if (!o_proxy) {
+      return;
+    }
+    if (i_towerCount === 0) {
+      o_proxy.thinInstanceCount = 0;
+      o_proxy.setEnabled(false);
+      this.a_towerShadowMatrices = null;
+      return;
+    }
+    if (
+      this.a_towerShadowMatrices &&
+      this.a_towerShadowMatrices.length === a_matrices.length &&
+      o_proxy.thinInstanceCount === i_towerCount
+    ) {
+      this.a_towerShadowMatrices.set(a_matrices);
+      o_proxy.thinInstanceBufferUpdated('matrix');
+      return;
+    }
+    this.a_towerShadowMatrices = a_matrices;
+    TowerBuilder.applyMatrices(o_proxy, a_matrices, i_towerCount);
   }
 
   private syncTreeInstances(): void {
