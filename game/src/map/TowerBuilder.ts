@@ -132,6 +132,9 @@ export class TowerBuilder {
           f_targetHueDeg: o_variant.f_hueDeg,
           f_saturationScale: o_variant.f_satScale,
           f_lightnessScale: o_variant.f_lightScale,
+          is_recolorWindows: true,
+          f_windowSaturationScale: 0.58,
+          f_windowLightnessScale: 0.78,
           s_materialName: `tower_roof_${o_variant.sid_team}_mat`,
         }
       );
