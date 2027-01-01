@@ -243,7 +243,8 @@ export class MeshComponentSplitter {
             a_tangents,
             o_mat,
             i_sideOrientation,
-            0
+            0,
+            true
           )
         : null;
 
@@ -324,7 +325,8 @@ export class MeshComponentSplitter {
     a_sourceTan: ArrayLike<number> | null,
     o_material: Mesh['material'],
     i_overrideSideOrientation: Mesh['overrideMaterialSideOrientation'],
-    f_rotateYRad: number
+    f_rotateYRad: number,
+    is_generateSeamlessUvs: boolean = false
   ): Mesh {
     const o_remap = new Map<number, number>();
     const a_usedVerts: number[] = [];
@@ -347,8 +349,8 @@ export class MeshComponentSplitter {
     const i_newVertCount = a_usedVerts.length;
     const a_pos = new Float32Array(i_newVertCount * 3);
     const a_norm = a_sourceNorm ? new Float32Array(i_newVertCount * 3) : null;
-    const a_uv = a_sourceUv ? new Float32Array(i_newVertCount * 2) : null;
-    const a_tan = a_sourceTan ? new Float32Array(i_newVertCount * 4) : null;
+    const a_uv = is_generateSeamlessUvs || a_sourceUv ? new Float32Array(i_newVertCount * 2) : null;
+    const a_tan = !is_generateSeamlessUvs && a_sourceTan ? new Float32Array(i_newVertCount * 4) : null;
 
     const is_rotated = Math.abs(f_rotateYRad) > 1e-6;
     const f_cos = is_rotated ? Math.cos(f_rotateYRad) : 1;
@@ -373,11 +375,16 @@ export class MeshComponentSplitter {
         a_norm[i_pNew + 1] = f_ny;
         a_norm[i_pNew + 2] = is_rotated ? f_nx * f_sin + f_nz * f_cos : f_nz;
       }
-      if (a_uv && a_sourceUv) {
+      if (a_uv) {
         const i_uNew = i_new * 2;
-        const i_uOld = i_old * 2;
-        a_uv[i_uNew] = a_sourceUv[i_uOld];
-        a_uv[i_uNew + 1] = a_sourceUv[i_uOld + 1];
+        if (is_generateSeamlessUvs) {
+          a_uv[i_uNew] = f_px * 0.55 + f_pz * 0.55;
+          a_uv[i_uNew + 1] = f_py * 0.85 + f_px * 0.2 - f_pz * 0.2;
+        } else if (a_sourceUv) {
+          const i_uOld = i_old * 2;
+          a_uv[i_uNew] = a_sourceUv[i_uOld];
+          a_uv[i_uNew + 1] = a_sourceUv[i_uOld + 1];
+        }
       }
       if (a_tan && a_sourceTan) {
         const i_tNew = i_new * 4;

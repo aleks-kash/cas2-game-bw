@@ -388,13 +388,24 @@ export class MapWorld {
   }
 
   private scrollFocusarLavaTexture(f_deltaSeconds: number): void {
+    const f_emberPulse =
+      0.5 +
+      0.5 *
+        Math.sin(this.f_animTime * 1.35) *
+        (0.65 + 0.35 * Math.cos(this.f_animTime * 0.58));
+
     for (const o_state of this.o_focusarRibbonsByTeam.values()) {
       const o_mat = o_state.o_mesh.material;
       if (o_mat instanceof StandardMaterial && o_mat.emissiveTexture instanceof Texture) {
         o_mat.emissiveTexture.uOffset =
           (o_mat.emissiveTexture.uOffset + f_deltaSeconds * F_LAVA_UV_SCROLL_SPEED) % 1;
         o_mat.emissiveTexture.vOffset =
-          (o_mat.emissiveTexture.vOffset + f_deltaSeconds * F_LAVA_UV_SCROLL_SPEED * 0.35) % 1;
+          (o_mat.emissiveTexture.vOffset + f_deltaSeconds * F_LAVA_UV_SCROLL_SPEED * 0.4) % 1;
+        o_mat.emissiveColor.set(
+          0.12 + f_emberPulse * 0.52,
+          0.02 + f_emberPulse * 0.18,
+          0.005 + f_emberPulse * 0.02
+        );
       }
       break;
     }

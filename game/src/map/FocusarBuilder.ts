@@ -503,95 +503,77 @@ export class FocusarBuilder {
   }
 
   /**
-   * Creates a glowing molten-lava procedural material for the spire's orbiting ribbon.
+   * Creates a seamlessly tileable procedural molten-lava material for the spire's orbiting ribbon.
    */
   private static createLavaRibbonMaterial(o_scene: Scene): StandardMaterial {
-    const i_size = 256;
+    const i_size = 128;
     const o_tex = new DynamicTexture('focusar_ribbon_lava_tex', i_size, o_scene, true);
     const o_ctx = o_tex.getContext();
+    const o_imgData = o_ctx.createImageData(i_size, i_size);
+    const a_pixels = o_imgData.data;
+    const f_twoPi = Math.PI * 2;
 
-    const o_bgGrad = o_ctx.createLinearGradient(0, 0, i_size, i_size);
-    o_bgGrad.addColorStop(0.0, '#3a0903');
-    o_bgGrad.addColorStop(0.5, '#5c1204');
-    o_bgGrad.addColorStop(1.0, '#3a0903');
-    o_ctx.fillStyle = o_bgGrad;
-    o_ctx.fillRect(0, 0, i_size, i_size);
+    for (let i_y = 0; i_y < i_size; i_y += 1) {
+      const f_v = (i_y / i_size) * f_twoPi;
+      for (let i_x = 0; i_x < i_size; i_x += 1) {
+        const f_u = (i_x / i_size) * f_twoPi;
 
-    const a_embers: readonly [number, number, number, string][] = [
-      [42, 60, 58, 'rgba(255, 72, 0, 0.65)'],
-      [148, 38, 66, 'rgba(255, 110, 0, 0.60)'],
-      [210, 145, 62, 'rgba(255, 58, 0, 0.65)'],
-      [96, 196, 70, 'rgba(255, 128, 12, 0.62)'],
-      [24, 215, 50, 'rgba(255, 78, 0, 0.58)'],
-      [190, 230, 52, 'rgba(255, 92, 0, 0.60)'],
-    ];
-    for (const [f_x, f_y, f_r, s_col] of a_embers) {
-      const o_g = o_ctx.createRadialGradient(f_x, f_y, 2, f_x, f_y, f_r);
-      o_g.addColorStop(0, s_col);
-      o_g.addColorStop(1, 'rgba(90, 10, 0, 0)');
-      o_ctx.fillStyle = o_g;
-      o_ctx.fillRect(0, 0, i_size, i_size);
-    }
+        // Multi-harmonic periodic domain-warped magma pattern (100% seamless on all edges)
+        const f_warpU =
+          f_u + 0.75 * Math.sin(f_v * 2 + 0.6) + 0.4 * Math.cos(f_u - f_v * 3);
+        const f_warpV =
+          f_v + 0.75 * Math.cos(f_u * 2 - 0.4) + 0.4 * Math.sin(f_v + f_u * 3);
 
-    const a_veins: readonly {
-      readonly f_baseY: number;
-      readonly f_amp: number;
-      readonly f_freq: number;
-      readonly f_phase: number;
-      readonly f_width: number;
-      readonly s_outer: string;
-      readonly s_core: string;
-    }[] = [
-      { f_baseY: 36, f_amp: 14, f_freq: 2, f_phase: 0.4, f_width: 14, s_outer: '#ff4800', s_core: '#ffe066' },
-      { f_baseY: 96, f_amp: 18, f_freq: 1, f_phase: 1.8, f_width: 18, s_outer: '#ff3300', s_core: '#ffd24d' },
-      { f_baseY: 158, f_amp: 15, f_freq: 2, f_phase: 3.1, f_width: 15, s_outer: '#ff5500', s_core: '#ffeb85' },
-      { f_baseY: 218, f_amp: 12, f_freq: 1, f_phase: 5.0, f_width: 13, s_outer: '#ff3d00', s_core: '#ffd95e' },
-    ];
+        const f_waveA = Math.sin(f_warpU * 2 + f_warpV);
+        const f_waveB = Math.cos(f_warpU * 3 - f_warpV * 2 + 1.2);
+        const f_waveC = Math.sin(f_warpU * 5 + f_warpV * 4 - 0.7);
 
-    const fn_drawWave = (
-      f_baseY: number,
-      f_amp: number,
-      f_freq: number,
-      f_phase: number,
-      f_lineW: number,
-      s_stroke: string,
-      f_blur: number
-    ): void => {
-      o_ctx.save();
-      o_ctx.beginPath();
-      for (let i_x = -8; i_x <= i_size + 8; i_x += 6) {
-        const f_t = (i_x / i_size) * Math.PI * 2 * f_freq + f_phase;
-        const f_y = f_baseY + Math.sin(f_t) * f_amp;
-        if (i_x === -8) {
-          o_ctx.moveTo(i_x, f_y);
+        // Ridge-like glowing magma veins between darker cooling volcanic crust
+        const f_ridge = 1.0 - Math.abs(f_waveA * 0.55 + f_waveB * 0.35 + f_waveC * 0.15);
+        const f_heat = Math.max(0, Math.min(1, Math.pow(Math.max(0, f_ridge), 1.65)));
+
+        let i_r = 0;
+        let i_g = 0;
+        let i_b = 0;
+        if (f_heat < 0.35) {
+          const f_t = f_heat / 0.35;
+          i_r = Math.round(46 + f_t * 114);
+          i_g = Math.round(8 + f_t * 18);
+          i_b = Math.round(4 + f_t * 4);
+        } else if (f_heat < 0.72) {
+          const f_t = (f_heat - 0.35) / 0.37;
+          i_r = Math.round(160 + f_t * 95);
+          i_g = Math.round(26 + f_t * 102);
+          i_b = Math.round(8 + f_t * 6);
         } else {
-          o_ctx.lineTo(i_x, f_y);
+          const f_t = (f_heat - 0.72) / 0.28;
+          i_r = 255;
+          i_g = Math.round(128 + f_t * 112);
+          i_b = Math.round(14 + f_t * 116);
         }
-      }
-      o_ctx.strokeStyle = s_stroke;
-      o_ctx.lineWidth = f_lineW;
-      o_ctx.lineCap = 'round';
-      o_ctx.shadowColor = s_stroke;
-      o_ctx.shadowBlur = f_blur;
-      o_ctx.stroke();
-      o_ctx.restore();
-    };
 
-    for (const o_v of a_veins) {
-      fn_drawWave(o_v.f_baseY, o_v.f_amp, o_v.f_freq, o_v.f_phase, o_v.f_width, o_v.s_outer, 10);
-      fn_drawWave(o_v.f_baseY, o_v.f_amp, o_v.f_freq, o_v.f_phase, o_v.f_width * 0.42, o_v.s_core, 5);
+        const i_off = (i_y * i_size + i_x) * 4;
+        a_pixels[i_off] = i_r;
+        a_pixels[i_off + 1] = i_g;
+        a_pixels[i_off + 2] = i_b;
+        a_pixels[i_off + 3] = 255;
+      }
     }
 
+    o_ctx.putImageData(o_imgData, 0, 0);
     o_tex.wrapU = Texture.WRAP_ADDRESSMODE;
     o_tex.wrapV = Texture.WRAP_ADDRESSMODE;
+    o_tex.uScale = 1.65;
+    o_tex.vScale = 1.65;
     o_tex.update();
 
     const o_mat = new StandardMaterial('focusar_ribbon_lava_mat', o_scene);
     o_mat.diffuseTexture = o_tex;
     o_mat.emissiveTexture = o_tex;
-    o_mat.emissiveColor = new Color3(0.42, 0.12, 0.02);
-    o_mat.specularColor = new Color3(0.4, 0.18, 0.05);
-    o_mat.specularPower = 32;
+    o_mat.diffuseColor = new Color3(0.85, 0.38, 0.14);
+    o_mat.emissiveColor = new Color3(0.35, 0.1, 0.01);
+    o_mat.specularColor = new Color3(0.3, 0.12, 0.04);
+    o_mat.specularPower = 24;
     return o_mat;
   }
 
