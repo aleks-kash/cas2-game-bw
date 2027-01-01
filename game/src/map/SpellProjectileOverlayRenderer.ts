@@ -103,11 +103,29 @@ export class SpellProjectileOverlayRenderer {
       const o_style = this.getTrailStyle(o_proj.sid_visual);
 
       if (o_proj.a_trail.length >= 2) {
+        // Outer dark contour ribbon first, then inner misty ribbon on top (1 draw call total).
+        this.appendTrailRibbon(
+          o_proj.a_trail,
+          {
+            f_r: 0.08,
+            f_g: 0.11,
+            f_b: 0.15,
+            f_worldHalfWidth: o_style.f_worldHalfWidth * 1.7,
+            f_headWorldSize: o_style.f_headWorldSize,
+          },
+          o_proj.f_scale,
+          o_camPos,
+          0.42,
+          a_positions,
+          a_colors,
+          a_indices
+        );
         this.appendTrailRibbon(
           o_proj.a_trail,
           o_style,
           o_proj.f_scale,
           o_camPos,
+          0.48,
           a_positions,
           a_colors,
           a_indices
@@ -185,6 +203,7 @@ export class SpellProjectileOverlayRenderer {
     o_style: IVisualTrailStyle,
     f_scale: number,
     o_camPos: Vector3,
+    f_maxAlpha: number,
     a_positions: number[],
     a_colors: number[],
     a_indices: number[]
@@ -219,7 +238,7 @@ export class SpellProjectileOverlayRenderer {
 
       const f_lifeRatio = Math.max(0, 1 - o_curr.f_age / Math.max(0.01, o_curr.f_maxAge));
       const f_halfWidth = o_style.f_worldHalfWidth * f_scale * Math.max(0.12, f_lifeRatio);
-      const f_alpha = f_lifeRatio * f_lifeRatio * 0.45;
+      const f_alpha = f_lifeRatio * f_lifeRatio * f_maxAlpha;
 
       const f_lx = o_curr.f_x - this.o_tmpSide.x * f_halfWidth;
       const f_ly = o_curr.f_y - this.o_tmpSide.y * f_halfWidth;
