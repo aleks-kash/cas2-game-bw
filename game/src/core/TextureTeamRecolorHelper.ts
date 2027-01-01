@@ -8,12 +8,13 @@ import { Scene } from '@babylonjs/core/scene';
 
 export interface IRoofRecolorOptions {
   readonly f_minWorldY: number;
-  readonly f_targetHueDeg: number;
+  readonly f_targetHueDeg: number | null;
   readonly f_saturationScale?: number;
   readonly f_lightnessScale?: number;
   readonly is_recolorWindows?: boolean;
   readonly f_windowSaturationScale?: number;
   readonly f_windowLightnessScale?: number;
+  readonly is_neutralizeStone?: boolean;
   readonly s_materialName: string;
 }
 
@@ -68,38 +69,51 @@ export class TextureTeamRecolorHelper {
     const is_recolorWindows = o_options.is_recolorWindows ?? false;
     const f_winSatScale = o_options.f_windowSaturationScale ?? 0.58;
     const f_winLightScale = o_options.f_windowLightnessScale ?? 0.78;
+    const is_neutralizeStone = o_options.is_neutralizeStone ?? false;
     const i_pixelCount = i_width * i_height;
 
     for (let i_px = 0; i_px < i_pixelCount; i_px += 1) {
       const is_inRoof = !a_roofMask || a_roofMask[i_px * 4] > 0;
-      if (!is_inRoof && !is_recolorWindows) {
-        continue;
-      }
-
       const i_off = i_px * 4;
       const f_r = a_sourceBytes[i_off] / 255;
       const f_g = a_sourceBytes[i_off + 1] / 255;
       const f_b = a_sourceBytes[i_off + 2] / 255;
 
       const o_hsl = TextureTeamRecolorHelper.rgbToHsl(f_r, f_g, f_b);
-      const f_minSat = is_inRoof ? 0.14 : 0.2;
-      // Match blue roof tiles (or blue glowing windows below the roof) while leaving stone/wood untouched.
-      if (o_hsl.f_h < 180 || o_hsl.f_h > 265 || o_hsl.f_s < f_minSat || o_hsl.f_l < 0.05) {
+      const f_minBlueSat = is_inRoof ? 0.14 : 0.2;
+      const is_bluePixel =
+        o_hsl.f_h >= 180 && o_hsl.f_h <= 265 && o_hsl.f_s >= f_minBlueSat && o_hsl.f_l >= 0.05;
+
+      if (is_bluePixel) {
+        if (o_options.f_targetHueDeg === null || (!is_inRoof && !is_recolorWindows)) {
+          continue;
+        }
+        const f_hueOffset = o_hsl.f_h - 218;
+        const f_newH = (o_options.f_targetHueDeg + f_hueOffset * 0.35 + 360) % 360;
+        const f_newS = Math.min(1, o_hsl.f_s * (is_inRoof ? f_satScale : f_winSatScale));
+        const f_newL = Math.max(
+          0,
+          Math.min(1, o_hsl.f_l * (is_inRoof ? f_lightScale : f_winLightScale))
+        );
+        const o_rgb = TextureTeamRecolorHelper.hslToRgb(f_newH, f_newS, f_newL);
+        a_outputBytes[i_off] = Math.round(o_rgb.f_r * 255);
+        a_outputBytes[i_off + 1] = Math.round(o_rgb.f_g * 255);
+        a_outputBytes[i_off + 2] = Math.round(o_rgb.f_b * 255);
         continue;
       }
 
-      const f_hueOffset = o_hsl.f_h - 218;
-      const f_newH = (o_options.f_targetHueDeg + f_hueOffset * 0.35 + 360) % 360;
-      const f_newS = Math.min(1, o_hsl.f_s * (is_inRoof ? f_satScale : f_winSatScale));
-      const f_newL = Math.max(
-        0,
-        Math.min(1, o_hsl.f_l * (is_inRoof ? f_lightScale : f_winLightScale))
-      );
-      const o_rgb = TextureTeamRecolorHelper.hslToRgb(f_newH, f_newS, f_newL);
-
-      a_outputBytes[i_off] = Math.round(o_rgb.f_r * 255);
-      a_outputBytes[i_off + 1] = Math.round(o_rgb.f_g * 255);
-      a_outputBytes[i_off + 2] = Math.round(o_rgb.f_b * 255);
+      // Gently nudge brownish brick walls toward neutral medieval stone without washing out shading.
+      if (is_neutralizeStone && !is_inRoof) {
+        const is_darkWoodDoor = o_hsl.f_s >= 0.28 && o_hsl.f_l < 0.28 && o_hsl.f_h >= 12 && o_hsl.f_h <= 45;
+        if (!is_darkWoodDoor && o_hsl.f_s < 0.42) {
+          const f_stoneS = Math.min(0.13, o_hsl.f_s * 0.58);
+          const f_stoneL = Math.min(0.9, o_hsl.f_l * 1.32 + 0.04);
+          const o_stoneRgb = TextureTeamRecolorHelper.hslToRgb(o_hsl.f_h, f_stoneS, f_stoneL);
+          a_outputBytes[i_off] = Math.round(o_stoneRgb.f_r * 255);
+          a_outputBytes[i_off + 1] = Math.round(o_stoneRgb.f_g * 255);
+          a_outputBytes[i_off + 2] = Math.round(o_stoneRgb.f_b * 255);
+        }
+      }
     }
 
     const o_recoloredTex = RawTexture.CreateRGBATexture(

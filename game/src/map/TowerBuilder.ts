@@ -104,27 +104,42 @@ export class TowerBuilder {
     }
 
     const o_result = new Map<string, Mesh>();
-    o_blueProto.name = 'outpost_towers_sid_blue';
-    o_result.set('sid_blue', o_blueProto);
-
     const f_roofMinY = F_TOWER_TARGET_HEIGHT * F_TOWER_ROOF_MIN_Y_RATIO;
+
     const a_variants: readonly {
       readonly sid_team: string;
-      readonly f_hueDeg: number;
+      readonly f_hueDeg: number | null;
       readonly f_satScale: number;
       readonly f_lightScale: number;
+      readonly is_recolorWindows: boolean;
     }[] = [
-      { sid_team: 'sid_red', f_hueDeg: 4, f_satScale: 1.08, f_lightScale: 1.0 },
-      { sid_team: 'sid_green', f_hueDeg: 132, f_satScale: 1.02, f_lightScale: 0.96 },
+      {
+        sid_team: 'sid_blue',
+        f_hueDeg: null,
+        f_satScale: 1.0,
+        f_lightScale: 1.0,
+        is_recolorWindows: false,
+      },
+      {
+        sid_team: 'sid_red',
+        f_hueDeg: 4,
+        f_satScale: 1.08,
+        f_lightScale: 1.0,
+        is_recolorWindows: true,
+      },
+      {
+        sid_team: 'sid_green',
+        f_hueDeg: 132,
+        f_satScale: 1.02,
+        f_lightScale: 0.96,
+        is_recolorWindows: true,
+      },
     ];
 
+    // Generate all team materials from the untouched base prototype before replacing sid_blue's material.
+    const o_teamMaterials = new Map<string, Awaited<ReturnType<typeof TextureTeamRecolorHelper.createRoofRecoloredMaterial>>>();
     for (const o_variant of a_variants) {
-      const o_clone = o_blueProto.clone(`outpost_towers_${o_variant.sid_team}`, null, true);
-      if (!o_clone) {
-        continue;
-      }
-      o_clone.receiveShadows = false;
-      const o_recoloredMat = await TextureTeamRecolorHelper.createRoofRecoloredMaterial(
+      const o_mat = await TextureTeamRecolorHelper.createRoofRecoloredMaterial(
         o_scene,
         o_blueProto,
         {
@@ -132,12 +147,33 @@ export class TowerBuilder {
           f_targetHueDeg: o_variant.f_hueDeg,
           f_saturationScale: o_variant.f_satScale,
           f_lightnessScale: o_variant.f_lightScale,
-          is_recolorWindows: true,
+          is_recolorWindows: o_variant.is_recolorWindows,
           f_windowSaturationScale: 0.58,
           f_windowLightnessScale: 0.78,
+          is_neutralizeStone: true,
           s_materialName: `tower_roof_${o_variant.sid_team}_mat`,
         }
       );
+      o_teamMaterials.set(o_variant.sid_team, o_mat);
+    }
+
+    o_blueProto.name = 'outpost_towers_sid_blue';
+    const o_blueMat = o_teamMaterials.get('sid_blue');
+    if (o_blueMat) {
+      o_blueProto.material = o_blueMat;
+    }
+    o_result.set('sid_blue', o_blueProto);
+
+    for (const o_variant of a_variants) {
+      if (o_variant.sid_team === 'sid_blue') {
+        continue;
+      }
+      const o_clone = o_blueProto.clone(`outpost_towers_${o_variant.sid_team}`, null, true);
+      if (!o_clone) {
+        continue;
+      }
+      o_clone.receiveShadows = false;
+      const o_recoloredMat = o_teamMaterials.get(o_variant.sid_team);
       if (o_recoloredMat) {
         o_clone.material = o_recoloredMat;
       }
