@@ -673,23 +673,23 @@ export class FocusarBuilder {
         const f_wisp = 0.5 + 0.5 * Math.sin(f_u * 5 + f_v * 4 + f_curlA);
 
         const f_raw = f_lickA * 0.5 + f_lickB * 0.34 + f_wisp * 0.16;
-        const f_intensity = Math.max(0, Math.min(1, Math.pow(Math.max(0, f_raw - 0.07) / 0.93, 1.72)));
+        const f_intensity = Math.max(0, Math.min(1, Math.pow(Math.max(0, f_raw - 0.03) / 0.97, 1.42)));
 
         let i_r = 0;
         let i_g = 0;
         let i_b = 0;
         if (sid_team === 'sid_red') {
-          i_r = Math.round(Math.min(255, f_intensity * 330));
-          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.65) * 240));
-          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 2.9) * 150));
+          i_r = Math.round(Math.min(255, f_intensity * 265));
+          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 2.2) * 145));
+          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 3.6) * 45));
         } else if (sid_team === 'sid_green') {
-          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 2.2) * 195));
-          i_g = Math.round(Math.min(255, f_intensity * 320));
-          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 1.75) * 165));
+          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 3.2) * 58));
+          i_g = Math.round(Math.min(255, f_intensity * 260));
+          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 2.4) * 85));
         } else {
-          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 2.2) * 185));
-          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.35) * 270));
-          i_b = Math.round(Math.min(255, f_intensity * 330));
+          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 3.2) * 55));
+          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.85) * 165));
+          i_b = Math.round(Math.min(255, f_intensity * 265));
         }
 
         const i_off = (i_y * i_size + i_x) * 4;
@@ -749,7 +749,8 @@ export class FocusarBuilder {
     const a_parts: Mesh[] = [];
     const f_baseY = 8.95;
     const i_segsY = 12;
-    const f_ribbonWidth = 0.64;
+    const i_planesPerSpike = 3;
+    const f_ribbonWidth = 0.74;
 
     for (let i_idx = 0; i_idx < A_FOCUSAR_CROWN_SPIKES.length; i_idx += 1) {
       const o_spike = A_FOCUSAR_CROWN_SPIKES[i_idx];
@@ -757,8 +758,9 @@ export class FocusarBuilder {
       const f_height = f_topY - f_baseY;
       const f_baseAngle = Math.atan2(o_spike.f_z, o_spike.f_x);
 
-      for (let i_plane = 0; i_plane < 2; i_plane += 1) {
-        const f_angle = f_baseAngle + i_plane * Math.PI * 0.5 + (i_idx % 2 === 0 ? 0.2 : -0.2);
+      for (let i_plane = 0; i_plane < i_planesPerSpike; i_plane += 1) {
+        const f_angle =
+          f_baseAngle + (i_plane * Math.PI) / i_planesPerSpike + (i_idx % 2 === 0 ? 0.18 : -0.18);
         const f_tx = Math.cos(f_angle);
         const f_tz = Math.sin(f_angle);
         const f_nx = -f_tz;
@@ -792,8 +794,8 @@ export class FocusarBuilder {
             f_y,
             f_centerZ + f_tz * f_halfW
           );
-          const f_uLeft = i_plane === 0 ? 0 : 1;
-          const f_uRight = i_plane === 0 ? 1 : 0;
+          const f_uLeft = i_plane % 2 === 0 ? 0 : 1;
+          const f_uRight = i_plane % 2 === 0 ? 1 : 0;
           a_uvs.push(f_uLeft, f_t, f_uRight, f_t);
 
           if (i_row < i_segsY) {
@@ -823,7 +825,7 @@ export class FocusarBuilder {
     o_flameMat.emissiveColor = Color3.Black();
     o_flameMat.emissiveTexture = o_flameColorTex;
     o_flameMat.opacityTexture = o_maskTexture;
-    o_flameMat.alpha = 0.98;
+    o_flameMat.alpha = 0.84;
     o_flameMat.alphaMode = Constants.ALPHA_ADD;
     o_flameMat.backFaceCulling = false;
     o_flameMat.disableDepthWrite = true;
