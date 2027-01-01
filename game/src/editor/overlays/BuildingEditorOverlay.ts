@@ -336,6 +336,23 @@ export class BuildingEditorOverlay {
       )
     );
 
+    if (!is_focusar) {
+      this.o_statsGridEl.appendChild(
+        this.createSliderControl(
+          'Высота выстрела',
+          0.0,
+          1.0,
+          0.02,
+          o_scale.f_attackHeightRatio ?? 0.6,
+          (f_val) => {
+            o_scale.f_attackHeightRatio = Number(f_val.toFixed(2));
+            this.o_previewCanvas.update(o_scale, this.sid_activeTeam, sid_kind);
+            fn_notifyScale();
+          }
+        )
+      );
+    }
+
     this.o_extraRowEl.innerHTML = '';
 
     const o_checkbox = this.createCheckboxControl(

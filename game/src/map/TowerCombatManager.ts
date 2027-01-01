@@ -339,8 +339,12 @@ export class TowerCombatManager {
       const o_towerScaleCfg =
         o_defaultTowerCfg ?? this.o_layout.o_data.o_objectScales?.towers;
       const f_h = o_tower.o_customScale?.f_height ?? o_towerScaleCfg?.f_height ?? 1;
+      const f_attackHeightRatio =
+        o_tower.o_customScale?.f_attackHeightRatio ??
+        o_towerScaleCfg?.f_attackHeightRatio ??
+        F_TOWER_UPPER_WINDOW_RATIO;
 
-      const f_startY = F_TOWER_TARGET_HEIGHT * F_TOWER_UPPER_WINDOW_RATIO * f_h;
+      const f_startY = F_TOWER_TARGET_HEIGHT * f_attackHeightRatio * f_h;
       const sid_visual: SpellVisualKind = o_spell?.sid_visual ?? 'cannon_shot';
       const f_distToTarget = Math.hypot(
         o_bestMob.f_x - o_tower.o_position.f_x,

@@ -17,8 +17,12 @@ export class BuildingPreviewCanvas {
     sid_initialKind: BuildingKind = 'tower'
   ) {
     this.o_scale = o_initialScale
-      ? { f_width: o_initialScale.f_width, f_height: o_initialScale.f_height }
-      : { f_width: 1, f_height: 1 };
+      ? {
+          f_width: o_initialScale.f_width,
+          f_height: o_initialScale.f_height,
+          f_attackHeightRatio: o_initialScale.f_attackHeightRatio,
+        }
+      : { f_width: 1, f_height: 1, f_attackHeightRatio: 0.6 };
     this.sid_team = sid_initialTeam;
     this.sid_kind = sid_initialKind;
 
@@ -47,7 +51,11 @@ export class BuildingPreviewCanvas {
     sid_team: string,
     sid_kind: BuildingKind = this.sid_kind
   ): void {
-    this.o_scale = { f_width: o_scale.f_width, f_height: o_scale.f_height };
+    this.o_scale = {
+      f_width: o_scale.f_width,
+      f_height: o_scale.f_height,
+      f_attackHeightRatio: o_scale.f_attackHeightRatio,
+    };
     this.sid_team = sid_team;
     this.sid_kind = sid_kind;
     this.render();
@@ -172,6 +180,38 @@ export class BuildingPreviewCanvas {
     o_ctx.lineTo(f_cx, f_groundY - f_bodyH - f_roofH);
     o_ctx.closePath();
     o_ctx.fill();
+
+    // Projectile launch point marker on the tower blueprint
+    const f_attackRatio = Math.max(0, Math.min(1, this.o_scale.f_attackHeightRatio ?? 0.6));
+    const f_totalH = f_bodyH + f_roofH;
+    const f_launchY = f_groundY - f_totalH * f_attackRatio;
+    const f_markerX = f_cx + f_bodyW * 0.44;
+
+    o_ctx.save();
+    o_ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+    o_ctx.lineWidth = 1;
+    o_ctx.setLineDash([4, 3]);
+    o_ctx.beginPath();
+    o_ctx.moveTo(f_cx - f_bodyW * 0.85, f_launchY);
+    o_ctx.lineTo(f_cx + f_bodyW * 0.85, f_launchY);
+    o_ctx.stroke();
+    o_ctx.setLineDash([]);
+
+    // Glow halo
+    o_ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+    o_ctx.beginPath();
+    o_ctx.arc(f_markerX, f_launchY, 7, 0, Math.PI * 2);
+    o_ctx.fill();
+
+    // Crisp red launch dot with white border
+    o_ctx.fillStyle = '#ef4444';
+    o_ctx.strokeStyle = '#ffffff';
+    o_ctx.lineWidth = 1.5;
+    o_ctx.beginPath();
+    o_ctx.arc(f_markerX, f_launchY, 4, 0, Math.PI * 2);
+    o_ctx.fill();
+    o_ctx.stroke();
+    o_ctx.restore();
   }
 }
 

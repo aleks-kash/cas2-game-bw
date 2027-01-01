@@ -27,6 +27,7 @@ export interface IObjectScaleOverride {
   i_maxHp?: number;
   f_visionRadius?: number;
   f_collisionRadius?: number;
+  f_attackHeightRatio?: number;
   sid_spellId?: string;
   i_attackDamage?: number;
 }
@@ -399,6 +400,12 @@ function cloneScaleOverride(o_scale?: IObjectScaleOverride): IObjectScaleOverrid
   }
   if (o_scale.f_collisionRadius !== undefined) {
     o_cloned.f_collisionRadius = Number(o_scale.f_collisionRadius.toFixed(2));
+  }
+  if (o_scale.f_attackHeightRatio !== undefined) {
+    o_cloned.f_attackHeightRatio = Math.max(
+      0,
+      Math.min(1, Number(o_scale.f_attackHeightRatio.toFixed(2)))
+    );
   }
   if (o_scale.sid_spellId !== undefined) {
     o_cloned.sid_spellId = o_scale.sid_spellId;
