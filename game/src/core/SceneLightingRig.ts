@@ -26,6 +26,8 @@ const A_SHADOW_EXCLUSION_PATTERNS: readonly string[] = [
   'tower_chunk',
   'focusar_towers',
   'focusar_chunk',
+  'focusar_orbiter',
+  'focusar_crystal',
   'vision',
   'hp_',
   'path_',

@@ -6,6 +6,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { GlbModelLoader, GlbProgressCallback } from '../core/GlbModelLoader';
+import { MeshComponentSplitter } from '../core/MeshComponentSplitter';
 import { TextureTeamRecolorHelper } from '../core/TextureTeamRecolorHelper';
 import { ChunkedThinInstanceLayer, IChunkedInstancePosition } from './ChunkedThinInstanceLayer';
 import { IMapLayoutData } from './MapLayout';
@@ -16,14 +17,39 @@ const S_FOCUSAR_MODEL_ROOT_URL = '/assets/models/buildings/faction_humans/';
 const S_FOCUSAR_MODEL_FILE_NAME = 'Mage_Tower.glb';
 export const F_FOCUSAR_TARGET_HEIGHT = 12.1;
 const F_FOCUSAR_ROOF_MIN_Y_RATIO = 0.42;
+const F_FOCUSAR_CRYSTAL_MIN_Y_RATIO = 0.78;
 const I_SHADOW_ONLY_LAYER_MASK = 0x20000000;
 const I_FOCUSAR_CHUNK_GRID_DIVISIONS = 4;
+
+export interface IFocusarTeamPrototypes {
+  readonly o_bodyProto: Mesh;
+  readonly o_orbitersProto: Mesh | null;
+  readonly o_crystalProto: Mesh | null;
+}
+
+export interface IFocusarAnimatedPartConfig {
+  readonly f_yawSpeed: number;
+  readonly f_bobAmplitude: number;
+  readonly f_bobFrequency: number;
+  readonly f_bobPhase: number;
+}
+
+export interface IFocusarAnimatedPartBatchResult {
+  readonly a_matrices: Float32Array;
+  readonly i_count: number;
+  readonly is_bufferReallocated: boolean;
+}
 
 /**
  * Builds and updates Focusar (main mage tower) buildings with per-faction GLB models,
  * chunked frustum culling, procedural fallback, and a lightweight shadow proxy.
  */
 export class FocusarBuilder {
+  private static readonly o_scratchScale = new Vector3();
+  private static readonly o_scratchRot = Quaternion.Identity();
+  private static readonly o_scratchPos = new Vector3();
+  private static readonly o_scratchMatrix = new Matrix();
+
   public static createMesh(o_scene: Scene, o_layout: IMapLayoutData): Mesh | null {
     const o_pedestal = MeshBuilder.CreateCylinder(
       'focusar_proto_pedestal',
@@ -128,7 +154,7 @@ export class FocusarBuilder {
   public static async loadTeamPrototypeMeshes(
     o_scene: Scene,
     fn_onProgress?: GlbProgressCallback
-  ): Promise<Map<string, Mesh> | null> {
+  ): Promise<Map<string, IFocusarTeamPrototypes> | null> {
     const o_blueProto = await GlbModelLoader.loadNormalizedPrototype(o_scene, {
       s_rootUrl: S_FOCUSAR_MODEL_ROOT_URL,
       s_fileName: S_FOCUSAR_MODEL_FILE_NAME,
@@ -142,7 +168,7 @@ export class FocusarBuilder {
     }
 
     o_blueProto.receiveShadows = false;
-    const o_result = new Map<string, Mesh>();
+    const o_result = new Map<string, IFocusarTeamPrototypes>();
     const f_roofMinY = F_FOCUSAR_TARGET_HEIGHT * F_FOCUSAR_ROOF_MIN_Y_RATIO;
 
     const a_variants: readonly {
@@ -198,29 +224,178 @@ export class FocusarBuilder {
       o_teamMaterials.set(o_variant.sid_team, o_mat);
     }
 
+    const o_split = MeshComponentSplitter.splitFocusarParts(
+      o_scene,
+      o_blueProto,
+      F_FOCUSAR_TARGET_HEIGHT * F_FOCUSAR_CRYSTAL_MIN_Y_RATIO
+    );
+    const o_blueBody = o_split.o_bodyMesh;
+    const o_blueOrbiters = o_split.o_orbitersMesh;
+    const o_blueCrystal = o_split.o_crystalMesh;
+
+    o_blueBody.name = 'focusar_towers_sid_blue';
+    o_blueBody.receiveShadows = false;
+    o_blueBody.isPickable = false;
+
     const o_blueMat = o_teamMaterials.get('sid_blue');
     if (o_blueMat) {
-      o_blueProto.material = o_blueMat;
+      o_blueBody.material = o_blueMat;
     }
-    o_result.set('sid_blue', o_blueProto);
+
+    if (o_blueOrbiters) {
+      FocusarBuilder.configureAnimatedPartMesh(
+        o_blueOrbiters,
+        'focusar_orbiter_sid_blue',
+        o_blueMat ?? o_blueBody.material
+      );
+    }
+    if (o_blueCrystal) {
+      FocusarBuilder.configureAnimatedPartMesh(
+        o_blueCrystal,
+        'focusar_crystal_sid_blue',
+        o_blueMat ?? o_blueBody.material
+      );
+    }
+
+    o_result.set('sid_blue', {
+      o_bodyProto: o_blueBody,
+      o_orbitersProto: o_blueOrbiters,
+      o_crystalProto: o_blueCrystal,
+    });
 
     for (const o_variant of a_variants) {
       if (o_variant.sid_team === 'sid_blue') {
         continue;
       }
-      const o_clone = o_blueProto.clone(`focusar_towers_${o_variant.sid_team}`, null, true);
-      if (!o_clone) {
+      const o_bodyClone = o_blueBody.clone(`focusar_towers_${o_variant.sid_team}`, null, true);
+      if (!o_bodyClone) {
         continue;
       }
-      o_clone.receiveShadows = false;
-      const o_recoloredMat = o_teamMaterials.get(o_variant.sid_team);
-      if (o_recoloredMat) {
-        o_clone.material = o_recoloredMat;
+      const o_recoloredMat = o_teamMaterials.get(o_variant.sid_team) ?? o_blueBody.material;
+      o_bodyClone.receiveShadows = false;
+      o_bodyClone.isPickable = false;
+      o_bodyClone.material = o_recoloredMat;
+
+      let o_orbitersClone: Mesh | null = null;
+      if (o_blueOrbiters) {
+        o_orbitersClone = o_blueOrbiters.clone(`focusar_orbiter_${o_variant.sid_team}`, null, true);
+        if (o_orbitersClone) {
+          o_orbitersClone.makeGeometryUnique();
+          FocusarBuilder.configureAnimatedPartMesh(
+            o_orbitersClone,
+            `focusar_orbiter_${o_variant.sid_team}`,
+            o_recoloredMat
+          );
+        }
       }
-      o_result.set(o_variant.sid_team, o_clone);
+
+      let o_crystalClone: Mesh | null = null;
+      if (o_blueCrystal) {
+        o_crystalClone = o_blueCrystal.clone(`focusar_crystal_${o_variant.sid_team}`, null, true);
+        if (o_crystalClone) {
+          o_crystalClone.makeGeometryUnique();
+          FocusarBuilder.configureAnimatedPartMesh(
+            o_crystalClone,
+            `focusar_crystal_${o_variant.sid_team}`,
+            o_recoloredMat
+          );
+        }
+      }
+
+      o_result.set(o_variant.sid_team, {
+        o_bodyProto: o_bodyClone,
+        o_orbitersProto: o_orbitersClone,
+        o_crystalProto: o_crystalClone,
+      });
     }
 
     return o_result;
+  }
+
+  private static configureAnimatedPartMesh(
+    o_mesh: Mesh,
+    s_name: string,
+    o_material: Mesh['material']
+  ): void {
+    o_mesh.name = s_name;
+    o_mesh.material = o_material;
+    o_mesh.isPickable = false;
+    o_mesh.receiveShadows = false;
+    o_mesh.alwaysSelectAsActiveMesh = true;
+    o_mesh.setEnabled(false);
+    o_mesh.freezeWorldMatrix();
+  }
+
+  public static buildAnimatedPartMatricesForTeam(
+    o_layout: IMapLayoutData,
+    sid_targetTeam: string,
+    f_animTime: number,
+    o_config: IFocusarAnimatedPartConfig,
+    a_reuseBuffer: Float32Array | null
+  ): IFocusarAnimatedPartBatchResult {
+    const a_towers = o_layout.a_towers;
+    let i_count = 0;
+    for (let i_idx = 0; i_idx < a_towers.length; i_idx += 1) {
+      const o_tower = a_towers[i_idx];
+      if (o_tower.sid_kind !== 'focusar') {
+        continue;
+      }
+      const sid_norm = o_tower.sid_team.startsWith('sid_')
+        ? o_tower.sid_team
+        : `sid_${o_tower.sid_team}`;
+      if (sid_norm === sid_targetTeam) {
+        i_count += 1;
+      }
+    }
+
+    const i_neededFloats = i_count * 16;
+    const is_bufferReallocated = !a_reuseBuffer || a_reuseBuffer.length !== i_neededFloats;
+    const a_matrices = is_bufferReallocated ? new Float32Array(i_neededFloats) : a_reuseBuffer;
+
+    if (i_count === 0) {
+      return { a_matrices, i_count: 0, is_bufferReallocated };
+    }
+
+    const o_catScale = o_layout.o_objectScales?.o_focusar;
+    const f_catW = o_catScale?.f_width ?? 1.0;
+    const f_catH = o_catScale?.f_height ?? 1.0;
+
+    const o_scale = FocusarBuilder.o_scratchScale;
+    const o_rot = FocusarBuilder.o_scratchRot;
+    const o_pos = FocusarBuilder.o_scratchPos;
+    const o_matrix = FocusarBuilder.o_scratchMatrix;
+
+    const f_yawDelta = f_animTime * o_config.f_yawSpeed;
+    let i_writeIdx = 0;
+
+    for (let i_idx = 0; i_idx < a_towers.length; i_idx += 1) {
+      const o_focusar = a_towers[i_idx];
+      if (o_focusar.sid_kind !== 'focusar') {
+        continue;
+      }
+      const sid_norm = o_focusar.sid_team.startsWith('sid_')
+        ? o_focusar.sid_team
+        : `sid_${o_focusar.sid_team}`;
+      if (sid_norm !== sid_targetTeam) {
+        continue;
+      }
+
+      const f_w = o_focusar.o_customScale?.f_width ?? f_catW;
+      const f_h = o_focusar.o_customScale?.f_height ?? f_catH;
+      const f_bobY =
+        Math.sin(f_animTime * o_config.f_bobFrequency + o_config.f_bobPhase + i_writeIdx * 1.37) *
+        o_config.f_bobAmplitude *
+        f_h;
+
+      o_scale.set(f_w, f_h, f_w);
+      Quaternion.RotationYawPitchRollToRef((o_focusar.f_rotY ?? 0) + f_yawDelta, 0, 0, o_rot);
+      o_pos.set(o_focusar.o_position.f_x, f_bobY, o_focusar.o_position.f_z);
+      Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
+      o_matrix.copyToArray(a_matrices, i_writeIdx * 16);
+      i_writeIdx += 1;
+    }
+
+    return { a_matrices, i_count, is_bufferReallocated };
   }
 
   /**

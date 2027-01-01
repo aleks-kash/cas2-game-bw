@@ -3,7 +3,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { SeededRandom } from '../core/SeededRandom';
 import { BaseStubBuilder } from './BaseStubBuilder';
 import { ChunkedThinInstanceLayer } from './ChunkedThinInstanceLayer';
-import { FocusarBuilder } from './FocusarBuilder';
+import { FocusarBuilder, IFocusarAnimatedPartConfig } from './FocusarBuilder';
 import { LaneBuilder } from './LaneBuilder';
 import { MapLayout } from './MapLayout';
 import { NeutralCampBuilder } from './NeutralCampBuilder';
@@ -30,6 +30,25 @@ export interface IMapModelLoadProgress {
   readonly text_detail: string;
 }
 
+interface IAnimatedThinInstanceState {
+  readonly o_mesh: Mesh;
+  a_matrices: Float32Array | null;
+}
+
+const O_FOCUSAR_ORBITER_ANIM: IFocusarAnimatedPartConfig = {
+  f_yawSpeed: 0.65,
+  f_bobAmplitude: 0.16,
+  f_bobFrequency: 1.6,
+  f_bobPhase: 0,
+};
+
+const O_FOCUSAR_CRYSTAL_ANIM: IFocusarAnimatedPartConfig = {
+  f_yawSpeed: -0.9,
+  f_bobAmplitude: 0.22,
+  f_bobFrequency: 2.1,
+  f_bobPhase: 1.1,
+};
+
 /**
  * Owns the map's runtime meshes and updates individual layers without recompiling materials.
  */
@@ -44,6 +63,8 @@ export class MapWorld {
   private o_towerShadowProxyMesh: Mesh | null;
   private a_towerShadowMatrices: Float32Array | null;
   private o_focusarLayersByTeam: Map<string, ChunkedThinInstanceLayer>;
+  private o_focusarOrbitersByTeam: Map<string, IAnimatedThinInstanceState>;
+  private o_focusarCrystalsByTeam: Map<string, IAnimatedThinInstanceState>;
   private o_focusarShadowProxyMesh: Mesh | null;
   private a_focusarShadowMatrices: Float32Array | null;
   private o_towerVisionMesh: Mesh | null;
@@ -54,6 +75,7 @@ export class MapWorld {
   private o_grassMesh: Mesh | null;
   private o_splatmap: TerrainSplatmapGenerator | null;
   private i_splatmapRafId: number | null;
+  private f_animTime: number;
 
   public constructor(o_scene: Scene, o_layout: MapLayout) {
     this.o_scene = o_scene;
@@ -66,6 +88,8 @@ export class MapWorld {
     this.o_towerShadowProxyMesh = null;
     this.a_towerShadowMatrices = null;
     this.o_focusarLayersByTeam = new Map();
+    this.o_focusarOrbitersByTeam = new Map();
+    this.o_focusarCrystalsByTeam = new Map();
     this.o_focusarShadowProxyMesh = null;
     this.a_focusarShadowMatrices = null;
     this.o_towerVisionMesh = null;
@@ -76,6 +100,7 @@ export class MapWorld {
     this.o_grassMesh = null;
     this.o_splatmap = null;
     this.i_splatmapRafId = null;
+    this.f_animTime = 0;
   }
 
   public buildInitial(o_rng: SeededRandom): void {
@@ -271,20 +296,42 @@ export class MapWorld {
         return;
       }
       if (this.o_scene.isDisposed) {
-        for (const o_proto of o_teamProtos.values()) {
-          o_proto.dispose(false, true);
+        for (const o_protoSet of o_teamProtos.values()) {
+          o_protoSet.o_bodyProto.dispose(false, true);
+          o_protoSet.o_orbitersProto?.dispose(false, true);
+          o_protoSet.o_crystalProto?.dispose(false, true);
         }
         return;
       }
-      for (const [sid_team, o_proto] of o_teamProtos.entries()) {
+      this.disposeFocusarAnimatedParts();
+      for (const [sid_team, o_protoSet] of o_teamProtos.entries()) {
         const o_layer = this.o_focusarLayersByTeam.get(sid_team);
         if (o_layer) {
           const o_teamBatch = FocusarBuilder.buildBatchForTeam(this.o_layout.o_data, sid_team);
-          o_layer.replacePrototype(o_proto, o_teamBatch.a_matrices, o_teamBatch.a_positions);
+          o_layer.replacePrototype(
+            o_protoSet.o_bodyProto,
+            o_teamBatch.a_matrices,
+            o_teamBatch.a_positions
+          );
+          if (o_protoSet.o_orbitersProto) {
+            this.o_focusarOrbitersByTeam.set(sid_team, {
+              o_mesh: o_protoSet.o_orbitersProto,
+              a_matrices: null,
+            });
+          }
+          if (o_protoSet.o_crystalProto) {
+            this.o_focusarCrystalsByTeam.set(sid_team, {
+              o_mesh: o_protoSet.o_crystalProto,
+              a_matrices: null,
+            });
+          }
         } else {
-          o_proto.dispose(false, true);
+          o_protoSet.o_bodyProto.dispose(false, true);
+          o_protoSet.o_orbitersProto?.dispose(false, true);
+          o_protoSet.o_crystalProto?.dispose(false, true);
         }
       }
+      this.syncFocusarAnimatedParts();
       const o_allBatch = FocusarBuilder.buildAllBatch(this.o_layout.o_data);
       this.updateFocusarShadowProxyMatrices(o_allBatch.a_matrices, o_allBatch.a_positions.length);
     } catch (e_error) {
@@ -293,6 +340,17 @@ export class MapWorld {
         e_error
       );
     }
+  }
+
+  public updateAnimations(f_deltaSeconds: number): void {
+    if (
+      f_deltaSeconds <= 0 ||
+      (this.o_focusarOrbitersByTeam.size === 0 && this.o_focusarCrystalsByTeam.size === 0)
+    ) {
+      return;
+    }
+    this.f_animTime += f_deltaSeconds;
+    this.syncFocusarAnimatedParts();
   }
 
   public setTowerVisionVisible(is_visible: boolean): void {
@@ -458,8 +516,52 @@ export class MapWorld {
       const o_teamBatch = FocusarBuilder.buildBatchForTeam(this.o_layout.o_data, sid_team);
       o_layer.updateInstances(o_teamBatch.a_matrices, o_teamBatch.a_positions);
     }
+    this.syncFocusarAnimatedParts();
     const o_allBatch = FocusarBuilder.buildAllBatch(this.o_layout.o_data);
     this.updateFocusarShadowProxyMatrices(o_allBatch.a_matrices, o_allBatch.a_positions.length);
+  }
+
+  private syncFocusarAnimatedParts(): void {
+    this.updateAnimatedPartMap(this.o_focusarOrbitersByTeam, O_FOCUSAR_ORBITER_ANIM);
+    this.updateAnimatedPartMap(this.o_focusarCrystalsByTeam, O_FOCUSAR_CRYSTAL_ANIM);
+  }
+
+  private updateAnimatedPartMap(
+    o_map: Map<string, IAnimatedThinInstanceState>,
+    o_config: IFocusarAnimatedPartConfig
+  ): void {
+    for (const [sid_team, o_state] of o_map.entries()) {
+      const o_batch = FocusarBuilder.buildAnimatedPartMatricesForTeam(
+        this.o_layout.o_data,
+        sid_team,
+        this.f_animTime,
+        o_config,
+        o_state.a_matrices
+      );
+      if (o_batch.i_count === 0) {
+        o_state.o_mesh.thinInstanceCount = 0;
+        o_state.o_mesh.setEnabled(false);
+        o_state.a_matrices = null;
+        continue;
+      }
+      if (!o_batch.is_bufferReallocated && o_state.o_mesh.thinInstanceCount === o_batch.i_count) {
+        o_state.o_mesh.thinInstanceBufferUpdated('matrix');
+        continue;
+      }
+      o_state.a_matrices = o_batch.a_matrices;
+      FocusarBuilder.applyMatrices(o_state.o_mesh, o_batch.a_matrices, o_batch.i_count);
+    }
+  }
+
+  private disposeFocusarAnimatedParts(): void {
+    for (const o_state of this.o_focusarOrbitersByTeam.values()) {
+      o_state.o_mesh.dispose(false, false);
+    }
+    this.o_focusarOrbitersByTeam.clear();
+    for (const o_state of this.o_focusarCrystalsByTeam.values()) {
+      o_state.o_mesh.dispose(false, false);
+    }
+    this.o_focusarCrystalsByTeam.clear();
   }
 
   private updateFocusarShadowProxyMatrices(a_matrices: Float32Array, i_count: number): void {

@@ -334,6 +334,7 @@ export class Game {
         is_lastMergedVision = false;
         this.o_mergedVision.update(false, []);
       }
+      this.o_mapWorld.updateAnimations(f_smoothDeltaSeconds);
       this.o_scene.render();
       const i_entityCount = this.o_devEditor?.getEntityCount?.() ?? 0;
       this.o_hud.update(f_deltaMs, this.o_engine.getFps(), i_entityCount);
