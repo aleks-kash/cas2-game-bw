@@ -2,6 +2,7 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -41,6 +42,7 @@ export interface IFocusarTeamPrototypes {
   readonly o_orbitersProto: Mesh | null;
   readonly o_orbiterGlowProto: Mesh | null;
   readonly o_crystalProto: Mesh | null;
+  readonly o_crystalGlowProto: Mesh | null;
   readonly o_crystalRibbonProto: Mesh | null;
 }
 
@@ -65,6 +67,7 @@ export class FocusarBuilder {
   private static readonly o_scratchScale = new Vector3();
   private static readonly o_scratchRot = Quaternion.Identity();
   private static readonly o_scratchPos = new Vector3();
+  private static readonly o_scratchDir = new Vector3();
   private static readonly o_scratchMatrix = new Matrix();
 
   public static createMesh(o_scene: Scene, o_layout: IMapLayoutData): Mesh | null {
@@ -275,16 +278,21 @@ export class FocusarBuilder {
         o_blueMat ?? o_blueBody.material
       );
     }
+    const o_lavaRibbonMat =
+      o_blueRibbon !== null ? FocusarBuilder.createLavaRibbonMaterial(o_scene) : null;
+
     if (o_blueRibbon) {
       FocusarBuilder.configureAnimatedPartMesh(
         o_blueRibbon,
         'focusar_crystal_ribbon_sid_blue',
-        o_blueMat ?? o_blueBody.material
+        o_lavaRibbonMat ?? o_blueMat ?? o_blueBody.material
       );
     }
 
     const o_sharedGlowTexture =
-      o_orbiterMetrics !== null ? FocusarBuilder.createOrbiterGlowTexture(o_scene) : null;
+      o_orbiterMetrics !== null || o_blueCrystal !== null
+        ? FocusarBuilder.createOrbiterGlowTexture(o_scene)
+        : null;
     const o_blueGlow =
       o_orbiterMetrics && o_sharedGlowTexture
         ? FocusarBuilder.createOrbiterInnerGlowMesh(
@@ -294,12 +302,22 @@ export class FocusarBuilder {
             o_sharedGlowTexture
           )
         : null;
+    const o_blueCrystalGlow =
+      o_blueCrystal && o_sharedGlowTexture
+        ? FocusarBuilder.createCrystalGlowMesh(
+            o_scene,
+            'sid_blue',
+            o_blueCrystal,
+            o_sharedGlowTexture
+          )
+        : null;
 
     o_result.set('sid_blue', {
       o_bodyProto: o_blueBody,
       o_orbitersProto: o_blueOrbiters,
       o_orbiterGlowProto: o_blueGlow,
       o_crystalProto: o_blueCrystal,
+      o_crystalGlowProto: o_blueCrystalGlow,
       o_crystalRibbonProto: o_blueRibbon,
     });
 
@@ -352,6 +370,16 @@ export class FocusarBuilder {
         }
       }
 
+      const o_teamCrystalGlow =
+        o_blueCrystal && o_sharedGlowTexture
+          ? FocusarBuilder.createCrystalGlowMesh(
+              o_scene,
+              o_variant.sid_team,
+              o_blueCrystal,
+              o_sharedGlowTexture
+            )
+          : null;
+
       let o_ribbonClone: Mesh | null = null;
       if (o_blueRibbon) {
         o_ribbonClone = o_blueRibbon.clone(
@@ -364,7 +392,7 @@ export class FocusarBuilder {
           FocusarBuilder.configureAnimatedPartMesh(
             o_ribbonClone,
             `focusar_crystal_ribbon_${o_variant.sid_team}`,
-            o_recoloredMat
+            o_lavaRibbonMat ?? o_recoloredMat
           );
         }
       }
@@ -374,6 +402,7 @@ export class FocusarBuilder {
         o_orbitersProto: o_orbitersClone,
         o_orbiterGlowProto: o_teamGlow,
         o_crystalProto: o_crystalClone,
+        o_crystalGlowProto: o_teamCrystalGlow,
         o_crystalRibbonProto: o_ribbonClone,
       });
     }
@@ -471,6 +500,240 @@ export class FocusarBuilder {
       o_glowMat
     );
     return o_glowMesh;
+  }
+
+  /**
+   * Creates a glowing molten-lava procedural material for the spire's orbiting ribbon.
+   */
+  private static createLavaRibbonMaterial(o_scene: Scene): StandardMaterial {
+    const i_size = 256;
+    const o_tex = new DynamicTexture('focusar_ribbon_lava_tex', i_size, o_scene, true);
+    const o_ctx = o_tex.getContext();
+
+    const o_bgGrad = o_ctx.createLinearGradient(0, 0, i_size, i_size);
+    o_bgGrad.addColorStop(0.0, '#3a0903');
+    o_bgGrad.addColorStop(0.5, '#5c1204');
+    o_bgGrad.addColorStop(1.0, '#3a0903');
+    o_ctx.fillStyle = o_bgGrad;
+    o_ctx.fillRect(0, 0, i_size, i_size);
+
+    const a_embers: readonly [number, number, number, string][] = [
+      [42, 60, 58, 'rgba(255, 72, 0, 0.65)'],
+      [148, 38, 66, 'rgba(255, 110, 0, 0.60)'],
+      [210, 145, 62, 'rgba(255, 58, 0, 0.65)'],
+      [96, 196, 70, 'rgba(255, 128, 12, 0.62)'],
+      [24, 215, 50, 'rgba(255, 78, 0, 0.58)'],
+      [190, 230, 52, 'rgba(255, 92, 0, 0.60)'],
+    ];
+    for (const [f_x, f_y, f_r, s_col] of a_embers) {
+      const o_g = o_ctx.createRadialGradient(f_x, f_y, 2, f_x, f_y, f_r);
+      o_g.addColorStop(0, s_col);
+      o_g.addColorStop(1, 'rgba(90, 10, 0, 0)');
+      o_ctx.fillStyle = o_g;
+      o_ctx.fillRect(0, 0, i_size, i_size);
+    }
+
+    const a_veins: readonly {
+      readonly f_baseY: number;
+      readonly f_amp: number;
+      readonly f_freq: number;
+      readonly f_phase: number;
+      readonly f_width: number;
+      readonly s_outer: string;
+      readonly s_core: string;
+    }[] = [
+      { f_baseY: 36, f_amp: 14, f_freq: 2, f_phase: 0.4, f_width: 14, s_outer: '#ff4800', s_core: '#ffe066' },
+      { f_baseY: 96, f_amp: 18, f_freq: 1, f_phase: 1.8, f_width: 18, s_outer: '#ff3300', s_core: '#ffd24d' },
+      { f_baseY: 158, f_amp: 15, f_freq: 2, f_phase: 3.1, f_width: 15, s_outer: '#ff5500', s_core: '#ffeb85' },
+      { f_baseY: 218, f_amp: 12, f_freq: 1, f_phase: 5.0, f_width: 13, s_outer: '#ff3d00', s_core: '#ffd95e' },
+    ];
+
+    const fn_drawWave = (
+      f_baseY: number,
+      f_amp: number,
+      f_freq: number,
+      f_phase: number,
+      f_lineW: number,
+      s_stroke: string,
+      f_blur: number
+    ): void => {
+      o_ctx.save();
+      o_ctx.beginPath();
+      for (let i_x = -8; i_x <= i_size + 8; i_x += 6) {
+        const f_t = (i_x / i_size) * Math.PI * 2 * f_freq + f_phase;
+        const f_y = f_baseY + Math.sin(f_t) * f_amp;
+        if (i_x === -8) {
+          o_ctx.moveTo(i_x, f_y);
+        } else {
+          o_ctx.lineTo(i_x, f_y);
+        }
+      }
+      o_ctx.strokeStyle = s_stroke;
+      o_ctx.lineWidth = f_lineW;
+      o_ctx.lineCap = 'round';
+      o_ctx.shadowColor = s_stroke;
+      o_ctx.shadowBlur = f_blur;
+      o_ctx.stroke();
+      o_ctx.restore();
+    };
+
+    for (const o_v of a_veins) {
+      fn_drawWave(o_v.f_baseY, o_v.f_amp, o_v.f_freq, o_v.f_phase, o_v.f_width, o_v.s_outer, 10);
+      fn_drawWave(o_v.f_baseY, o_v.f_amp, o_v.f_freq, o_v.f_phase, o_v.f_width * 0.42, o_v.s_core, 5);
+    }
+
+    o_tex.wrapU = Texture.WRAP_ADDRESSMODE;
+    o_tex.wrapV = Texture.WRAP_ADDRESSMODE;
+    o_tex.update();
+
+    const o_mat = new StandardMaterial('focusar_ribbon_lava_mat', o_scene);
+    o_mat.diffuseTexture = o_tex;
+    o_mat.emissiveTexture = o_tex;
+    o_mat.emissiveColor = new Color3(0.42, 0.12, 0.02);
+    o_mat.specularColor = new Color3(0.4, 0.18, 0.05);
+    o_mat.specularPower = 32;
+    return o_mat;
+  }
+
+  /**
+   * Builds a single soft radial-gradient plane centered at origin (billboarded toward the camera
+   * per frame) so the crystal glow never shows a 3D shell edge or cuts through the crystal.
+   */
+  private static createCrystalGlowMesh(
+    o_scene: Scene,
+    sid_team: string,
+    o_crystalMesh: Mesh,
+    o_glowTexture: DynamicTexture
+  ): Mesh | null {
+    o_crystalMesh.refreshBoundingInfo(false, false);
+    const o_box = o_crystalMesh.getBoundingInfo().boundingBox;
+    const f_crystalHeight = Math.max(1.0, o_box.extendSize.y * 2);
+    const f_crystalWidth = Math.max(0.7, Math.max(o_box.extendSize.x, o_box.extendSize.z) * 2);
+    const f_size = Math.max(f_crystalHeight * 1.45, f_crystalWidth * 2.4);
+
+    const o_glowMesh = MeshBuilder.CreatePlane(
+      `focusar_crystal_glow_${sid_team}`,
+      { width: f_size, height: f_size, sideOrientation: Mesh.DOUBLESIDE },
+      o_scene
+    );
+    o_glowMesh.metadata = {
+      f_centerY: o_box.center.y,
+      f_cameraPull: f_crystalWidth * 0.65,
+    };
+
+    const o_glowMat = new StandardMaterial(`focusar_crystal_glow_${sid_team}_mat`, o_scene);
+    o_glowMat.disableLighting = true;
+    o_glowMat.diffuseColor = Color3.Black();
+    o_glowMat.specularColor = Color3.Black();
+    o_glowMat.emissiveColor = FocusarBuilder.getTeamGlowColor(sid_team);
+    o_glowMat.opacityTexture = o_glowTexture;
+    o_glowMat.alpha = 0;
+    o_glowMat.alphaMode = Constants.ALPHA_ADD;
+    o_glowMat.backFaceCulling = false;
+    o_glowMat.disableDepthWrite = true;
+
+    FocusarBuilder.configureAnimatedPartMesh(
+      o_glowMesh,
+      `focusar_crystal_glow_${sid_team}`,
+      o_glowMat
+    );
+    return o_glowMesh;
+  }
+
+  /**
+   * Builds camera-facing billboard matrices for the crystal glow positioned slightly toward
+   * the camera so it never intersects the crystal geometry.
+   */
+  public static buildCrystalGlowMatricesForTeam(
+    o_layout: IMapLayoutData,
+    sid_targetTeam: string,
+    f_animTime: number,
+    o_config: IFocusarAnimatedPartConfig,
+    o_cameraPos: Vector3,
+    f_localCenterY: number,
+    f_cameraPull: number,
+    a_reuseBuffer: Float32Array | null
+  ): IFocusarAnimatedPartBatchResult {
+    const a_towers = o_layout.a_towers;
+    let i_count = 0;
+    for (let i_idx = 0; i_idx < a_towers.length; i_idx += 1) {
+      const o_tower = a_towers[i_idx];
+      if (o_tower.sid_kind !== 'focusar') {
+        continue;
+      }
+      const sid_norm = o_tower.sid_team.startsWith('sid_')
+        ? o_tower.sid_team
+        : `sid_${o_tower.sid_team}`;
+      if (sid_norm === sid_targetTeam) {
+        i_count += 1;
+      }
+    }
+
+    const i_neededFloats = i_count * 16;
+    const is_bufferReallocated = !a_reuseBuffer || a_reuseBuffer.length !== i_neededFloats;
+    const a_matrices = is_bufferReallocated ? new Float32Array(i_neededFloats) : a_reuseBuffer;
+
+    if (i_count === 0) {
+      return { a_matrices, i_count: 0, is_bufferReallocated };
+    }
+
+    const o_catScale = o_layout.o_objectScales?.o_focusar;
+    const f_catW = o_catScale?.f_width ?? 1.0;
+    const f_catH = o_catScale?.f_height ?? 1.0;
+
+    const o_scale = FocusarBuilder.o_scratchScale;
+    const o_rot = FocusarBuilder.o_scratchRot;
+    const o_pos = FocusarBuilder.o_scratchPos;
+    const o_dir = FocusarBuilder.o_scratchDir;
+    const o_matrix = FocusarBuilder.o_scratchMatrix;
+
+    let i_writeIdx = 0;
+    for (let i_idx = 0; i_idx < a_towers.length; i_idx += 1) {
+      const o_focusar = a_towers[i_idx];
+      if (o_focusar.sid_kind !== 'focusar') {
+        continue;
+      }
+      const sid_norm = o_focusar.sid_team.startsWith('sid_')
+        ? o_focusar.sid_team
+        : `sid_${o_focusar.sid_team}`;
+      if (sid_norm !== sid_targetTeam) {
+        continue;
+      }
+
+      const f_w = o_focusar.o_customScale?.f_width ?? f_catW;
+      const f_h = o_focusar.o_customScale?.f_height ?? f_catH;
+      const f_bobY =
+        Math.sin(f_animTime * o_config.f_bobFrequency + o_config.f_bobPhase + i_writeIdx * 1.37) *
+        o_config.f_bobAmplitude *
+        f_h;
+      const f_worldY = f_localCenterY * f_h + f_bobY;
+
+      o_dir.set(
+        o_cameraPos.x - o_focusar.o_position.f_x,
+        o_cameraPos.y - f_worldY,
+        o_cameraPos.z - o_focusar.o_position.f_z
+      );
+      const f_len = o_dir.length();
+      if (f_len > 0.001) {
+        o_dir.scaleInPlace(1 / f_len);
+      } else {
+        o_dir.set(0, 0, -1);
+      }
+
+      const f_pull = f_cameraPull * f_w;
+      o_pos.set(
+        o_focusar.o_position.f_x + o_dir.x * f_pull,
+        f_worldY + o_dir.y * f_pull,
+        o_focusar.o_position.f_z + o_dir.z * f_pull
+      );
+      Quaternion.FromLookDirectionLHToRef(o_dir, Vector3.UpReadOnly, o_rot);
+      o_scale.set(f_w, f_h, f_w);
+      Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
+      o_matrix.copyToArray(a_matrices, i_writeIdx * 16);
+      i_writeIdx += 1;
+    }
+
+    return { a_matrices, i_count, is_bufferReallocated };
   }
 
   public static buildOrbiterMatricesForTeam(

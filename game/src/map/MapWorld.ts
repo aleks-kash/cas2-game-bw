@@ -1,3 +1,5 @@
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { SeededRandom } from '../core/SeededRandom';
@@ -34,16 +36,22 @@ interface IAnimatedThinInstanceState {
   readonly o_mesh: Mesh;
   readonly o_glowMesh?: Mesh | null;
   a_matrices: Float32Array | null;
+  a_glowMatrices?: Float32Array | null;
 }
 
 const F_FOCUSAR_ORBITER_YAW_SPEED = 0.65;
 
 const O_FOCUSAR_CRYSTAL_ANIM: IFocusarAnimatedPartConfig = {
-  f_yawSpeed: -0.9,
+  f_yawSpeed: -0.22,
   f_bobAmplitude: 0.22,
   f_bobFrequency: 2.1,
   f_bobPhase: 1.1,
 };
+
+const F_CRYSTAL_GLOW_PULSE_FREQ = 0.38;
+const F_CRYSTAL_GLOW_MAX_ALPHA = 0.26;
+const F_CRYSTAL_GLOW_MIN_VISIBLE_ALPHA = 0.004;
+const F_LAVA_UV_SCROLL_SPEED = 0.28;
 
 const O_FOCUSAR_RIBBON_ANIM: IFocusarAnimatedPartConfig = {
   f_yawSpeed: -1.65,
@@ -306,6 +314,7 @@ export class MapWorld {
           o_protoSet.o_orbitersProto?.dispose(false, true);
           o_protoSet.o_orbiterGlowProto?.dispose(false, true);
           o_protoSet.o_crystalProto?.dispose(false, true);
+          o_protoSet.o_crystalGlowProto?.dispose(false, true);
           o_protoSet.o_crystalRibbonProto?.dispose(false, true);
         }
         return;
@@ -332,8 +341,11 @@ export class MapWorld {
           if (o_protoSet.o_crystalProto) {
             this.o_focusarCrystalsByTeam.set(sid_team, {
               o_mesh: o_protoSet.o_crystalProto,
+              o_glowMesh: o_protoSet.o_crystalGlowProto,
               a_matrices: null,
             });
+          } else {
+            o_protoSet.o_crystalGlowProto?.dispose(false, true);
           }
           if (o_protoSet.o_crystalRibbonProto) {
             this.o_focusarRibbonsByTeam.set(sid_team, {
@@ -346,6 +358,7 @@ export class MapWorld {
           o_protoSet.o_orbitersProto?.dispose(false, true);
           o_protoSet.o_orbiterGlowProto?.dispose(false, true);
           o_protoSet.o_crystalProto?.dispose(false, true);
+          o_protoSet.o_crystalGlowProto?.dispose(false, true);
           o_protoSet.o_crystalRibbonProto?.dispose(false, true);
         }
       }
@@ -370,7 +383,21 @@ export class MapWorld {
       return;
     }
     this.f_animTime += f_deltaSeconds;
+    this.scrollFocusarLavaTexture(f_deltaSeconds);
     this.syncFocusarAnimatedParts();
+  }
+
+  private scrollFocusarLavaTexture(f_deltaSeconds: number): void {
+    for (const o_state of this.o_focusarRibbonsByTeam.values()) {
+      const o_mat = o_state.o_mesh.material;
+      if (o_mat instanceof StandardMaterial && o_mat.emissiveTexture instanceof Texture) {
+        o_mat.emissiveTexture.uOffset =
+          (o_mat.emissiveTexture.uOffset + f_deltaSeconds * F_LAVA_UV_SCROLL_SPEED) % 1;
+        o_mat.emissiveTexture.vOffset =
+          (o_mat.emissiveTexture.vOffset + f_deltaSeconds * F_LAVA_UV_SCROLL_SPEED * 0.35) % 1;
+      }
+      break;
+    }
   }
 
   public setTowerVisionVisible(is_visible: boolean): void {
@@ -583,6 +610,11 @@ export class MapWorld {
     o_map: Map<string, IAnimatedThinInstanceState>,
     o_config: IFocusarAnimatedPartConfig
   ): void {
+    const f_rawPulse = Math.max(0, Math.sin(this.f_animTime * F_CRYSTAL_GLOW_PULSE_FREQ));
+    const f_glowAlpha = Math.pow(f_rawPulse, 3.0) * F_CRYSTAL_GLOW_MAX_ALPHA;
+    const is_glowVisible = f_glowAlpha >= F_CRYSTAL_GLOW_MIN_VISIBLE_ALPHA;
+    const o_cameraPos = this.o_scene.activeCamera?.globalPosition ?? null;
+
     for (const [sid_team, o_state] of o_map.entries()) {
       const o_batch = FocusarBuilder.buildAnimatedPartMatricesForTeam(
         this.o_layout.o_data,
@@ -594,15 +626,55 @@ export class MapWorld {
       if (o_batch.i_count === 0) {
         o_state.o_mesh.thinInstanceCount = 0;
         o_state.o_mesh.setEnabled(false);
+        if (o_state.o_glowMesh) {
+          o_state.o_glowMesh.thinInstanceCount = 0;
+          o_state.o_glowMesh.setEnabled(false);
+          o_state.a_glowMatrices = null;
+        }
         o_state.a_matrices = null;
         continue;
       }
+
       if (!o_batch.is_bufferReallocated && o_state.o_mesh.thinInstanceCount === o_batch.i_count) {
         o_state.o_mesh.thinInstanceBufferUpdated('matrix');
-        continue;
+      } else {
+        o_state.a_matrices = o_batch.a_matrices;
+        FocusarBuilder.applyMatrices(o_state.o_mesh, o_batch.a_matrices, o_batch.i_count);
       }
-      o_state.a_matrices = o_batch.a_matrices;
-      FocusarBuilder.applyMatrices(o_state.o_mesh, o_batch.a_matrices, o_batch.i_count);
+
+      const o_glowMesh = o_state.o_glowMesh;
+      if (o_glowMesh) {
+        if (!is_glowVisible || !o_cameraPos) {
+          o_glowMesh.setEnabled(false);
+          continue;
+        }
+        if (o_glowMesh.material) {
+          o_glowMesh.material.alpha = f_glowAlpha;
+        }
+        const o_meta = o_glowMesh.metadata as
+          | { readonly f_centerY?: number; readonly f_cameraPull?: number }
+          | undefined;
+        const o_glowBatch = FocusarBuilder.buildCrystalGlowMatricesForTeam(
+          this.o_layout.o_data,
+          sid_team,
+          this.f_animTime,
+          o_config,
+          o_cameraPos,
+          o_meta?.f_centerY ?? 10.6,
+          o_meta?.f_cameraPull ?? 0.65,
+          o_state.a_glowMatrices ?? null
+        );
+        if (
+          !o_glowBatch.is_bufferReallocated &&
+          o_glowMesh.thinInstanceCount === o_glowBatch.i_count
+        ) {
+          o_glowMesh.setEnabled(true);
+          o_glowMesh.thinInstanceBufferUpdated('matrix');
+        } else {
+          o_state.a_glowMatrices = o_glowBatch.a_matrices;
+          FocusarBuilder.applyMatrices(o_glowMesh, o_glowBatch.a_matrices, o_glowBatch.i_count);
+        }
+      }
     }
   }
 
@@ -614,6 +686,7 @@ export class MapWorld {
     this.o_focusarOrbitersByTeam.clear();
     for (const o_state of this.o_focusarCrystalsByTeam.values()) {
       o_state.o_mesh.dispose(false, false);
+      o_state.o_glowMesh?.dispose(false, true);
     }
     this.o_focusarCrystalsByTeam.clear();
     for (const o_state of this.o_focusarRibbonsByTeam.values()) {
