@@ -32,15 +32,11 @@ export interface IMapModelLoadProgress {
 
 interface IAnimatedThinInstanceState {
   readonly o_mesh: Mesh;
+  readonly o_glowMesh?: Mesh | null;
   a_matrices: Float32Array | null;
 }
 
-const O_FOCUSAR_ORBITER_ANIM: IFocusarAnimatedPartConfig = {
-  f_yawSpeed: 0.65,
-  f_bobAmplitude: 0.16,
-  f_bobFrequency: 1.6,
-  f_bobPhase: 0,
-};
+const F_FOCUSAR_ORBITER_YAW_SPEED = 0.65;
 
 const O_FOCUSAR_CRYSTAL_ANIM: IFocusarAnimatedPartConfig = {
   f_yawSpeed: -0.9,
@@ -299,6 +295,7 @@ export class MapWorld {
         for (const o_protoSet of o_teamProtos.values()) {
           o_protoSet.o_bodyProto.dispose(false, true);
           o_protoSet.o_orbitersProto?.dispose(false, true);
+          o_protoSet.o_orbiterGlowProto?.dispose(false, true);
           o_protoSet.o_crystalProto?.dispose(false, true);
         }
         return;
@@ -316,8 +313,11 @@ export class MapWorld {
           if (o_protoSet.o_orbitersProto) {
             this.o_focusarOrbitersByTeam.set(sid_team, {
               o_mesh: o_protoSet.o_orbitersProto,
+              o_glowMesh: o_protoSet.o_orbiterGlowProto,
               a_matrices: null,
             });
+          } else {
+            o_protoSet.o_orbiterGlowProto?.dispose(false, true);
           }
           if (o_protoSet.o_crystalProto) {
             this.o_focusarCrystalsByTeam.set(sid_team, {
@@ -328,6 +328,7 @@ export class MapWorld {
         } else {
           o_protoSet.o_bodyProto.dispose(false, true);
           o_protoSet.o_orbitersProto?.dispose(false, true);
+          o_protoSet.o_orbiterGlowProto?.dispose(false, true);
           o_protoSet.o_crystalProto?.dispose(false, true);
         }
       }
@@ -522,8 +523,40 @@ export class MapWorld {
   }
 
   private syncFocusarAnimatedParts(): void {
-    this.updateAnimatedPartMap(this.o_focusarOrbitersByTeam, O_FOCUSAR_ORBITER_ANIM);
+    this.updateOrbitersMap();
     this.updateAnimatedPartMap(this.o_focusarCrystalsByTeam, O_FOCUSAR_CRYSTAL_ANIM);
+  }
+
+  private updateOrbitersMap(): void {
+    for (const [sid_team, o_state] of this.o_focusarOrbitersByTeam.entries()) {
+      const o_batch = FocusarBuilder.buildOrbiterMatricesForTeam(
+        this.o_layout.o_data,
+        sid_team,
+        this.f_animTime,
+        F_FOCUSAR_ORBITER_YAW_SPEED,
+        o_state.a_matrices
+      );
+      if (o_batch.i_count === 0) {
+        o_state.o_mesh.thinInstanceCount = 0;
+        o_state.o_mesh.setEnabled(false);
+        if (o_state.o_glowMesh) {
+          o_state.o_glowMesh.thinInstanceCount = 0;
+          o_state.o_glowMesh.setEnabled(false);
+        }
+        o_state.a_matrices = null;
+        continue;
+      }
+      if (!o_batch.is_bufferReallocated && o_state.o_mesh.thinInstanceCount === o_batch.i_count) {
+        o_state.o_mesh.thinInstanceBufferUpdated('matrix');
+        o_state.o_glowMesh?.thinInstanceBufferUpdated('matrix');
+        continue;
+      }
+      o_state.a_matrices = o_batch.a_matrices;
+      FocusarBuilder.applyMatrices(o_state.o_mesh, o_batch.a_matrices, o_batch.i_count);
+      if (o_state.o_glowMesh) {
+        FocusarBuilder.applyMatrices(o_state.o_glowMesh, o_batch.a_matrices, o_batch.i_count);
+      }
+    }
   }
 
   private updateAnimatedPartMap(
@@ -556,6 +589,7 @@ export class MapWorld {
   private disposeFocusarAnimatedParts(): void {
     for (const o_state of this.o_focusarOrbitersByTeam.values()) {
       o_state.o_mesh.dispose(false, false);
+      o_state.o_glowMesh?.dispose(false, true);
     }
     this.o_focusarOrbitersByTeam.clear();
     for (const o_state of this.o_focusarCrystalsByTeam.values()) {

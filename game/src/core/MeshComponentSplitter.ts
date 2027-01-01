@@ -3,9 +3,18 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
 
+export interface IOrbiterDiscMetrics {
+  readonly f_radius: number;
+  readonly f_innerRadius: number;
+  readonly f_centerY: number;
+  readonly f_width: number;
+  readonly f_height: number;
+}
+
 export interface ISplitFocusarMeshes {
   readonly o_bodyMesh: Mesh;
-  readonly o_orbitersMesh: Mesh | null;
+  readonly o_orbiterMesh: Mesh | null;
+  readonly o_orbiterMetrics: IOrbiterDiscMetrics | null;
   readonly o_crystalMesh: Mesh | null;
 }
 
@@ -28,7 +37,12 @@ export class MeshComponentSplitter {
     const a_positions = o_sourceMesh.getVerticesData(VertexBuffer.PositionKind);
     const a_indices = o_sourceMesh.getIndices();
     if (!a_positions || !a_indices || a_indices.length < 3) {
-      return { o_bodyMesh: o_sourceMesh, o_orbitersMesh: null, o_crystalMesh: null };
+      return {
+        o_bodyMesh: o_sourceMesh,
+        o_orbiterMesh: null,
+        o_orbiterMetrics: null,
+        o_crystalMesh: null,
+      };
     }
 
     const a_normals = o_sourceMesh.getVerticesData(VertexBuffer.NormalKind);
@@ -109,11 +123,16 @@ export class MeshComponentSplitter {
       (o_a, o_b) => o_b.a_triStarts.length - o_a.a_triStarts.length
     );
     if (a_sorted.length <= 1) {
-      return { o_bodyMesh: o_sourceMesh, o_orbitersMesh: null, o_crystalMesh: null };
+      return {
+        o_bodyMesh: o_sourceMesh,
+        o_orbiterMesh: null,
+        o_orbiterMetrics: null,
+        o_crystalMesh: null,
+      };
     }
 
     const a_bodyTris: number[] = [...a_sorted[0].a_triStarts];
-    const a_orbiterTris: number[] = [];
+    const a_orbiterBuckets: IComponentBucket[] = [];
     const a_crystalTris: number[] = [];
 
     for (let i_comp = 1; i_comp < a_sorted.length; i_comp += 1) {
@@ -123,9 +142,7 @@ export class MeshComponentSplitter {
           a_crystalTris.push(i_t);
         }
       } else {
-        for (const i_t of o_comp.a_triStarts) {
-          a_orbiterTris.push(i_t);
-        }
+        a_orbiterBuckets.push(o_comp);
       }
     }
 
@@ -141,23 +158,35 @@ export class MeshComponentSplitter {
       a_uvs,
       a_tangents,
       o_mat,
-      i_sideOrientation
+      i_sideOrientation,
+      0
     );
-    const o_orbitersMesh =
-      a_orbiterTris.length > 0
-        ? MeshComponentSplitter.buildSubMesh(
-            o_scene,
-            'focusar_orbiter_proto',
-            a_orbiterTris,
-            a_indices,
-            a_positions,
-            a_normals,
-            a_uvs,
-            a_tangents,
-            o_mat,
-            i_sideOrientation
-          )
-        : null;
+
+    let o_orbiterMesh: Mesh | null = null;
+    let o_orbiterMetrics: IOrbiterDiscMetrics | null = null;
+    if (a_orbiterBuckets.length > 0) {
+      const o_primaryDisc = a_orbiterBuckets[0];
+      const o_alignment = MeshComponentSplitter.measureAndComputeAlignment(
+        o_primaryDisc.a_triStarts,
+        a_indices,
+        a_positions
+      );
+      o_orbiterMetrics = o_alignment.o_metrics;
+      o_orbiterMesh = MeshComponentSplitter.buildSubMesh(
+        o_scene,
+        'focusar_orbiter_proto',
+        o_primaryDisc.a_triStarts,
+        a_indices,
+        a_positions,
+        a_normals,
+        a_uvs,
+        a_tangents,
+        o_mat,
+        i_sideOrientation,
+        -o_alignment.f_centroidAngle
+      );
+    }
+
     const o_crystalMesh =
       a_crystalTris.length > 0
         ? MeshComponentSplitter.buildSubMesh(
@@ -170,12 +199,75 @@ export class MeshComponentSplitter {
             a_uvs,
             a_tangents,
             o_mat,
-            i_sideOrientation
+            i_sideOrientation,
+            0
           )
         : null;
 
     o_sourceMesh.dispose(false, false);
-    return { o_bodyMesh, o_orbitersMesh, o_crystalMesh };
+    return { o_bodyMesh, o_orbiterMesh, o_orbiterMetrics, o_crystalMesh };
+  }
+
+  private static measureAndComputeAlignment(
+    a_triStarts: readonly number[],
+    a_sourceIndices: ArrayLike<number>,
+    a_sourcePos: ArrayLike<number>
+  ): { readonly f_centroidAngle: number; readonly o_metrics: IOrbiterDiscMetrics } {
+    const o_uniqueVerts = new Set<number>();
+    for (let i_t = 0; i_t < a_triStarts.length; i_t += 1) {
+      const i_srcTri = a_triStarts[i_t];
+      o_uniqueVerts.add(a_sourceIndices[i_srcTri]);
+      o_uniqueVerts.add(a_sourceIndices[i_srcTri + 1]);
+      o_uniqueVerts.add(a_sourceIndices[i_srcTri + 2]);
+    }
+
+    let f_sumX = 0;
+    let f_sumY = 0;
+    let f_sumZ = 0;
+    for (const i_v of o_uniqueVerts) {
+      const i_off = i_v * 3;
+      f_sumX += a_sourcePos[i_off];
+      f_sumY += a_sourcePos[i_off + 1];
+      f_sumZ += a_sourcePos[i_off + 2];
+    }
+    const f_invCount = 1 / Math.max(1, o_uniqueVerts.size);
+    const f_cx = f_sumX * f_invCount;
+    const f_cy = f_sumY * f_invCount;
+    const f_cz = f_sumZ * f_invCount;
+    const f_centroidAngle = Math.atan2(f_cz, f_cx);
+
+    const f_cos = Math.cos(-f_centroidAngle);
+    const f_sin = Math.sin(-f_centroidAngle);
+    let f_minR = Number.POSITIVE_INFINITY;
+    let f_minT = Number.POSITIVE_INFINITY;
+    let f_maxT = Number.NEGATIVE_INFINITY;
+    let f_minY = Number.POSITIVE_INFINITY;
+    let f_maxY = Number.NEGATIVE_INFINITY;
+
+    for (const i_v of o_uniqueVerts) {
+      const i_off = i_v * 3;
+      const f_x = a_sourcePos[i_off];
+      const f_y = a_sourcePos[i_off + 1];
+      const f_z = a_sourcePos[i_off + 2];
+      const f_rx = f_x * f_cos - f_z * f_sin;
+      const f_rz = f_x * f_sin + f_z * f_cos;
+      if (f_rx < f_minR) f_minR = f_rx;
+      if (f_rz < f_minT) f_minT = f_rz;
+      if (f_rz > f_maxT) f_maxT = f_rz;
+      if (f_y < f_minY) f_minY = f_y;
+      if (f_y > f_maxY) f_maxY = f_y;
+    }
+
+    return {
+      f_centroidAngle,
+      o_metrics: {
+        f_radius: Math.hypot(f_cx, f_cz),
+        f_innerRadius: f_minR,
+        f_centerY: f_cy,
+        f_width: Math.max(0.2, f_maxT - f_minT),
+        f_height: Math.max(0.2, f_maxY - f_minY),
+      },
+    };
   }
 
   private static buildSubMesh(
@@ -188,7 +280,8 @@ export class MeshComponentSplitter {
     a_sourceUv: ArrayLike<number> | null,
     a_sourceTan: ArrayLike<number> | null,
     o_material: Mesh['material'],
-    i_overrideSideOrientation: Mesh['overrideMaterialSideOrientation']
+    i_overrideSideOrientation: Mesh['overrideMaterialSideOrientation'],
+    f_rotateYRad: number
   ): Mesh {
     const o_remap = new Map<number, number>();
     const a_usedVerts: number[] = [];
@@ -214,18 +307,28 @@ export class MeshComponentSplitter {
     const a_uv = a_sourceUv ? new Float32Array(i_newVertCount * 2) : null;
     const a_tan = a_sourceTan ? new Float32Array(i_newVertCount * 4) : null;
 
+    const is_rotated = Math.abs(f_rotateYRad) > 1e-6;
+    const f_cos = is_rotated ? Math.cos(f_rotateYRad) : 1;
+    const f_sin = is_rotated ? Math.sin(f_rotateYRad) : 0;
+
     for (let i_new = 0; i_new < i_newVertCount; i_new += 1) {
       const i_old = a_usedVerts[i_new];
       const i_pNew = i_new * 3;
       const i_pOld = i_old * 3;
-      a_pos[i_pNew] = a_sourcePos[i_pOld];
-      a_pos[i_pNew + 1] = a_sourcePos[i_pOld + 1];
-      a_pos[i_pNew + 2] = a_sourcePos[i_pOld + 2];
+      const f_px = a_sourcePos[i_pOld];
+      const f_py = a_sourcePos[i_pOld + 1];
+      const f_pz = a_sourcePos[i_pOld + 2];
+      a_pos[i_pNew] = is_rotated ? f_px * f_cos - f_pz * f_sin : f_px;
+      a_pos[i_pNew + 1] = f_py;
+      a_pos[i_pNew + 2] = is_rotated ? f_px * f_sin + f_pz * f_cos : f_pz;
 
       if (a_norm && a_sourceNorm) {
-        a_norm[i_pNew] = a_sourceNorm[i_pOld];
-        a_norm[i_pNew + 1] = a_sourceNorm[i_pOld + 1];
-        a_norm[i_pNew + 2] = a_sourceNorm[i_pOld + 2];
+        const f_nx = a_sourceNorm[i_pOld];
+        const f_ny = a_sourceNorm[i_pOld + 1];
+        const f_nz = a_sourceNorm[i_pOld + 2];
+        a_norm[i_pNew] = is_rotated ? f_nx * f_cos - f_nz * f_sin : f_nx;
+        a_norm[i_pNew + 1] = f_ny;
+        a_norm[i_pNew + 2] = is_rotated ? f_nx * f_sin + f_nz * f_cos : f_nz;
       }
       if (a_uv && a_sourceUv) {
         const i_uNew = i_new * 2;
@@ -236,9 +339,12 @@ export class MeshComponentSplitter {
       if (a_tan && a_sourceTan) {
         const i_tNew = i_new * 4;
         const i_tOld = i_old * 4;
-        a_tan[i_tNew] = a_sourceTan[i_tOld];
-        a_tan[i_tNew + 1] = a_sourceTan[i_tOld + 1];
-        a_tan[i_tNew + 2] = a_sourceTan[i_tOld + 2];
+        const f_tx = a_sourceTan[i_tOld];
+        const f_ty = a_sourceTan[i_tOld + 1];
+        const f_tz = a_sourceTan[i_tOld + 2];
+        a_tan[i_tNew] = is_rotated ? f_tx * f_cos - f_tz * f_sin : f_tx;
+        a_tan[i_tNew + 1] = f_ty;
+        a_tan[i_tNew + 2] = is_rotated ? f_tx * f_sin + f_tz * f_cos : f_tz;
         a_tan[i_tNew + 3] = a_sourceTan[i_tOld + 3];
       }
     }

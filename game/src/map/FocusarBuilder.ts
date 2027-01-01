@@ -1,12 +1,14 @@
 import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { GlbModelLoader, GlbProgressCallback } from '../core/GlbModelLoader';
-import { MeshComponentSplitter } from '../core/MeshComponentSplitter';
+import { IOrbiterDiscMetrics, MeshComponentSplitter } from '../core/MeshComponentSplitter';
 import { TextureTeamRecolorHelper } from '../core/TextureTeamRecolorHelper';
 import { ChunkedThinInstanceLayer, IChunkedInstancePosition } from './ChunkedThinInstanceLayer';
 import { IMapLayoutData } from './MapLayout';
@@ -20,10 +22,24 @@ const F_FOCUSAR_ROOF_MIN_Y_RATIO = 0.42;
 const F_FOCUSAR_CRYSTAL_MIN_Y_RATIO = 0.78;
 const I_SHADOW_ONLY_LAYER_MASK = 0x20000000;
 const I_FOCUSAR_CHUNK_GRID_DIVISIONS = 4;
+const I_FOCUSAR_ORBITER_COUNT = 4;
+const F_ORBITER_STEP_RAD = (Math.PI * 2) / I_FOCUSAR_ORBITER_COUNT;
+
+const A_ORBITER_SLOT_BOB: readonly {
+  readonly f_freq: number;
+  readonly f_phase: number;
+  readonly f_amp: number;
+}[] = [
+  { f_freq: 1.55, f_phase: 0.0, f_amp: 0.3 },
+  { f_freq: 1.92, f_phase: 1.75, f_amp: 0.27 },
+  { f_freq: 1.41, f_phase: 3.45, f_amp: 0.32 },
+  { f_freq: 1.74, f_phase: 5.05, f_amp: 0.28 },
+];
 
 export interface IFocusarTeamPrototypes {
   readonly o_bodyProto: Mesh;
   readonly o_orbitersProto: Mesh | null;
+  readonly o_orbiterGlowProto: Mesh | null;
   readonly o_crystalProto: Mesh | null;
 }
 
@@ -230,7 +246,8 @@ export class FocusarBuilder {
       F_FOCUSAR_TARGET_HEIGHT * F_FOCUSAR_CRYSTAL_MIN_Y_RATIO
     );
     const o_blueBody = o_split.o_bodyMesh;
-    const o_blueOrbiters = o_split.o_orbitersMesh;
+    const o_blueOrbiters = o_split.o_orbiterMesh;
+    const o_orbiterMetrics = o_split.o_orbiterMetrics;
     const o_blueCrystal = o_split.o_crystalMesh;
 
     o_blueBody.name = 'focusar_towers_sid_blue';
@@ -257,9 +274,22 @@ export class FocusarBuilder {
       );
     }
 
+    const o_sharedGlowTexture =
+      o_orbiterMetrics !== null ? FocusarBuilder.createOrbiterGlowTexture(o_scene) : null;
+    const o_blueGlow =
+      o_orbiterMetrics && o_sharedGlowTexture
+        ? FocusarBuilder.createOrbiterInnerGlowMesh(
+            o_scene,
+            'sid_blue',
+            o_orbiterMetrics,
+            o_sharedGlowTexture
+          )
+        : null;
+
     o_result.set('sid_blue', {
       o_bodyProto: o_blueBody,
       o_orbitersProto: o_blueOrbiters,
+      o_orbiterGlowProto: o_blueGlow,
       o_crystalProto: o_blueCrystal,
     });
 
@@ -289,6 +319,16 @@ export class FocusarBuilder {
         }
       }
 
+      const o_teamGlow =
+        o_orbiterMetrics && o_sharedGlowTexture
+          ? FocusarBuilder.createOrbiterInnerGlowMesh(
+              o_scene,
+              o_variant.sid_team,
+              o_orbiterMetrics,
+              o_sharedGlowTexture
+            )
+          : null;
+
       let o_crystalClone: Mesh | null = null;
       if (o_blueCrystal) {
         o_crystalClone = o_blueCrystal.clone(`focusar_crystal_${o_variant.sid_team}`, null, true);
@@ -305,11 +345,187 @@ export class FocusarBuilder {
       o_result.set(o_variant.sid_team, {
         o_bodyProto: o_bodyClone,
         o_orbitersProto: o_orbitersClone,
+        o_orbiterGlowProto: o_teamGlow,
         o_crystalProto: o_crystalClone,
       });
     }
 
     return o_result;
+  }
+
+  private static createOrbiterGlowTexture(o_scene: Scene): DynamicTexture {
+    const i_size = 128;
+    const o_tex = new DynamicTexture('focusar_orbiter_glow_tex', i_size, o_scene, true);
+    const o_ctx = o_tex.getContext();
+    const f_half = i_size * 0.5;
+    o_ctx.clearRect(0, 0, i_size, i_size);
+    const o_grad = o_ctx.createRadialGradient(f_half, f_half, 2, f_half, f_half, f_half);
+    o_grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.72)');
+    o_grad.addColorStop(0.38, 'rgba(255, 255, 255, 0.36)');
+    o_grad.addColorStop(0.72, 'rgba(255, 255, 255, 0.10)');
+    o_grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    o_ctx.fillStyle = o_grad;
+    o_ctx.fillRect(0, 0, i_size, i_size);
+    o_tex.hasAlpha = true;
+    o_tex.update();
+    return o_tex;
+  }
+
+  private static getTeamGlowColor(sid_team: string): Color3 {
+    if (sid_team === 'sid_red') {
+      return new Color3(1.0, 0.28, 0.22);
+    }
+    if (sid_team === 'sid_green') {
+      return new Color3(0.24, 0.94, 0.44);
+    }
+    return new Color3(0.28, 0.68, 1.0);
+  }
+
+  /**
+   * Builds a subtle layered soft glow positioned strictly on the inner (tower-facing) side of a disc.
+   */
+  private static createOrbiterInnerGlowMesh(
+    o_scene: Scene,
+    sid_team: string,
+    o_metrics: IOrbiterDiscMetrics,
+    o_glowTexture: DynamicTexture
+  ): Mesh | null {
+    const f_glowW = o_metrics.f_width * 1.08;
+    const f_glowH = o_metrics.f_height * 1.45;
+    const f_innerX = o_metrics.f_innerRadius - 0.05;
+
+    const o_verticalGlow = MeshBuilder.CreatePlane(
+      `focusar_orbiter_glow_v_${sid_team}`,
+      { width: f_glowW, height: f_glowH, sideOrientation: Mesh.DOUBLESIDE },
+      o_scene
+    );
+    o_verticalGlow.rotation.y = Math.PI * 0.5;
+    o_verticalGlow.position.set(f_innerX, o_metrics.f_centerY, 0);
+    o_verticalGlow.bakeCurrentTransformIntoVertices();
+
+    const o_angledGlow = MeshBuilder.CreatePlane(
+      `focusar_orbiter_glow_a_${sid_team}`,
+      { width: f_glowW * 0.96, height: f_glowH * 0.85, sideOrientation: Mesh.DOUBLESIDE },
+      o_scene
+    );
+    o_angledGlow.rotation.y = Math.PI * 0.5;
+    o_angledGlow.rotation.x = 0.85;
+    o_angledGlow.position.set(f_innerX - 0.08, o_metrics.f_centerY, 0);
+    o_angledGlow.bakeCurrentTransformIntoVertices();
+
+    const o_glowMesh = Mesh.MergeMeshes(
+      [o_verticalGlow, o_angledGlow],
+      true,
+      true,
+      undefined,
+      false,
+      false
+    );
+    if (!o_glowMesh) {
+      return null;
+    }
+
+    const o_glowMat = new StandardMaterial(`focusar_orbiter_glow_${sid_team}_mat`, o_scene);
+    o_glowMat.disableLighting = true;
+    o_glowMat.diffuseColor = Color3.Black();
+    o_glowMat.specularColor = Color3.Black();
+    o_glowMat.emissiveColor = FocusarBuilder.getTeamGlowColor(sid_team);
+    o_glowMat.emissiveTexture = o_glowTexture;
+    o_glowMat.opacityTexture = o_glowTexture;
+    o_glowMat.alpha = 0.72;
+    o_glowMat.alphaMode = Constants.ALPHA_ADD;
+    o_glowMat.backFaceCulling = false;
+    o_glowMat.disableDepthWrite = true;
+    o_glowMat.freeze();
+
+    FocusarBuilder.configureAnimatedPartMesh(
+      o_glowMesh,
+      `focusar_orbiter_glow_${sid_team}`,
+      o_glowMat
+    );
+    return o_glowMesh;
+  }
+
+  public static buildOrbiterMatricesForTeam(
+    o_layout: IMapLayoutData,
+    sid_targetTeam: string,
+    f_animTime: number,
+    f_yawSpeed: number,
+    a_reuseBuffer: Float32Array | null
+  ): IFocusarAnimatedPartBatchResult {
+    const a_towers = o_layout.a_towers;
+    let i_focusarCount = 0;
+    for (let i_idx = 0; i_idx < a_towers.length; i_idx += 1) {
+      const o_tower = a_towers[i_idx];
+      if (o_tower.sid_kind !== 'focusar') {
+        continue;
+      }
+      const sid_norm = o_tower.sid_team.startsWith('sid_')
+        ? o_tower.sid_team
+        : `sid_${o_tower.sid_team}`;
+      if (sid_norm === sid_targetTeam) {
+        i_focusarCount += 1;
+      }
+    }
+
+    const i_totalDiscs = i_focusarCount * I_FOCUSAR_ORBITER_COUNT;
+    const i_neededFloats = i_totalDiscs * 16;
+    const is_bufferReallocated = !a_reuseBuffer || a_reuseBuffer.length !== i_neededFloats;
+    const a_matrices = is_bufferReallocated ? new Float32Array(i_neededFloats) : a_reuseBuffer;
+
+    if (i_totalDiscs === 0) {
+      return { a_matrices, i_count: 0, is_bufferReallocated };
+    }
+
+    const o_catScale = o_layout.o_objectScales?.o_focusar;
+    const f_catW = o_catScale?.f_width ?? 1.0;
+    const f_catH = o_catScale?.f_height ?? 1.0;
+
+    const o_scale = FocusarBuilder.o_scratchScale;
+    const o_rot = FocusarBuilder.o_scratchRot;
+    const o_pos = FocusarBuilder.o_scratchPos;
+    const o_matrix = FocusarBuilder.o_scratchMatrix;
+
+    const f_yawDelta = f_animTime * f_yawSpeed;
+    let i_writeIdx = 0;
+    let i_focusarIdx = 0;
+
+    for (let i_idx = 0; i_idx < a_towers.length; i_idx += 1) {
+      const o_focusar = a_towers[i_idx];
+      if (o_focusar.sid_kind !== 'focusar') {
+        continue;
+      }
+      const sid_norm = o_focusar.sid_team.startsWith('sid_')
+        ? o_focusar.sid_team
+        : `sid_${o_focusar.sid_team}`;
+      if (sid_norm !== sid_targetTeam) {
+        continue;
+      }
+
+      const f_w = o_focusar.o_customScale?.f_width ?? f_catW;
+      const f_h = o_focusar.o_customScale?.f_height ?? f_catH;
+      const f_baseYaw = (o_focusar.f_rotY ?? 0) + f_yawDelta;
+      const f_focusarPhase = i_focusarIdx * 1.13;
+
+      o_scale.set(f_w, f_h, f_w);
+      for (let i_slot = 0; i_slot < I_FOCUSAR_ORBITER_COUNT; i_slot += 1) {
+        const o_slotBob = A_ORBITER_SLOT_BOB[i_slot];
+        const f_bobY =
+          Math.sin(f_animTime * o_slotBob.f_freq + o_slotBob.f_phase + f_focusarPhase) *
+          o_slotBob.f_amp *
+          f_h;
+        const f_discYaw = f_baseYaw + i_slot * F_ORBITER_STEP_RAD;
+
+        Quaternion.RotationYawPitchRollToRef(f_discYaw, 0, 0, o_rot);
+        o_pos.set(o_focusar.o_position.f_x, f_bobY, o_focusar.o_position.f_z);
+        Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
+        o_matrix.copyToArray(a_matrices, i_writeIdx * 16);
+        i_writeIdx += 1;
+      }
+      i_focusarIdx += 1;
+    }
+
+    return { a_matrices, i_count: i_totalDiscs, is_bufferReallocated };
   }
 
   private static configureAnimatedPartMesh(
