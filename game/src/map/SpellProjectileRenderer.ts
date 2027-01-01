@@ -21,6 +21,7 @@ export interface ISpellRenderParams {
   readonly f_scale: number;
   readonly f_time: number;
   readonly is_impacted?: boolean;
+  readonly is_omitShortTail?: boolean;
   readonly a_trail: readonly IScreenTrailPoint[];
 }
 
@@ -87,7 +88,7 @@ export class SpellProjectileRenderer {
     }
 
     const f_tailAngle = f_angle + Math.PI;
-    const f_shortTail = 22 * f_scale;
+    const f_shortTail = o_params.is_omitShortTail ? 0 : 22 * f_scale;
     const f_tailX = f_headX + Math.cos(f_tailAngle) * f_shortTail;
     const f_tailY = f_headY + Math.sin(f_tailAngle) * f_shortTail;
 
@@ -145,7 +146,7 @@ export class SpellProjectileRenderer {
         f_halfBox,
         12 * f_scale,
         f_tailAngle,
-        56 * f_scale,
+        o_params.is_omitShortTail ? 0 : 56 * f_scale,
         f_time,
         sid_visual === 'fire_comet'
       );

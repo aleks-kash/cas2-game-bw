@@ -338,18 +338,25 @@ export class TowerCombatManager {
       const f_scale = o_spell?.f_scale ?? 1.0;
       const o_towerScaleCfg =
         o_defaultTowerCfg ?? this.o_layout.o_data.o_objectScales?.towers;
+      const f_w = o_tower.o_customScale?.f_width ?? o_towerScaleCfg?.f_width ?? 1;
       const f_h = o_tower.o_customScale?.f_height ?? o_towerScaleCfg?.f_height ?? 1;
       const f_attackHeightRatio =
         o_tower.o_customScale?.f_attackHeightRatio ??
         o_towerScaleCfg?.f_attackHeightRatio ??
         F_TOWER_UPPER_WINDOW_RATIO;
 
+      const f_dx = o_bestMob.f_x - o_tower.o_position.f_x;
+      const f_dz = o_bestMob.f_z - o_tower.o_position.f_z;
+      const f_distCenter = Math.hypot(f_dx, f_dz);
+      const f_muzzleOffset = Math.min(0.85 * f_w, f_distCenter * 0.4);
+      const f_dirX = f_distCenter > 0.001 ? f_dx / f_distCenter : 0;
+      const f_dirZ = f_distCenter > 0.001 ? f_dz / f_distCenter : 0;
+
+      const f_startX = o_tower.o_position.f_x + f_dirX * f_muzzleOffset;
       const f_startY = F_TOWER_TARGET_HEIGHT * f_attackHeightRatio * f_h;
+      const f_startZ = o_tower.o_position.f_z + f_dirZ * f_muzzleOffset;
       const sid_visual: SpellVisualKind = o_spell?.sid_visual ?? 'cannon_shot';
-      const f_distToTarget = Math.hypot(
-        o_bestMob.f_x - o_tower.o_position.f_x,
-        o_bestMob.f_z - o_tower.o_position.f_z
-      );
+      const f_distToTarget = Math.hypot(o_bestMob.f_x - f_startX, o_bestMob.f_z - f_startZ);
       const f_duration = Math.max(0.18, f_distToTarget / Math.max(4, f_speed));
       const f_arcHeight = Math.max(2.2, f_distToTarget * 0.22);
 
@@ -360,12 +367,12 @@ export class TowerCombatManager {
         o_target: o_bestMob,
         f_lastTargetX: o_bestMob.f_x,
         f_lastTargetZ: o_bestMob.f_z,
-        f_x: o_tower.o_position.f_x,
+        f_x: f_startX,
         f_y: f_startY,
-        f_z: o_tower.o_position.f_z,
-        f_startX: o_tower.o_position.f_x,
-        f_startY: f_startY,
-        f_startZ: o_tower.o_position.f_z,
+        f_z: f_startZ,
+        f_startX,
+        f_startY,
+        f_startZ,
         f_endY: 1.2,
         f_arcHeight,
         f_progress: 0,
@@ -374,7 +381,7 @@ export class TowerCombatManager {
         i_damage,
         is_impacted: false,
         f_impactProgress: 0,
-        a_trail: [{ f_x: o_tower.o_position.f_x, f_y: f_startY, f_z: o_tower.o_position.f_z, f_age: 0, f_maxAge: f_trailMaxAge }],
+        a_trail: [{ f_x: f_startX, f_y: f_startY, f_z: f_startZ, f_age: 0, f_maxAge: f_trailMaxAge }],
       });
       o_state.f_attackCooldown = 1.4;
     }
