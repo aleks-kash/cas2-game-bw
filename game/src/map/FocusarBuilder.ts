@@ -41,6 +41,7 @@ export interface IFocusarTeamPrototypes {
   readonly o_orbitersProto: Mesh | null;
   readonly o_orbiterGlowProto: Mesh | null;
   readonly o_crystalProto: Mesh | null;
+  readonly o_crystalRibbonProto: Mesh | null;
 }
 
 export interface IFocusarAnimatedPartConfig {
@@ -249,6 +250,7 @@ export class FocusarBuilder {
     const o_blueOrbiters = o_split.o_orbiterMesh;
     const o_orbiterMetrics = o_split.o_orbiterMetrics;
     const o_blueCrystal = o_split.o_crystalMesh;
+    const o_blueRibbon = o_split.o_crystalRibbonMesh;
 
     o_blueBody.name = 'focusar_towers_sid_blue';
     o_blueBody.receiveShadows = false;
@@ -273,6 +275,13 @@ export class FocusarBuilder {
         o_blueMat ?? o_blueBody.material
       );
     }
+    if (o_blueRibbon) {
+      FocusarBuilder.configureAnimatedPartMesh(
+        o_blueRibbon,
+        'focusar_crystal_ribbon_sid_blue',
+        o_blueMat ?? o_blueBody.material
+      );
+    }
 
     const o_sharedGlowTexture =
       o_orbiterMetrics !== null ? FocusarBuilder.createOrbiterGlowTexture(o_scene) : null;
@@ -291,6 +300,7 @@ export class FocusarBuilder {
       o_orbitersProto: o_blueOrbiters,
       o_orbiterGlowProto: o_blueGlow,
       o_crystalProto: o_blueCrystal,
+      o_crystalRibbonProto: o_blueRibbon,
     });
 
     for (const o_variant of a_variants) {
@@ -342,11 +352,29 @@ export class FocusarBuilder {
         }
       }
 
+      let o_ribbonClone: Mesh | null = null;
+      if (o_blueRibbon) {
+        o_ribbonClone = o_blueRibbon.clone(
+          `focusar_crystal_ribbon_${o_variant.sid_team}`,
+          null,
+          true
+        );
+        if (o_ribbonClone) {
+          o_ribbonClone.makeGeometryUnique();
+          FocusarBuilder.configureAnimatedPartMesh(
+            o_ribbonClone,
+            `focusar_crystal_ribbon_${o_variant.sid_team}`,
+            o_recoloredMat
+          );
+        }
+      }
+
       o_result.set(o_variant.sid_team, {
         o_bodyProto: o_bodyClone,
         o_orbitersProto: o_orbitersClone,
         o_orbiterGlowProto: o_teamGlow,
         o_crystalProto: o_crystalClone,
+        o_crystalRibbonProto: o_ribbonClone,
       });
     }
 

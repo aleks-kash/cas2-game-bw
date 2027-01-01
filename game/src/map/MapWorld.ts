@@ -45,6 +45,13 @@ const O_FOCUSAR_CRYSTAL_ANIM: IFocusarAnimatedPartConfig = {
   f_bobPhase: 1.1,
 };
 
+const O_FOCUSAR_RIBBON_ANIM: IFocusarAnimatedPartConfig = {
+  f_yawSpeed: -1.65,
+  f_bobAmplitude: 0.26,
+  f_bobFrequency: 1.45,
+  f_bobPhase: 3.8,
+};
+
 /**
  * Owns the map's runtime meshes and updates individual layers without recompiling materials.
  */
@@ -61,6 +68,7 @@ export class MapWorld {
   private o_focusarLayersByTeam: Map<string, ChunkedThinInstanceLayer>;
   private o_focusarOrbitersByTeam: Map<string, IAnimatedThinInstanceState>;
   private o_focusarCrystalsByTeam: Map<string, IAnimatedThinInstanceState>;
+  private o_focusarRibbonsByTeam: Map<string, IAnimatedThinInstanceState>;
   private o_focusarShadowProxyMesh: Mesh | null;
   private a_focusarShadowMatrices: Float32Array | null;
   private o_towerVisionMesh: Mesh | null;
@@ -86,6 +94,7 @@ export class MapWorld {
     this.o_focusarLayersByTeam = new Map();
     this.o_focusarOrbitersByTeam = new Map();
     this.o_focusarCrystalsByTeam = new Map();
+    this.o_focusarRibbonsByTeam = new Map();
     this.o_focusarShadowProxyMesh = null;
     this.a_focusarShadowMatrices = null;
     this.o_towerVisionMesh = null;
@@ -297,6 +306,7 @@ export class MapWorld {
           o_protoSet.o_orbitersProto?.dispose(false, true);
           o_protoSet.o_orbiterGlowProto?.dispose(false, true);
           o_protoSet.o_crystalProto?.dispose(false, true);
+          o_protoSet.o_crystalRibbonProto?.dispose(false, true);
         }
         return;
       }
@@ -325,11 +335,18 @@ export class MapWorld {
               a_matrices: null,
             });
           }
+          if (o_protoSet.o_crystalRibbonProto) {
+            this.o_focusarRibbonsByTeam.set(sid_team, {
+              o_mesh: o_protoSet.o_crystalRibbonProto,
+              a_matrices: null,
+            });
+          }
         } else {
           o_protoSet.o_bodyProto.dispose(false, true);
           o_protoSet.o_orbitersProto?.dispose(false, true);
           o_protoSet.o_orbiterGlowProto?.dispose(false, true);
           o_protoSet.o_crystalProto?.dispose(false, true);
+          o_protoSet.o_crystalRibbonProto?.dispose(false, true);
         }
       }
       this.syncFocusarAnimatedParts();
@@ -346,7 +363,9 @@ export class MapWorld {
   public updateAnimations(f_deltaSeconds: number): void {
     if (
       f_deltaSeconds <= 0 ||
-      (this.o_focusarOrbitersByTeam.size === 0 && this.o_focusarCrystalsByTeam.size === 0)
+      (this.o_focusarOrbitersByTeam.size === 0 &&
+        this.o_focusarCrystalsByTeam.size === 0 &&
+        this.o_focusarRibbonsByTeam.size === 0)
     ) {
       return;
     }
@@ -525,6 +544,7 @@ export class MapWorld {
   private syncFocusarAnimatedParts(): void {
     this.updateOrbitersMap();
     this.updateAnimatedPartMap(this.o_focusarCrystalsByTeam, O_FOCUSAR_CRYSTAL_ANIM);
+    this.updateAnimatedPartMap(this.o_focusarRibbonsByTeam, O_FOCUSAR_RIBBON_ANIM);
   }
 
   private updateOrbitersMap(): void {
@@ -596,6 +616,10 @@ export class MapWorld {
       o_state.o_mesh.dispose(false, false);
     }
     this.o_focusarCrystalsByTeam.clear();
+    for (const o_state of this.o_focusarRibbonsByTeam.values()) {
+      o_state.o_mesh.dispose(false, false);
+    }
+    this.o_focusarRibbonsByTeam.clear();
   }
 
   private updateFocusarShadowProxyMatrices(a_matrices: Float32Array, i_count: number): void {

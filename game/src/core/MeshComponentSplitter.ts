@@ -16,6 +16,7 @@ export interface ISplitFocusarMeshes {
   readonly o_orbiterMesh: Mesh | null;
   readonly o_orbiterMetrics: IOrbiterDiscMetrics | null;
   readonly o_crystalMesh: Mesh | null;
+  readonly o_crystalRibbonMesh: Mesh | null;
 }
 
 interface IComponentBucket {
@@ -42,6 +43,7 @@ export class MeshComponentSplitter {
         o_orbiterMesh: null,
         o_orbiterMetrics: null,
         o_crystalMesh: null,
+        o_crystalRibbonMesh: null,
       };
     }
 
@@ -128,21 +130,45 @@ export class MeshComponentSplitter {
         o_orbiterMesh: null,
         o_orbiterMetrics: null,
         o_crystalMesh: null,
+        o_crystalRibbonMesh: null,
       };
     }
 
     const a_bodyTris: number[] = [...a_sorted[0].a_triStarts];
     const a_orbiterBuckets: IComponentBucket[] = [];
-    const a_crystalTris: number[] = [];
+    const a_spireBuckets: IComponentBucket[] = [];
 
     for (let i_comp = 1; i_comp < a_sorted.length; i_comp += 1) {
       const o_comp = a_sorted[i_comp];
       if (o_comp.f_minY >= f_crystalMinY) {
-        for (const i_t of o_comp.a_triStarts) {
-          a_crystalTris.push(i_t);
-        }
+        a_spireBuckets.push(o_comp);
       } else {
         a_orbiterBuckets.push(o_comp);
+      }
+    }
+
+    const a_crystalTris: number[] = [];
+    const a_ribbonTris: number[] = [];
+    if (a_spireBuckets.length === 1) {
+      for (const i_t of a_spireBuckets[0].a_triStarts) {
+        a_crystalTris.push(i_t);
+      }
+    } else if (a_spireBuckets.length >= 2) {
+      // Tallest spire component is the central crystal; remaining spire components form the orbiting ribbon.
+      let i_crystalBucketIdx = 0;
+      let f_bestHeight = -1;
+      for (let i_b = 0; i_b < a_spireBuckets.length; i_b += 1) {
+        const f_span = a_spireBuckets[i_b].f_maxY - a_spireBuckets[i_b].f_minY;
+        if (f_span > f_bestHeight) {
+          f_bestHeight = f_span;
+          i_crystalBucketIdx = i_b;
+        }
+      }
+      for (let i_b = 0; i_b < a_spireBuckets.length; i_b += 1) {
+        const a_target = i_b === i_crystalBucketIdx ? a_crystalTris : a_ribbonTris;
+        for (const i_t of a_spireBuckets[i_b].a_triStarts) {
+          a_target.push(i_t);
+        }
       }
     }
 
@@ -204,8 +230,25 @@ export class MeshComponentSplitter {
           )
         : null;
 
+    const o_crystalRibbonMesh =
+      a_ribbonTris.length > 0
+        ? MeshComponentSplitter.buildSubMesh(
+            o_scene,
+            'focusar_crystal_ribbon_proto',
+            a_ribbonTris,
+            a_indices,
+            a_positions,
+            a_normals,
+            a_uvs,
+            a_tangents,
+            o_mat,
+            i_sideOrientation,
+            0
+          )
+        : null;
+
     o_sourceMesh.dispose(false, false);
-    return { o_bodyMesh, o_orbiterMesh, o_orbiterMetrics, o_crystalMesh };
+    return { o_bodyMesh, o_orbiterMesh, o_orbiterMetrics, o_crystalMesh, o_crystalRibbonMesh };
   }
 
   private static measureAndComputeAlignment(
