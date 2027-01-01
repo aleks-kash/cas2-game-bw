@@ -278,14 +278,12 @@ export class FocusarBuilder {
         o_blueMat ?? o_blueBody.material
       );
     }
-    const o_lavaRibbonMat =
-      o_blueRibbon !== null ? FocusarBuilder.createLavaRibbonMaterial(o_scene) : null;
-
     if (o_blueRibbon) {
+      const o_blueRibbonMat = FocusarBuilder.createLavaRibbonMaterial(o_scene, 'sid_blue');
       FocusarBuilder.configureAnimatedPartMesh(
         o_blueRibbon,
         'focusar_crystal_ribbon_sid_blue',
-        o_lavaRibbonMat ?? o_blueMat ?? o_blueBody.material
+        o_blueRibbonMat
       );
     }
 
@@ -389,10 +387,14 @@ export class FocusarBuilder {
         );
         if (o_ribbonClone) {
           o_ribbonClone.makeGeometryUnique();
+          const o_teamRibbonMat = FocusarBuilder.createLavaRibbonMaterial(
+            o_scene,
+            o_variant.sid_team
+          );
           FocusarBuilder.configureAnimatedPartMesh(
             o_ribbonClone,
             `focusar_crystal_ribbon_${o_variant.sid_team}`,
-            o_lavaRibbonMat ?? o_recoloredMat
+            o_teamRibbonMat
           );
         }
       }
@@ -502,12 +504,88 @@ export class FocusarBuilder {
     return o_glowMesh;
   }
 
+  private static sampleRibbonMagmaColor(
+    sid_team: string,
+    f_heat: number
+  ): readonly [number, number, number] {
+    if (sid_team === 'sid_blue') {
+      if (f_heat < 0.35) {
+        const f_t = f_heat / 0.35;
+        return [
+          Math.round(6 + f_t * 10),
+          Math.round(18 + f_t * 48),
+          Math.round(52 + f_t * 124),
+        ];
+      }
+      if (f_heat < 0.72) {
+        const f_t = (f_heat - 0.35) / 0.37;
+        return [
+          Math.round(16 + f_t * 36),
+          Math.round(66 + f_t * 108),
+          Math.round(176 + f_t * 79),
+        ];
+      }
+      const f_t = (f_heat - 0.72) / 0.28;
+      return [
+        Math.round(52 + f_t * 150),
+        Math.round(174 + f_t * 72),
+        255,
+      ];
+    }
+
+    if (sid_team === 'sid_green') {
+      if (f_heat < 0.35) {
+        const f_t = f_heat / 0.35;
+        return [
+          Math.round(6 + f_t * 10),
+          Math.round(40 + f_t * 92),
+          Math.round(14 + f_t * 32),
+        ];
+      }
+      if (f_heat < 0.72) {
+        const f_t = (f_heat - 0.35) / 0.37;
+        return [
+          Math.round(16 + f_t * 42),
+          Math.round(132 + f_t * 108),
+          Math.round(46 + f_t * 48),
+        ];
+      }
+      const f_t = (f_heat - 0.72) / 0.28;
+      return [
+        Math.round(58 + f_t * 148),
+        Math.round(240 + f_t * 15),
+        Math.round(94 + f_t * 96),
+      ];
+    }
+
+    // sid_red: fiery molten lava
+    if (f_heat < 0.35) {
+      const f_t = f_heat / 0.35;
+      return [
+        Math.round(46 + f_t * 114),
+        Math.round(8 + f_t * 18),
+        Math.round(4 + f_t * 4),
+      ];
+    }
+    if (f_heat < 0.72) {
+      const f_t = (f_heat - 0.35) / 0.37;
+      return [
+        Math.round(160 + f_t * 95),
+        Math.round(26 + f_t * 102),
+        Math.round(8 + f_t * 6),
+      ];
+    }
+    const f_t = (f_heat - 0.72) / 0.28;
+    return [255, Math.round(128 + f_t * 112), Math.round(14 + f_t * 116)];
+  }
+
   /**
-   * Creates a seamlessly tileable procedural molten-lava material for the spire's orbiting ribbon.
+   * Creates a seamlessly tileable procedural molten-energy/lava material per faction
+   * for the spire's orbiting ribbon.
    */
-  private static createLavaRibbonMaterial(o_scene: Scene): StandardMaterial {
+  private static createLavaRibbonMaterial(o_scene: Scene, sid_team: string): StandardMaterial {
     const i_size = 128;
-    const o_tex = new DynamicTexture('focusar_ribbon_lava_tex', i_size, o_scene, true);
+    const o_tex = new DynamicTexture(`focusar_ribbon_lava_${sid_team}_tex`, i_size, o_scene, true);
     const o_ctx = o_tex.getContext();
     const o_imgData = o_ctx.createImageData(i_size, i_size);
     const a_pixels = o_imgData.data;
@@ -528,30 +606,11 @@ export class FocusarBuilder {
         const f_waveB = Math.cos(f_warpU * 3 - f_warpV * 2 + 1.2);
         const f_waveC = Math.sin(f_warpU * 5 + f_warpV * 4 - 0.7);
 
-        // Ridge-like glowing magma veins between darker cooling volcanic crust
+        // Ridge-like glowing veins between darker cooling crust
         const f_ridge = 1.0 - Math.abs(f_waveA * 0.55 + f_waveB * 0.35 + f_waveC * 0.15);
         const f_heat = Math.max(0, Math.min(1, Math.pow(Math.max(0, f_ridge), 1.65)));
 
-        let i_r = 0;
-        let i_g = 0;
-        let i_b = 0;
-        if (f_heat < 0.35) {
-          const f_t = f_heat / 0.35;
-          i_r = Math.round(46 + f_t * 114);
-          i_g = Math.round(8 + f_t * 18);
-          i_b = Math.round(4 + f_t * 4);
-        } else if (f_heat < 0.72) {
-          const f_t = (f_heat - 0.35) / 0.37;
-          i_r = Math.round(160 + f_t * 95);
-          i_g = Math.round(26 + f_t * 102);
-          i_b = Math.round(8 + f_t * 6);
-        } else {
-          const f_t = (f_heat - 0.72) / 0.28;
-          i_r = 255;
-          i_g = Math.round(128 + f_t * 112);
-          i_b = Math.round(14 + f_t * 116);
-        }
-
+        const [i_r, i_g, i_b] = FocusarBuilder.sampleRibbonMagmaColor(sid_team, f_heat);
         const i_off = (i_y * i_size + i_x) * 4;
         a_pixels[i_off] = i_r;
         a_pixels[i_off + 1] = i_g;
@@ -567,12 +626,22 @@ export class FocusarBuilder {
     o_tex.vScale = 1.65;
     o_tex.update();
 
-    const o_mat = new StandardMaterial('focusar_ribbon_lava_mat', o_scene);
+    const o_mat = new StandardMaterial(`focusar_ribbon_lava_${sid_team}_mat`, o_scene);
     o_mat.diffuseTexture = o_tex;
     o_mat.emissiveTexture = o_tex;
-    o_mat.diffuseColor = new Color3(0.85, 0.38, 0.14);
-    o_mat.emissiveColor = new Color3(0.35, 0.1, 0.01);
-    o_mat.specularColor = new Color3(0.3, 0.12, 0.04);
+    if (sid_team === 'sid_blue') {
+      o_mat.diffuseColor = new Color3(0.2, 0.58, 0.92);
+      o_mat.emissiveColor = new Color3(0.06, 0.18, 0.35);
+      o_mat.specularColor = new Color3(0.12, 0.24, 0.36);
+    } else if (sid_team === 'sid_green') {
+      o_mat.diffuseColor = new Color3(0.22, 0.85, 0.36);
+      o_mat.emissiveColor = new Color3(0.06, 0.32, 0.1);
+      o_mat.specularColor = new Color3(0.12, 0.34, 0.16);
+    } else {
+      o_mat.diffuseColor = new Color3(0.85, 0.38, 0.14);
+      o_mat.emissiveColor = new Color3(0.35, 0.1, 0.01);
+      o_mat.specularColor = new Color3(0.3, 0.12, 0.04);
+    }
     o_mat.specularPower = 24;
     return o_mat;
   }

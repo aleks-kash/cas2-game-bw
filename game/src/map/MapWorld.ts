@@ -394,20 +394,34 @@ export class MapWorld {
         Math.sin(this.f_animTime * 1.35) *
         (0.65 + 0.35 * Math.cos(this.f_animTime * 0.58));
 
-    for (const o_state of this.o_focusarRibbonsByTeam.values()) {
+    for (const [sid_team, o_state] of this.o_focusarRibbonsByTeam.entries()) {
       const o_mat = o_state.o_mesh.material;
       if (o_mat instanceof StandardMaterial && o_mat.emissiveTexture instanceof Texture) {
         o_mat.emissiveTexture.uOffset =
           (o_mat.emissiveTexture.uOffset + f_deltaSeconds * F_LAVA_UV_SCROLL_SPEED) % 1;
         o_mat.emissiveTexture.vOffset =
           (o_mat.emissiveTexture.vOffset + f_deltaSeconds * F_LAVA_UV_SCROLL_SPEED * 0.4) % 1;
-        o_mat.emissiveColor.set(
-          0.12 + f_emberPulse * 0.52,
-          0.02 + f_emberPulse * 0.18,
-          0.005 + f_emberPulse * 0.02
-        );
+
+        if (sid_team === 'sid_blue') {
+          o_mat.emissiveColor.set(
+            0.02 + f_emberPulse * 0.14,
+            0.07 + f_emberPulse * 0.32,
+            0.14 + f_emberPulse * 0.52
+          );
+        } else if (sid_team === 'sid_green') {
+          o_mat.emissiveColor.set(
+            0.02 + f_emberPulse * 0.14,
+            0.14 + f_emberPulse * 0.5,
+            0.04 + f_emberPulse * 0.18
+          );
+        } else {
+          o_mat.emissiveColor.set(
+            0.12 + f_emberPulse * 0.52,
+            0.02 + f_emberPulse * 0.18,
+            0.005 + f_emberPulse * 0.02
+          );
+        }
       }
-      break;
     }
   }
 
