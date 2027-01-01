@@ -673,7 +673,7 @@ export class FocusarBuilder {
         const f_wisp = 0.5 + 0.5 * Math.sin(f_u * 5 + f_v * 4 + f_curlA);
 
         const f_raw = f_lickA * 0.5 + f_lickB * 0.34 + f_wisp * 0.16;
-        const f_intensity = Math.max(0, Math.min(1, Math.pow(Math.max(0, f_raw - 0.14) / 0.86, 2.05)));
+        const f_intensity = Math.max(0, Math.min(1, Math.pow(Math.max(0, f_raw - 0.07) / 0.93, 1.72)));
 
         let i_r = 0;
         let i_g = 0;
@@ -709,8 +709,37 @@ export class FocusarBuilder {
   }
 
   /**
+   * Smoothly interpolates the exact outward-then-inward radial contour of the Focusar crown struts
+   * and spikes relative to each spike's tip radius.
+   */
+  private static sampleCrownContourScale(f_t: number): number {
+    const a_knots: readonly (readonly [number, number])[] = [
+      [0.0, 0.83],
+      [0.2, 0.9],
+      [0.36, 1.14],
+      [0.49, 1.22],
+      [0.63, 1.14],
+      [0.77, 1.0],
+      [1.0, 0.91],
+    ];
+    if (f_t <= 0) {
+      return a_knots[0][1];
+    }
+    for (let i_k = 0; i_k < a_knots.length - 1; i_k += 1) {
+      const [f_tA, f_rA] = a_knots[i_k];
+      const [f_tB, f_rB] = a_knots[i_k + 1];
+      if (f_t <= f_tB) {
+        const f_u = (f_t - f_tA) / Math.max(0.0001, f_tB - f_tA);
+        const f_smooth = f_u * f_u * (3 - 2 * f_u);
+        return f_rA + (f_rB - f_rA) * f_smooth;
+      }
+    }
+    return a_knots[a_knots.length - 1][1];
+  }
+
+  /**
    * Builds 2 crossed, gently curved vertical flame ribbons per crown strut,
-   * rising smoothly from the roof collar (y = 8.95) all the way past each spike tip.
+   * hugging the exact outward-then-inward contour from the roof collar (y = 8.95) past each spike tip.
    */
   private static createSpikeFlamesMesh(
     o_scene: Scene,
@@ -719,15 +748,13 @@ export class FocusarBuilder {
   ): Mesh | null {
     const a_parts: Mesh[] = [];
     const f_baseY = 8.95;
-    const i_segsY = 8;
-    const f_ribbonWidth = 0.56;
+    const i_segsY = 12;
+    const f_ribbonWidth = 0.64;
 
     for (let i_idx = 0; i_idx < A_FOCUSAR_CROWN_SPIKES.length; i_idx += 1) {
       const o_spike = A_FOCUSAR_CROWN_SPIKES[i_idx];
       const f_topY = o_spike.f_tipY + 0.58;
       const f_height = f_topY - f_baseY;
-      const f_baseX = o_spike.f_x * 0.8;
-      const f_baseZ = o_spike.f_z * 0.8;
       const f_baseAngle = Math.atan2(o_spike.f_z, o_spike.f_x);
 
       for (let i_plane = 0; i_plane < 2; i_plane += 1) {
@@ -745,14 +772,14 @@ export class FocusarBuilder {
         for (let i_row = 0; i_row <= i_segsY; i_row += 1) {
           const f_t = i_row / i_segsY;
           const f_y = f_baseY + f_t * f_height;
-          // Follow the outward flare of the strut from roof collar to spike tip
-          const f_flare = Math.min(1, f_t / 0.72);
-          const f_cx = f_baseX + (o_spike.f_x - f_baseX) * f_flare;
-          const f_cz = f_baseZ + (o_spike.f_z - f_baseZ) * f_flare;
+          // Hug the exact outward-flare and inward-curve contour of the crown strut & spike
+          const f_radialScale = FocusarBuilder.sampleCrownContourScale(f_t);
+          const f_cx = o_spike.f_x * f_radialScale;
+          const f_cz = o_spike.f_z * f_radialScale;
 
           // Subtle organic S-curve curl along height (stronger near top)
-          const f_sway = Math.sin(f_t * Math.PI * 2.2 + f_swayPhase) * 0.08 * f_t;
-          const f_halfW = f_ribbonWidth * 0.5 * (0.78 + 0.22 * Math.sin(f_t * Math.PI));
+          const f_sway = Math.sin(f_t * Math.PI * 2.2 + f_swayPhase) * 0.065 * f_t;
+          const f_halfW = f_ribbonWidth * 0.5 * (0.8 + 0.22 * Math.sin(f_t * Math.PI));
 
           const f_centerX = f_cx + f_nx * f_sway;
           const f_centerZ = f_cz + f_nz * f_sway;
@@ -796,7 +823,7 @@ export class FocusarBuilder {
     o_flameMat.emissiveColor = Color3.Black();
     o_flameMat.emissiveTexture = o_flameColorTex;
     o_flameMat.opacityTexture = o_maskTexture;
-    o_flameMat.alpha = 0.88;
+    o_flameMat.alpha = 0.98;
     o_flameMat.alphaMode = Constants.ALPHA_ADD;
     o_flameMat.backFaceCulling = false;
     o_flameMat.disableDepthWrite = true;
