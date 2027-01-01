@@ -605,23 +605,45 @@ export class FocusarBuilder {
   }
 
   /**
-   * Static vertical opacity mask: smoothly fades flames in at the spike base and out at the tips.
+   * Static 2D feathered flame silhouette mask: fades cleanly to 0 on all 4 edges
+   * (left, right, bottom at roof collar, and wispy top tip) so no straight geometry edges appear.
    */
   private static createSpikeFlameMaskTexture(o_scene: Scene): DynamicTexture {
-    const i_size = 64;
+    const i_size = 128;
     const o_tex = new DynamicTexture('focusar_spike_flame_mask_tex', i_size, o_scene, true);
     const o_ctx = o_tex.getContext();
-    o_ctx.clearRect(0, 0, i_size, i_size);
-    const o_grad = o_ctx.createLinearGradient(0, 0, 0, i_size);
-    o_grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
-    o_grad.addColorStop(0.24, 'rgba(255, 255, 255, 0.55)');
-    o_grad.addColorStop(0.56, 'rgba(255, 255, 255, 0.98)');
-    o_grad.addColorStop(0.84, 'rgba(255, 255, 255, 0.52)');
-    o_grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
-    o_ctx.fillStyle = o_grad;
-    o_ctx.fillRect(0, 0, i_size, i_size);
+    const o_imgData = o_ctx.createImageData(i_size, i_size);
+    const a_pixels = o_imgData.data;
+
+    for (let i_y = 0; i_y < i_size; i_y += 1) {
+      const f_v = 1 - i_y / (i_size - 1); // 0 = bottom (roof collar), 1 = top (flame tip)
+      // Organic flame width profile: snug on strut, fullest around spike, tapering to wispy tip
+      const f_halfWidth =
+        f_v < 0.55
+          ? 0.52 + 0.36 * Math.sin((f_v / 0.55) * Math.PI * 0.5)
+          : Math.max(0.06, 0.88 * Math.pow(1 - (f_v - 0.55) / 0.45, 0.85));
+
+      const f_vFadeBottom = Math.min(1, f_v / 0.14);
+      const f_vFadeTop = Math.min(1, Math.pow(Math.max(0, 1 - f_v) / 0.32, 1.35));
+      const f_vMask = f_vFadeBottom * f_vFadeTop;
+
+      for (let i_x = 0; i_x < i_size; i_x += 1) {
+        const f_uNorm = (i_x / (i_size - 1)) * 2 - 1;
+        const f_dist = Math.abs(f_uNorm) / f_halfWidth;
+        const f_hMask = f_dist < 1 ? Math.pow(1 - f_dist * f_dist, 1.8) : 0;
+        const f_alpha = Math.max(0, Math.min(1, f_hMask * f_vMask));
+
+        const i_off = (i_y * i_size + i_x) * 4;
+        a_pixels[i_off] = 255;
+        a_pixels[i_off + 1] = 255;
+        a_pixels[i_off + 2] = 255;
+        a_pixels[i_off + 3] = Math.round(f_alpha * 255);
+      }
+    }
+
+    o_ctx.putImageData(o_imgData, 0, 0);
     o_tex.hasAlpha = true;
-    o_tex.wrapU = Texture.WRAP_ADDRESSMODE;
+    o_tex.wrapU = Texture.CLAMP_ADDRESSMODE;
     o_tex.wrapV = Texture.CLAMP_ADDRESSMODE;
     o_tex.update();
     return o_tex;
@@ -643,32 +665,31 @@ export class FocusarBuilder {
       for (let i_x = 0; i_x < i_size; i_x += 1) {
         const f_u = (i_x / i_size) * f_twoPi;
 
-        // Rising wispy vertical flame tongues (100% seamless in U and V)
-        const f_swayU = f_u + 0.55 * Math.sin(f_v * 2 + 0.8) + 0.25 * Math.cos(f_v * 3 - f_u);
-        const f_tongueA = 0.5 + 0.5 * Math.sin(f_swayU * 2 + Math.sin(f_v) * 1.1);
-        const f_tongueB = 0.5 + 0.5 * Math.cos(f_swayU * 3 - f_v * 2 + 1.4);
-        const f_wisp = 0.5 + 0.5 * Math.sin(f_swayU * 5 + f_v * 3 - 0.5);
+        // Turbulent curling flame tongues with clear dark gaps between licks of fire
+        const f_curlA = Math.sin(f_v * 2 + 0.6) * 0.75 + Math.cos(f_v * 3 - f_u) * 0.35;
+        const f_curlB = Math.cos(f_v * 3 - 1.1) * 0.6 + Math.sin(f_v * 5 + f_u * 2) * 0.28;
+        const f_lickA = 0.5 + 0.5 * Math.sin(f_u * 2 + f_curlA);
+        const f_lickB = 0.5 + 0.5 * Math.cos(f_u * 3 - f_v * 2 + f_curlB);
+        const f_wisp = 0.5 + 0.5 * Math.sin(f_u * 5 + f_v * 4 + f_curlA);
 
-        const f_intensity = Math.max(
-          0,
-          Math.min(1, Math.pow(f_tongueA * 0.52 + f_tongueB * 0.34 + f_wisp * 0.14, 1.55))
-        );
+        const f_raw = f_lickA * 0.5 + f_lickB * 0.34 + f_wisp * 0.16;
+        const f_intensity = Math.max(0, Math.min(1, Math.pow(Math.max(0, f_raw - 0.14) / 0.86, 2.05)));
 
         let i_r = 0;
         let i_g = 0;
         let i_b = 0;
         if (sid_team === 'sid_red') {
-          i_r = Math.round(Math.min(255, f_intensity * 320));
-          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.7) * 235));
-          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 3.0) * 145));
+          i_r = Math.round(Math.min(255, f_intensity * 330));
+          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.65) * 240));
+          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 2.9) * 150));
         } else if (sid_team === 'sid_green') {
-          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 2.3) * 195));
-          i_g = Math.round(Math.min(255, f_intensity * 310));
-          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 1.8) * 160));
+          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 2.2) * 195));
+          i_g = Math.round(Math.min(255, f_intensity * 320));
+          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 1.75) * 165));
         } else {
-          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 2.3) * 185));
-          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.35) * 265));
-          i_b = Math.round(Math.min(255, f_intensity * 325));
+          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 2.2) * 185));
+          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.35) * 270));
+          i_b = Math.round(Math.min(255, f_intensity * 330));
         }
 
         const i_off = (i_y * i_size + i_x) * 4;
@@ -682,13 +703,14 @@ export class FocusarBuilder {
     o_ctx.putImageData(o_imgData, 0, 0);
     o_tex.wrapU = Texture.WRAP_ADDRESSMODE;
     o_tex.wrapV = Texture.WRAP_ADDRESSMODE;
+    o_tex.vScale = 1.45;
     o_tex.update();
     return o_tex;
   }
 
   /**
-   * Builds 8 slender tapered magical flame sheaths hugging the Focusar crown spikes,
-   * merged into a single draw call per team with asynchronous UV phases.
+   * Builds 2 crossed, gently curved vertical flame ribbons per crown strut,
+   * rising smoothly from the roof collar (y = 8.95) all the way past each spike tip.
    */
   private static createSpikeFlamesMesh(
     o_scene: Scene,
@@ -696,32 +718,69 @@ export class FocusarBuilder {
     o_maskTexture: DynamicTexture
   ): Mesh | null {
     const a_parts: Mesh[] = [];
+    const f_baseY = 8.95;
+    const i_segsY = 8;
+    const f_ribbonWidth = 0.56;
+
     for (let i_idx = 0; i_idx < A_FOCUSAR_CROWN_SPIKES.length; i_idx += 1) {
       const o_spike = A_FOCUSAR_CROWN_SPIKES[i_idx];
-      const o_cone = MeshBuilder.CreateCylinder(
-        `focusar_spike_flame_part_${sid_team}_${i_idx}`,
-        {
-          diameterBottom: 0.34,
-          diameterTop: 0.05,
-          height: 1.45,
-          tessellation: 10,
-          sideOrientation: Mesh.DOUBLESIDE,
-        },
-        o_scene
-      );
-      o_cone.position.set(o_spike.f_x, o_spike.f_tipY - 0.14, o_spike.f_z);
-      o_cone.bakeCurrentTransformIntoVertices();
+      const f_topY = o_spike.f_tipY + 0.58;
+      const f_height = f_topY - f_baseY;
+      const f_baseX = o_spike.f_x * 0.8;
+      const f_baseZ = o_spike.f_z * 0.8;
+      const f_baseAngle = Math.atan2(o_spike.f_z, o_spike.f_x);
 
-      // Offset U per spike so each prong's flame tongues rise asynchronously while keeping V aligned to the vertical mask.
-      const a_uvs = o_cone.getVerticesData(VertexBuffer.UVKind);
-      if (a_uvs) {
-        const f_uShift = i_idx * 0.37;
-        for (let i_u = 0; i_u < a_uvs.length; i_u += 2) {
-          a_uvs[i_u] += f_uShift;
+      for (let i_plane = 0; i_plane < 2; i_plane += 1) {
+        const f_angle = f_baseAngle + i_plane * Math.PI * 0.5 + (i_idx % 2 === 0 ? 0.2 : -0.2);
+        const f_tx = Math.cos(f_angle);
+        const f_tz = Math.sin(f_angle);
+        const f_nx = -f_tz;
+        const f_nz = f_tx;
+        const f_swayPhase = i_idx * 1.15 + i_plane * 2.1;
+
+        const a_positions: number[] = [];
+        const a_uvs: number[] = [];
+        const a_indices: number[] = [];
+
+        for (let i_row = 0; i_row <= i_segsY; i_row += 1) {
+          const f_t = i_row / i_segsY;
+          const f_y = f_baseY + f_t * f_height;
+          // Follow the outward flare of the strut from roof collar to spike tip
+          const f_flare = Math.min(1, f_t / 0.72);
+          const f_cx = f_baseX + (o_spike.f_x - f_baseX) * f_flare;
+          const f_cz = f_baseZ + (o_spike.f_z - f_baseZ) * f_flare;
+
+          // Subtle organic S-curve curl along height (stronger near top)
+          const f_sway = Math.sin(f_t * Math.PI * 2.2 + f_swayPhase) * 0.08 * f_t;
+          const f_halfW = f_ribbonWidth * 0.5 * (0.78 + 0.22 * Math.sin(f_t * Math.PI));
+
+          const f_centerX = f_cx + f_nx * f_sway;
+          const f_centerZ = f_cz + f_nz * f_sway;
+
+          a_positions.push(
+            f_centerX - f_tx * f_halfW,
+            f_y,
+            f_centerZ - f_tz * f_halfW,
+            f_centerX + f_tx * f_halfW,
+            f_y,
+            f_centerZ + f_tz * f_halfW
+          );
+          const f_uLeft = i_plane === 0 ? 0 : 1;
+          const f_uRight = i_plane === 0 ? 1 : 0;
+          a_uvs.push(f_uLeft, f_t, f_uRight, f_t);
+
+          if (i_row < i_segsY) {
+            const i_base = i_row * 2;
+            a_indices.push(i_base, i_base + 1, i_base + 2, i_base + 1, i_base + 3, i_base + 2);
+          }
         }
-        o_cone.setVerticesData(VertexBuffer.UVKind, a_uvs);
+
+        const o_ribbon = new Mesh(`focusar_spike_flame_part_${sid_team}_${i_idx}_${i_plane}`, o_scene);
+        o_ribbon.setVerticesData(VertexBuffer.PositionKind, a_positions);
+        o_ribbon.setVerticesData(VertexBuffer.UVKind, a_uvs);
+        o_ribbon.setIndices(a_indices);
+        a_parts.push(o_ribbon);
       }
-      a_parts.push(o_cone);
     }
 
     const o_merged = Mesh.MergeMeshes(a_parts, true, true, undefined, false, false);
@@ -737,7 +796,7 @@ export class FocusarBuilder {
     o_flameMat.emissiveColor = Color3.Black();
     o_flameMat.emissiveTexture = o_flameColorTex;
     o_flameMat.opacityTexture = o_maskTexture;
-    o_flameMat.alpha = 0.82;
+    o_flameMat.alpha = 0.88;
     o_flameMat.alphaMode = Constants.ALPHA_ADD;
     o_flameMat.backFaceCulling = false;
     o_flameMat.disableDepthWrite = true;
