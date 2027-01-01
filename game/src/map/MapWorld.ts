@@ -43,7 +43,9 @@ export class MapWorld {
   private o_towerLayersByTeam: Map<string, ChunkedThinInstanceLayer>;
   private o_towerShadowProxyMesh: Mesh | null;
   private a_towerShadowMatrices: Float32Array | null;
-  private o_focusarMesh: Mesh | null;
+  private o_focusarLayersByTeam: Map<string, ChunkedThinInstanceLayer>;
+  private o_focusarShadowProxyMesh: Mesh | null;
+  private a_focusarShadowMatrices: Float32Array | null;
   private o_towerVisionMesh: Mesh | null;
   private o_treeLayer: ChunkedThinInstanceLayer | null;
   private o_treeShadowProxyMesh: Mesh | null;
@@ -63,7 +65,9 @@ export class MapWorld {
     this.o_towerLayersByTeam = new Map();
     this.o_towerShadowProxyMesh = null;
     this.a_towerShadowMatrices = null;
-    this.o_focusarMesh = null;
+    this.o_focusarLayersByTeam = new Map();
+    this.o_focusarShadowProxyMesh = null;
+    this.a_focusarShadowMatrices = null;
     this.o_towerVisionMesh = null;
     this.o_treeLayer = null;
     this.o_treeShadowProxyMesh = null;
@@ -85,7 +89,14 @@ export class MapWorld {
       this.o_scene,
       this.o_layout.o_data
     );
-    this.o_focusarMesh = FocusarBuilder.createMesh(this.o_scene, this.o_layout.o_data);
+    this.o_focusarLayersByTeam = FocusarBuilder.createTeamChunkLayers(
+      this.o_scene,
+      this.o_layout.o_data
+    );
+    this.o_focusarShadowProxyMesh = FocusarBuilder.createShadowProxyMesh(
+      this.o_scene,
+      this.o_layout.o_data
+    );
     this.o_towerVisionMesh = TowerBuilder.buildVisionRings(this.o_scene, this.o_layout.o_data);
     this.o_treeLayer = VegetationScatterer.createTreeChunkLayer(this.o_scene, this.o_layout.o_data);
     this.o_treeShadowProxyMesh = VegetationScatterer.createTreeShadowProxyMesh(
@@ -123,6 +134,12 @@ export class MapWorld {
         text_label: 'Башня',
         fn_load: async (fn_itemProgress): Promise<void> => {
           await this.loadTowerModelAsync(fn_itemProgress);
+        },
+      },
+      {
+        text_label: 'Главное здание (Фокусар)',
+        fn_load: async (fn_itemProgress): Promise<void> => {
+          await this.loadFocusarModelAsync(fn_itemProgress);
         },
       },
     ];
@@ -242,6 +259,42 @@ export class MapWorld {
     }
   }
 
+  private async loadFocusarModelAsync(
+    fn_onProgress?: (f_fraction: number, i_loadedBytes: number, i_totalBytes: number) => void
+  ): Promise<void> {
+    try {
+      const o_teamProtos = await FocusarBuilder.loadTeamPrototypeMeshes(
+        this.o_scene,
+        fn_onProgress
+      );
+      if (!o_teamProtos || o_teamProtos.size === 0) {
+        return;
+      }
+      if (this.o_scene.isDisposed) {
+        for (const o_proto of o_teamProtos.values()) {
+          o_proto.dispose(false, true);
+        }
+        return;
+      }
+      for (const [sid_team, o_proto] of o_teamProtos.entries()) {
+        const o_layer = this.o_focusarLayersByTeam.get(sid_team);
+        if (o_layer) {
+          const o_teamBatch = FocusarBuilder.buildBatchForTeam(this.o_layout.o_data, sid_team);
+          o_layer.replacePrototype(o_proto, o_teamBatch.a_matrices, o_teamBatch.a_positions);
+        } else {
+          o_proto.dispose(false, true);
+        }
+      }
+      const o_allBatch = FocusarBuilder.buildAllBatch(this.o_layout.o_data);
+      this.updateFocusarShadowProxyMatrices(o_allBatch.a_matrices, o_allBatch.a_positions.length);
+    } catch (e_error) {
+      console.warn(
+        '[MapWorld] Не удалось загрузить GLB-модель Фокусара, используется процедурный меш:',
+        e_error
+      );
+    }
+  }
+
   public setTowerVisionVisible(is_visible: boolean): void {
     this.o_towerVisionMesh?.setEnabled(is_visible);
   }
@@ -249,9 +302,7 @@ export class MapWorld {
   /** Fast path for runtime tower destruction: updates GPU instances without rebuilding the terrain splatmap. */
   public updateTowerInstancesOnly(): void {
     this.syncTowerInstances();
-    if (this.o_focusarMesh) {
-      FocusarBuilder.updateInstances(this.o_focusarMesh, this.o_layout.o_data);
-    }
+    this.syncFocusarInstances();
     if (this.o_towerVisionMesh) {
       TowerBuilder.updateVisionInstances(this.o_towerVisionMesh, this.o_layout.o_data);
     }
@@ -287,9 +338,7 @@ export class MapWorld {
 
     if (sid_layer === 'all' || sid_layer === 'towers') {
       this.syncTowerInstances();
-      if (this.o_focusarMesh) {
-        FocusarBuilder.updateInstances(this.o_focusarMesh, this.o_layout.o_data);
-      }
+      this.syncFocusarInstances();
       if (this.o_towerVisionMesh) {
         TowerBuilder.updateVisionInstances(this.o_towerVisionMesh, this.o_layout.o_data);
       }
@@ -399,6 +448,42 @@ export class MapWorld {
     }
     this.a_towerShadowMatrices = a_matrices;
     TowerBuilder.applyMatrices(o_proxy, a_matrices, i_towerCount);
+  }
+
+  private syncFocusarInstances(): void {
+    if (this.o_focusarLayersByTeam.size === 0 && !this.o_focusarShadowProxyMesh) {
+      return;
+    }
+    for (const [sid_team, o_layer] of this.o_focusarLayersByTeam.entries()) {
+      const o_teamBatch = FocusarBuilder.buildBatchForTeam(this.o_layout.o_data, sid_team);
+      o_layer.updateInstances(o_teamBatch.a_matrices, o_teamBatch.a_positions);
+    }
+    const o_allBatch = FocusarBuilder.buildAllBatch(this.o_layout.o_data);
+    this.updateFocusarShadowProxyMatrices(o_allBatch.a_matrices, o_allBatch.a_positions.length);
+  }
+
+  private updateFocusarShadowProxyMatrices(a_matrices: Float32Array, i_count: number): void {
+    const o_proxy = this.o_focusarShadowProxyMesh;
+    if (!o_proxy) {
+      return;
+    }
+    if (i_count === 0) {
+      o_proxy.thinInstanceCount = 0;
+      o_proxy.setEnabled(false);
+      this.a_focusarShadowMatrices = null;
+      return;
+    }
+    if (
+      this.a_focusarShadowMatrices &&
+      this.a_focusarShadowMatrices.length === a_matrices.length &&
+      o_proxy.thinInstanceCount === i_count
+    ) {
+      this.a_focusarShadowMatrices.set(a_matrices);
+      o_proxy.thinInstanceBufferUpdated('matrix');
+      return;
+    }
+    this.a_focusarShadowMatrices = a_matrices;
+    FocusarBuilder.applyMatrices(o_proxy, a_matrices, i_count);
   }
 
   private syncTreeInstances(): void {

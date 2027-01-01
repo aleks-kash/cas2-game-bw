@@ -24,6 +24,8 @@ const A_SHADOW_EXCLUSION_PATTERNS: readonly string[] = [
   'tree_chunk',
   'outpost_towers',
   'tower_chunk',
+  'focusar_towers',
+  'focusar_chunk',
   'vision',
   'hp_',
   'path_',
