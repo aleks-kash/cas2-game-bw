@@ -6,6 +6,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { GlbModelLoader, GlbProgressCallback } from '../core/GlbModelLoader';
+import { TextureTeamRecolorHelper } from '../core/TextureTeamRecolorHelper';
 import { ChunkedThinInstanceLayer, IChunkedInstancePosition } from './ChunkedThinInstanceLayer';
 import { IMapLayoutData } from './MapLayout';
 import { MeshColorHelper } from './MeshColorHelper';
@@ -13,8 +14,10 @@ import { MeshColorHelper } from './MeshColorHelper';
 const S_TOWER_MODEL_ROOT_URL = '/assets/models/buildings/faction_humans/';
 const S_TOWER_MODEL_FILE_NAME = 'Defense_Tower_1.glb';
 export const F_TOWER_TARGET_HEIGHT = 4.9;
+const F_TOWER_ROOF_MIN_Y_RATIO = 0.64;
 const I_SHADOW_ONLY_LAYER_MASK = 0x20000000;
 const I_TOWER_CHUNK_GRID_DIVISIONS = 6;
+export const A_TOWER_TEAM_IDS: readonly string[] = ['sid_blue', 'sid_red', 'sid_green'];
 
 export interface ITowerInstanceBatch {
   readonly a_matrices: Float32Array;
@@ -64,6 +67,81 @@ export class TowerBuilder {
 
     TowerBuilder.updateInstances(o_towerProto, o_layout);
     return o_towerProto;
+  }
+
+  public static createTeamChunkLayers(
+    o_scene: Scene,
+    o_layout: IMapLayoutData
+  ): Map<string, ChunkedThinInstanceLayer> {
+    const o_layers = new Map<string, ChunkedThinInstanceLayer>();
+    for (const sid_team of A_TOWER_TEAM_IDS) {
+      const o_proto = TowerBuilder.createMesh(o_scene, o_layout);
+      if (!o_proto) {
+        continue;
+      }
+      o_proto.name = `outpost_towers_${sid_team}`;
+      const o_layer = new ChunkedThinInstanceLayer(o_proto, {
+        f_halfMap: o_layout.f_halfMap,
+        i_gridDivisions: I_TOWER_CHUNK_GRID_DIVISIONS,
+        s_chunkNamePrefix: `tower_chunk_${sid_team}`,
+        is_pickable: false,
+        is_receiveShadows: false,
+      });
+      const o_batch = TowerBuilder.buildOutpostBatchForTeam(o_layout, sid_team);
+      o_layer.updateInstances(o_batch.a_matrices, o_batch.a_positions);
+      o_layers.set(sid_team, o_layer);
+    }
+    return o_layers;
+  }
+
+  public static async loadTeamPrototypeMeshes(
+    o_scene: Scene,
+    fn_onProgress?: GlbProgressCallback
+  ): Promise<Map<string, Mesh> | null> {
+    const o_blueProto = await TowerBuilder.loadPrototypeMesh(o_scene, fn_onProgress);
+    if (!o_blueProto) {
+      return null;
+    }
+
+    const o_result = new Map<string, Mesh>();
+    o_blueProto.name = 'outpost_towers_sid_blue';
+    o_result.set('sid_blue', o_blueProto);
+
+    const f_roofMinY = F_TOWER_TARGET_HEIGHT * F_TOWER_ROOF_MIN_Y_RATIO;
+    const a_variants: readonly {
+      readonly sid_team: string;
+      readonly f_hueDeg: number;
+      readonly f_satScale: number;
+      readonly f_lightScale: number;
+    }[] = [
+      { sid_team: 'sid_red', f_hueDeg: 4, f_satScale: 1.08, f_lightScale: 1.0 },
+      { sid_team: 'sid_green', f_hueDeg: 132, f_satScale: 1.02, f_lightScale: 0.96 },
+    ];
+
+    for (const o_variant of a_variants) {
+      const o_clone = o_blueProto.clone(`outpost_towers_${o_variant.sid_team}`, null, true);
+      if (!o_clone) {
+        continue;
+      }
+      o_clone.receiveShadows = false;
+      const o_recoloredMat = await TextureTeamRecolorHelper.createRoofRecoloredMaterial(
+        o_scene,
+        o_blueProto,
+        {
+          f_minWorldY: f_roofMinY,
+          f_targetHueDeg: o_variant.f_hueDeg,
+          f_saturationScale: o_variant.f_satScale,
+          f_lightnessScale: o_variant.f_lightScale,
+          s_materialName: `tower_roof_${o_variant.sid_team}_mat`,
+        }
+      );
+      if (o_recoloredMat) {
+        o_clone.material = o_recoloredMat;
+      }
+      o_result.set(o_variant.sid_team, o_clone);
+    }
+
+    return o_result;
   }
 
   public static createChunkLayer(
@@ -149,8 +227,31 @@ export class TowerBuilder {
     return o_shadowProxy;
   }
 
+  public static buildOutpostBatchForTeam(
+    o_layout: IMapLayoutData,
+    sid_targetTeam: string
+  ): ITowerInstanceBatch {
+    const a_towers = o_layout.a_towers.filter((o_tower) => {
+      if (o_tower.sid_kind === 'focusar') {
+        return false;
+      }
+      const sid_norm = o_tower.sid_team.startsWith('sid_')
+        ? o_tower.sid_team
+        : `sid_${o_tower.sid_team}`;
+      return sid_norm === sid_targetTeam;
+    });
+    return TowerBuilder.buildBatchFromTowers(o_layout, a_towers);
+  }
+
   public static buildOutpostBatch(o_layout: IMapLayoutData): ITowerInstanceBatch {
     const a_towers = o_layout.a_towers.filter((o_tower) => o_tower.sid_kind !== 'focusar');
+    return TowerBuilder.buildBatchFromTowers(o_layout, a_towers);
+  }
+
+  private static buildBatchFromTowers(
+    o_layout: IMapLayoutData,
+    a_towers: IMapLayoutData['a_towers']
+  ): ITowerInstanceBatch {
     const a_matrices = new Float32Array(a_towers.length * 16);
     const a_positions: IChunkedInstancePosition[] = new Array<IChunkedInstancePosition>(
       a_towers.length

@@ -40,7 +40,7 @@ export class MapWorld {
   private a_laneMeshes: Mesh[];
   private a_riverMeshes: Mesh[];
   private a_campMeshes: Mesh[];
-  private o_towerLayer: ChunkedThinInstanceLayer | null;
+  private o_towerLayersByTeam: Map<string, ChunkedThinInstanceLayer>;
   private o_towerShadowProxyMesh: Mesh | null;
   private a_towerShadowMatrices: Float32Array | null;
   private o_focusarMesh: Mesh | null;
@@ -60,7 +60,7 @@ export class MapWorld {
     this.a_laneMeshes = [];
     this.a_riverMeshes = [];
     this.a_campMeshes = [];
-    this.o_towerLayer = null;
+    this.o_towerLayersByTeam = new Map();
     this.o_towerShadowProxyMesh = null;
     this.a_towerShadowMatrices = null;
     this.o_focusarMesh = null;
@@ -77,7 +77,10 @@ export class MapWorld {
   public buildInitial(o_rng: SeededRandom): void {
     this.o_splatmap = TerrainBuilder.build(this.o_scene, this.o_layout.o_data, o_rng);
 
-    this.o_towerLayer = TowerBuilder.createChunkLayer(this.o_scene, this.o_layout.o_data);
+    this.o_towerLayersByTeam = TowerBuilder.createTeamChunkLayers(
+      this.o_scene,
+      this.o_layout.o_data
+    );
     this.o_towerShadowProxyMesh = TowerBuilder.createShadowProxyMesh(
       this.o_scene,
       this.o_layout.o_data
@@ -204,28 +207,33 @@ export class MapWorld {
     fn_onProgress?: (f_fraction: number, i_loadedBytes: number, i_totalBytes: number) => void
   ): Promise<void> {
     try {
-      const o_loadedTowerProto = await TowerBuilder.loadPrototypeMesh(
+      const o_teamProtos = await TowerBuilder.loadTeamPrototypeMeshes(
         this.o_scene,
         fn_onProgress
       );
-      if (!o_loadedTowerProto) {
+      if (!o_teamProtos || o_teamProtos.size === 0) {
         return;
       }
       if (this.o_scene.isDisposed) {
-        o_loadedTowerProto.dispose(false, true);
+        for (const o_proto of o_teamProtos.values()) {
+          o_proto.dispose(false, true);
+        }
         return;
       }
-      const o_batch = TowerBuilder.buildOutpostBatch(this.o_layout.o_data);
-      if (this.o_towerLayer) {
-        this.o_towerLayer.replacePrototype(
-          o_loadedTowerProto,
-          o_batch.a_matrices,
-          o_batch.a_positions
-        );
-      } else {
-        o_loadedTowerProto.dispose(false, true);
+      for (const [sid_team, o_proto] of o_teamProtos.entries()) {
+        const o_layer = this.o_towerLayersByTeam.get(sid_team);
+        if (o_layer) {
+          const o_teamBatch = TowerBuilder.buildOutpostBatchForTeam(
+            this.o_layout.o_data,
+            sid_team
+          );
+          o_layer.replacePrototype(o_proto, o_teamBatch.a_matrices, o_teamBatch.a_positions);
+        } else {
+          o_proto.dispose(false, true);
+        }
       }
-      this.updateTowerShadowProxyMatrices(o_batch.a_matrices, o_batch.a_positions.length);
+      const o_allBatch = TowerBuilder.buildOutpostBatch(this.o_layout.o_data);
+      this.updateTowerShadowProxyMatrices(o_allBatch.a_matrices, o_allBatch.a_positions.length);
     } catch (e_error) {
       console.warn(
         '[MapWorld] Не удалось загрузить GLB-модель башни, используется процедурный меш:',
@@ -358,14 +366,15 @@ export class MapWorld {
   }
 
   private syncTowerInstances(): void {
-    if (!this.o_towerLayer && !this.o_towerShadowProxyMesh) {
+    if (this.o_towerLayersByTeam.size === 0 && !this.o_towerShadowProxyMesh) {
       return;
     }
-    const o_batch = TowerBuilder.buildOutpostBatch(this.o_layout.o_data);
-    if (this.o_towerLayer) {
-      this.o_towerLayer.updateInstances(o_batch.a_matrices, o_batch.a_positions);
+    for (const [sid_team, o_layer] of this.o_towerLayersByTeam.entries()) {
+      const o_teamBatch = TowerBuilder.buildOutpostBatchForTeam(this.o_layout.o_data, sid_team);
+      o_layer.updateInstances(o_teamBatch.a_matrices, o_teamBatch.a_positions);
     }
-    this.updateTowerShadowProxyMatrices(o_batch.a_matrices, o_batch.a_positions.length);
+    const o_allBatch = TowerBuilder.buildOutpostBatch(this.o_layout.o_data);
+    this.updateTowerShadowProxyMatrices(o_allBatch.a_matrices, o_allBatch.a_positions.length);
   }
 
   private updateTowerShadowProxyMatrices(a_matrices: Float32Array, i_towerCount: number): void {
