@@ -18,7 +18,21 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.2.0] — 3D GLB Models, Tree Rendering Optimization, Loading Screen & Match Flow (Current)
+### [v0.2.1] — 3D Defense Towers, Faction Recoloring, Rotation & 3D Depth-Tested Projectiles (Current)
+- **3D Defense Tower Model (`Defense_Tower_1.glb`, `TowerBuilder`, `MapWorld`):**
+  - Replaced procedural outpost towers with the 3D `Defense_Tower_1.glb` model rendered via `6×6` spatial chunks (`ChunkedThinInstanceLayer`), a ~24-triangle `tower_shadow_proxy`, and live boot loading screen progress (`Загрузка модели: Башня`).
+- **Per-Faction Tower Recoloring (`TextureTeamRecolorHelper`):**
+  - Added UV height-masked runtime recoloring for faction roofs (`sid_blue`, `sid_red`, `sid_green`), muted faction-tinted glowing windows, and lightened weathered gray castle stonework across all factions.
+- **Tower Combat & Editor Enhancements (`BuildingEditorOverlay`, `BuildingPreviewCanvas`, `SelectedObjectOverlay`, `TowerCombatManager`):**
+  - Scaled tower projectile launch point and HP bar height proportionally with tower model height (`F_TOWER_TARGET_HEIGHT`) and offset projectile spawn outward (`f_muzzleOffset`) toward the target.
+  - Added a **«Высота выстрела»** (`f_attackHeightRatio`) slider in Building Editor with a live red launch marker on the 2D building preview canvas.
+  - Added an independent **«Поворот»** (`f_rotY`, `0°–360°`) slider for individual towers and focusars that does not override global category settings.
+- **3D Depth-Tested Projectiles & Trails (`SpellProjectileOverlayRenderer`, `SpellProjectileRenderer`):**
+  - Replaced the 2D `<canvas>` projectile overlay with native 3D Babylon.js billboards and a batched 3D ribbon trail so tower roofs, walls, and trees properly occlude projectiles via the GPU Z-buffer.
+  - Added a subtle dark contour outline to trails, misty quadratic fade, 30% slimmer trail width, larger crisp projectile sprites, and removed static baked micro-tails.
+- **Workspace Skills (`.agents/skills/`):** Added `make_model` and `release_version` project workflow skills.
+
+### [v0.2.0] — 3D GLB Models, Tree Rendering Optimization, Loading Screen & Match Flow
 - **3D GLB Asset Pipeline (`GlbModelLoader`, `@babylonjs/loaders`, `scripts/optimize-glb.mjs`):**
   - Added reusable `.glb` model loading and normalization (grounded at `y = 0`, centered X/Z, scaled to target height) and replaced procedural trees with the 3D `Pine_Tree_1.glb` model.
   - Added `npm run optimize-glb` local optimization script (`@gltf-transform` + `meshoptimizer`).
