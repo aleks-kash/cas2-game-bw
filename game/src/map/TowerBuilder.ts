@@ -314,6 +314,7 @@ export class TowerBuilder {
       const f_w = o_tower.o_customScale?.f_width ?? f_catW;
       const f_h = o_tower.o_customScale?.f_height ?? f_catH;
       o_scale.set(f_w, f_h, f_w);
+      Quaternion.RotationYawPitchRollToRef(o_tower.f_rotY ?? 0, 0, 0, o_rot);
       o_pos.set(o_tower.o_position.f_x, 0, o_tower.o_position.f_z);
       Matrix.ComposeToRef(o_scale, o_rot, o_pos, o_matrix);
       o_matrix.copyToArray(a_matrices, i_idx * 16);

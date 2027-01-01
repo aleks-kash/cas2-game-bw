@@ -224,6 +224,19 @@ export class ObjectEditorController {
         this.o_selectedOverlay.updateState(f_width, f_height, is_impassable, true, f_turfRadius);
         this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
       },
+      fn_onRotationChange: (f_rotY: number): void => {
+        if (!this.o_selected || this.o_selected.sid_category !== 'towers') {
+          return;
+        }
+        const o_tower = this.o_layout.o_data.a_towers[this.o_selected.i_index];
+        if (!o_tower) {
+          return;
+        }
+        // Stored directly on the tower definition (NOT o_customScale) so global settings still apply.
+        o_tower.f_rotY = Number(f_rotY.toFixed(4));
+        this.o_mapWorld.updateTowerInstancesOnly();
+        this.o_overlay.setStatus('Изменено (не забудьте сохранить)');
+      },
       fn_onTurfRadiusChange: (f_turfRadius: number): void => {
         if (!this.o_selected || this.o_selected.sid_category !== 'trees') {
           return;
@@ -368,6 +381,8 @@ export class ObjectEditorController {
     const is_impassable = o_custom?.is_impassable ?? o_cat.is_impassable ?? false;
     const sid_team =
       sid_category === 'towers' ? this.o_layout.o_data.a_towers[i_index]?.sid_team : undefined;
+    const f_rotY =
+      sid_category === 'towers' ? this.o_layout.o_data.a_towers[i_index]?.f_rotY ?? 0 : undefined;
     this.o_selectedOverlay.show(
       O_CATEGORY_SINGULAR_TITLES[sid_category],
       f_width,
@@ -376,7 +391,8 @@ export class ObjectEditorController {
       o_custom !== undefined,
       sid_team,
       sid_category === 'towers',
-      f_turfRadius
+      f_turfRadius,
+      f_rotY
     );
     this.showSelectionVisual(sid_category, i_index);
   }

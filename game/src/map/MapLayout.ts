@@ -209,6 +209,7 @@ export interface ITowerDefinition {
   sid_team: string;
   sid_kind?: BuildingKind;
   o_position: IMapPoint;
+  f_rotY?: number;
   o_color: IRgbColor;
   o_customScale?: IObjectScaleOverride;
 }
@@ -266,7 +267,13 @@ export interface IMapSaveData {
   a_lanes: ILaneDefinition[];
   a_riverPoints: IMapPoint[];
   a_riverSideWidths?: ISideWidths[];
-  a_towers: { sid_team: string; sid_kind?: BuildingKind; o_position: IMapPoint; o_customScale?: IObjectScaleOverride }[];
+  a_towers: {
+    sid_team: string;
+    sid_kind?: BuildingKind;
+    o_position: IMapPoint;
+    f_rotY?: number;
+    o_customScale?: IObjectScaleOverride;
+  }[];
   a_camps: ICampDefinition[];
   a_trees: ITreePlacement[];
   a_rocks: IRockPlacement[];
@@ -754,6 +761,7 @@ export class MapLayout {
       sid_team: o_tower.sid_team,
       sid_kind: o_tower.sid_kind,
       o_position: { f_x: o_tower.o_position.f_x, f_z: o_tower.o_position.f_z },
+      ...(o_tower.f_rotY !== undefined ? { f_rotY: o_tower.f_rotY } : {}),
       o_color: this.getTeamColor(o_tower.sid_team, a_bases),
       o_customScale: cloneScaleOverride(o_tower.o_customScale),
     }));
@@ -887,6 +895,7 @@ export class MapLayout {
           f_x: Number(o_tower.o_position.f_x.toFixed(2)),
           f_z: Number(o_tower.o_position.f_z.toFixed(2)),
         },
+        ...(o_tower.f_rotY ? { f_rotY: Number(o_tower.f_rotY.toFixed(4)) } : {}),
         o_customScale: cloneScaleOverride(o_tower.o_customScale),
       })),
       a_camps: this.o_data.a_camps.map((o_camp) => ({

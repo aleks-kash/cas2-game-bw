@@ -1,5 +1,6 @@
 export interface ISelectedObjectOverlayCallbacks {
   fn_onScaleChange: (f_width: number, f_height: number) => void;
+  fn_onRotationChange?: (f_rotY: number) => void;
   fn_onTurfRadiusChange?: (f_turfRadius: number) => void;
   fn_onImpassableChange: (is_impassable: boolean) => void;
   fn_onResetConfirm: () => void;
@@ -22,6 +23,7 @@ export class SelectedObjectOverlay {
   private readonly o_titleEl: HTMLDivElement;
   private readonly o_heightSlider: ISliderControl;
   private readonly o_widthSlider: ISliderControl;
+  private readonly o_rotationSlider: ISliderControl;
   private readonly o_turfSlider: ISliderControl;
   private readonly o_impassableCheckbox: HTMLInputElement;
   private readonly o_teamSectionEl: HTMLDivElement;
@@ -54,6 +56,12 @@ export class SelectedObjectOverlay {
       this.f_width = f_val;
       o_callbacks.fn_onScaleChange(this.f_width, this.f_height);
     });
+
+    this.o_rotationSlider = this.createDegreeSlider('Поворот', (f_deg: number) => {
+      const f_rotY = (f_deg * Math.PI) / 180;
+      o_callbacks.fn_onRotationChange?.(f_rotY);
+    });
+    this.o_rotationSlider.o_wrapEl.style.display = 'none';
 
     this.o_turfSlider = this.createSlider('Радиус дёрна', 0.0, 2.5, (f_val: number) => {
       o_callbacks.fn_onTurfRadiusChange?.(f_val);
@@ -140,7 +148,8 @@ export class SelectedObjectOverlay {
     has_customSettings: boolean,
     sid_team?: string,
     is_deletable: boolean = false,
-    f_turfRadius?: number
+    f_turfRadius?: number,
+    f_rotY?: number
   ): void {
     this.o_titleEl.textContent = text_title;
     if (sid_team) {
@@ -148,6 +157,10 @@ export class SelectedObjectOverlay {
       this.setActiveTeam(sid_team);
     } else {
       this.o_teamSectionEl.style.display = 'none';
+    }
+    this.o_rotationSlider.o_wrapEl.style.display = f_rotY !== undefined ? 'block' : 'none';
+    if (f_rotY !== undefined) {
+      this.applyDegreeSliderValue(this.o_rotationSlider, f_rotY);
     }
     this.o_turfSlider.o_wrapEl.style.display = f_turfRadius !== undefined ? 'block' : 'none';
     this.o_deleteBtn.style.display = is_deletable ? 'block' : 'none';
@@ -254,6 +267,42 @@ export class SelectedObjectOverlay {
   private applySliderValue(o_slider: ISliderControl, f_value: number): void {
     o_slider.o_inputEl.value = String(f_value);
     o_slider.o_labelEl.textContent = `${o_slider.text_name}: ${f_value.toFixed(2)}`;
+  }
+
+  private createDegreeSlider(
+    text_name: string,
+    fn_onInput: (f_deg: number) => void
+  ): ISliderControl {
+    const o_wrapEl = document.createElement('div');
+
+    const o_labelEl = document.createElement('div');
+    o_labelEl.className = 'editor-subtitle';
+    o_labelEl.textContent = `${text_name}: 0°`;
+    o_wrapEl.appendChild(o_labelEl);
+
+    const o_inputEl = document.createElement('input');
+    o_inputEl.type = 'range';
+    o_inputEl.min = '0';
+    o_inputEl.max = '360';
+    o_inputEl.step = '5';
+    o_inputEl.value = '0';
+    o_inputEl.className = 'editor-slider';
+    o_inputEl.addEventListener('input', () => {
+      const i_deg = Math.round(Number(o_inputEl.value));
+      o_labelEl.textContent = `${text_name}: ${i_deg}°`;
+      fn_onInput(i_deg);
+    });
+    o_wrapEl.appendChild(o_inputEl);
+
+    this.o_panelEl.appendChild(o_wrapEl);
+    return { o_wrapEl, o_labelEl, o_inputEl, text_name };
+  }
+
+  private applyDegreeSliderValue(o_slider: ISliderControl, f_rotY: number): void {
+    const f_normDeg = (((f_rotY * 180) / Math.PI) % 360 + 360) % 360;
+    const i_deg = Math.round(f_normDeg);
+    o_slider.o_inputEl.value = String(i_deg);
+    o_slider.o_labelEl.textContent = `${o_slider.text_name}: ${i_deg}°`;
   }
 
   private createConfirmModal(fn_onConfirm: () => void): HTMLDivElement {
