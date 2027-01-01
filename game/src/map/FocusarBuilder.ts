@@ -360,9 +360,9 @@ export class FocusarBuilder {
     const f_half = i_size * 0.5;
     o_ctx.clearRect(0, 0, i_size, i_size);
     const o_grad = o_ctx.createRadialGradient(f_half, f_half, 2, f_half, f_half, f_half);
-    o_grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.72)');
-    o_grad.addColorStop(0.38, 'rgba(255, 255, 255, 0.36)');
-    o_grad.addColorStop(0.72, 'rgba(255, 255, 255, 0.10)');
+    o_grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.68)');
+    o_grad.addColorStop(0.42, 'rgba(255, 255, 255, 0.32)');
+    o_grad.addColorStop(0.76, 'rgba(255, 255, 255, 0.08)');
     o_grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
     o_ctx.fillStyle = o_grad;
     o_ctx.fillRect(0, 0, i_size, i_size);
@@ -373,16 +373,16 @@ export class FocusarBuilder {
 
   private static getTeamGlowColor(sid_team: string): Color3 {
     if (sid_team === 'sid_red') {
-      return new Color3(1.0, 0.28, 0.22);
+      return new Color3(1.0, 0.56, 0.66);
     }
     if (sid_team === 'sid_green') {
-      return new Color3(0.24, 0.94, 0.44);
+      return new Color3(0.56, 1.0, 0.72);
     }
-    return new Color3(0.28, 0.68, 1.0);
+    return new Color3(0.54, 0.84, 1.0);
   }
 
   /**
-   * Builds a subtle layered soft glow positioned strictly on the inner (tower-facing) side of a disc.
+   * Builds a subtle layered soft glow positioned snug against the inner (tower-facing) side of a disc.
    */
   private static createOrbiterInnerGlowMesh(
     o_scene: Scene,
@@ -390,9 +390,9 @@ export class FocusarBuilder {
     o_metrics: IOrbiterDiscMetrics,
     o_glowTexture: DynamicTexture
   ): Mesh | null {
-    const f_glowW = o_metrics.f_width * 1.08;
-    const f_glowH = o_metrics.f_height * 1.45;
-    const f_innerX = o_metrics.f_innerRadius - 0.05;
+    const f_glowW = o_metrics.f_width * 0.88;
+    const f_glowH = o_metrics.f_height * 1.15;
+    const f_innerX = (o_metrics.f_innerRadius + o_metrics.f_radius) * 0.5 + 0.02;
 
     const o_verticalGlow = MeshBuilder.CreatePlane(
       `focusar_orbiter_glow_v_${sid_team}`,
@@ -405,12 +405,12 @@ export class FocusarBuilder {
 
     const o_angledGlow = MeshBuilder.CreatePlane(
       `focusar_orbiter_glow_a_${sid_team}`,
-      { width: f_glowW * 0.96, height: f_glowH * 0.85, sideOrientation: Mesh.DOUBLESIDE },
+      { width: f_glowW * 0.92, height: f_glowH * 0.82, sideOrientation: Mesh.DOUBLESIDE },
       o_scene
     );
     o_angledGlow.rotation.y = Math.PI * 0.5;
-    o_angledGlow.rotation.x = 0.85;
-    o_angledGlow.position.set(f_innerX - 0.08, o_metrics.f_centerY, 0);
+    o_angledGlow.rotation.x = 0.72;
+    o_angledGlow.position.set(f_innerX - 0.03, o_metrics.f_centerY, 0);
     o_angledGlow.bakeCurrentTransformIntoVertices();
 
     const o_glowMesh = Mesh.MergeMeshes(
@@ -430,9 +430,8 @@ export class FocusarBuilder {
     o_glowMat.diffuseColor = Color3.Black();
     o_glowMat.specularColor = Color3.Black();
     o_glowMat.emissiveColor = FocusarBuilder.getTeamGlowColor(sid_team);
-    o_glowMat.emissiveTexture = o_glowTexture;
     o_glowMat.opacityTexture = o_glowTexture;
-    o_glowMat.alpha = 0.72;
+    o_glowMat.alpha = 0.58;
     o_glowMat.alphaMode = Constants.ALPHA_ADD;
     o_glowMat.backFaceCulling = false;
     o_glowMat.disableDepthWrite = true;
