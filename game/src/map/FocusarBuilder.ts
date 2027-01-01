@@ -1,4 +1,5 @@
 import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
@@ -37,6 +38,21 @@ const A_ORBITER_SLOT_BOB: readonly {
   { f_freq: 1.74, f_phase: 5.05, f_amp: 0.28 },
 ];
 
+const A_FOCUSAR_CROWN_SPIKES: readonly {
+  readonly f_x: number;
+  readonly f_tipY: number;
+  readonly f_z: number;
+}[] = [
+  { f_x: 0.879, f_tipY: 10.794, f_z: -0.013 },
+  { f_x: 0.539, f_tipY: 10.744, f_z: 0.539 },
+  { f_x: 0.016, f_tipY: 10.96, f_z: 0.76 },
+  { f_x: -0.568, f_tipY: 10.748, f_z: 0.531 },
+  { f_x: -0.88, f_tipY: 10.838, f_z: -0.019 },
+  { f_x: -0.567, f_tipY: 10.722, f_z: -0.558 },
+  { f_x: -0.02, f_tipY: 10.787, f_z: -0.919 },
+  { f_x: 0.533, f_tipY: 10.746, f_z: -0.565 },
+];
+
 export interface IFocusarTeamPrototypes {
   readonly o_bodyProto: Mesh;
   readonly o_orbitersProto: Mesh | null;
@@ -45,6 +61,7 @@ export interface IFocusarTeamPrototypes {
   readonly o_crystalGlowProto: Mesh | null;
   readonly o_crystalRibbonProto: Mesh | null;
   readonly o_basinGlowProto: Mesh | null;
+  readonly o_spikeFlamesProto: Mesh | null;
 }
 
 export interface IFocusarAnimatedPartConfig {
@@ -311,10 +328,16 @@ export class FocusarBuilder {
           )
         : null;
 
+    const o_sharedFlameMask = FocusarBuilder.createSpikeFlameMaskTexture(o_scene);
     const o_blueBasinGlow =
       o_sharedGlowTexture !== null
         ? FocusarBuilder.createBasinGlowMesh(o_scene, 'sid_blue', o_sharedGlowTexture)
         : null;
+    const o_blueSpikeFlames = FocusarBuilder.createSpikeFlamesMesh(
+      o_scene,
+      'sid_blue',
+      o_sharedFlameMask
+    );
 
     o_result.set('sid_blue', {
       o_bodyProto: o_blueBody,
@@ -324,6 +347,7 @@ export class FocusarBuilder {
       o_crystalGlowProto: o_blueCrystalGlow,
       o_crystalRibbonProto: o_blueRibbon,
       o_basinGlowProto: o_blueBasinGlow,
+      o_spikeFlamesProto: o_blueSpikeFlames,
     });
 
     for (const o_variant of a_variants) {
@@ -410,6 +434,11 @@ export class FocusarBuilder {
         o_sharedGlowTexture !== null
           ? FocusarBuilder.createBasinGlowMesh(o_scene, o_variant.sid_team, o_sharedGlowTexture)
           : null;
+      const o_teamSpikeFlames = FocusarBuilder.createSpikeFlamesMesh(
+        o_scene,
+        o_variant.sid_team,
+        o_sharedFlameMask
+      );
 
       o_result.set(o_variant.sid_team, {
         o_bodyProto: o_bodyClone,
@@ -419,6 +448,7 @@ export class FocusarBuilder {
         o_crystalGlowProto: o_teamCrystalGlow,
         o_crystalRibbonProto: o_ribbonClone,
         o_basinGlowProto: o_teamBasinGlow,
+        o_spikeFlamesProto: o_teamSpikeFlames,
       });
     }
 
@@ -572,6 +602,152 @@ export class FocusarBuilder {
       o_glowMat
     );
     return o_basinGlow;
+  }
+
+  /**
+   * Static vertical opacity mask: smoothly fades flames in at the spike base and out at the tips.
+   */
+  private static createSpikeFlameMaskTexture(o_scene: Scene): DynamicTexture {
+    const i_size = 64;
+    const o_tex = new DynamicTexture('focusar_spike_flame_mask_tex', i_size, o_scene, true);
+    const o_ctx = o_tex.getContext();
+    o_ctx.clearRect(0, 0, i_size, i_size);
+    const o_grad = o_ctx.createLinearGradient(0, 0, 0, i_size);
+    o_grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+    o_grad.addColorStop(0.24, 'rgba(255, 255, 255, 0.55)');
+    o_grad.addColorStop(0.56, 'rgba(255, 255, 255, 0.98)');
+    o_grad.addColorStop(0.84, 'rgba(255, 255, 255, 0.52)');
+    o_grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    o_ctx.fillStyle = o_grad;
+    o_ctx.fillRect(0, 0, i_size, i_size);
+    o_tex.hasAlpha = true;
+    o_tex.wrapU = Texture.WRAP_ADDRESSMODE;
+    o_tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+    o_tex.update();
+    return o_tex;
+  }
+
+  /**
+   * Seamless scrolling magical flame texture colored per faction (black = transparent in ALPHA_ADD).
+   */
+  private static createSpikeFlameColorTexture(o_scene: Scene, sid_team: string): DynamicTexture {
+    const i_size = 128;
+    const o_tex = new DynamicTexture(`focusar_spike_flame_${sid_team}_tex`, i_size, o_scene, true);
+    const o_ctx = o_tex.getContext();
+    const o_imgData = o_ctx.createImageData(i_size, i_size);
+    const a_pixels = o_imgData.data;
+    const f_twoPi = Math.PI * 2;
+
+    for (let i_y = 0; i_y < i_size; i_y += 1) {
+      const f_v = (i_y / i_size) * f_twoPi;
+      for (let i_x = 0; i_x < i_size; i_x += 1) {
+        const f_u = (i_x / i_size) * f_twoPi;
+
+        // Rising wispy vertical flame tongues (100% seamless in U and V)
+        const f_swayU = f_u + 0.55 * Math.sin(f_v * 2 + 0.8) + 0.25 * Math.cos(f_v * 3 - f_u);
+        const f_tongueA = 0.5 + 0.5 * Math.sin(f_swayU * 2 + Math.sin(f_v) * 1.1);
+        const f_tongueB = 0.5 + 0.5 * Math.cos(f_swayU * 3 - f_v * 2 + 1.4);
+        const f_wisp = 0.5 + 0.5 * Math.sin(f_swayU * 5 + f_v * 3 - 0.5);
+
+        const f_intensity = Math.max(
+          0,
+          Math.min(1, Math.pow(f_tongueA * 0.52 + f_tongueB * 0.34 + f_wisp * 0.14, 1.55))
+        );
+
+        let i_r = 0;
+        let i_g = 0;
+        let i_b = 0;
+        if (sid_team === 'sid_red') {
+          i_r = Math.round(Math.min(255, f_intensity * 320));
+          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.7) * 235));
+          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 3.0) * 145));
+        } else if (sid_team === 'sid_green') {
+          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 2.3) * 195));
+          i_g = Math.round(Math.min(255, f_intensity * 310));
+          i_b = Math.round(Math.min(255, Math.pow(f_intensity, 1.8) * 160));
+        } else {
+          i_r = Math.round(Math.min(255, Math.pow(f_intensity, 2.3) * 185));
+          i_g = Math.round(Math.min(255, Math.pow(f_intensity, 1.35) * 265));
+          i_b = Math.round(Math.min(255, f_intensity * 325));
+        }
+
+        const i_off = (i_y * i_size + i_x) * 4;
+        a_pixels[i_off] = i_r;
+        a_pixels[i_off + 1] = i_g;
+        a_pixels[i_off + 2] = i_b;
+        a_pixels[i_off + 3] = 255;
+      }
+    }
+
+    o_ctx.putImageData(o_imgData, 0, 0);
+    o_tex.wrapU = Texture.WRAP_ADDRESSMODE;
+    o_tex.wrapV = Texture.WRAP_ADDRESSMODE;
+    o_tex.update();
+    return o_tex;
+  }
+
+  /**
+   * Builds 8 slender tapered magical flame sheaths hugging the Focusar crown spikes,
+   * merged into a single draw call per team with asynchronous UV phases.
+   */
+  private static createSpikeFlamesMesh(
+    o_scene: Scene,
+    sid_team: string,
+    o_maskTexture: DynamicTexture
+  ): Mesh | null {
+    const a_parts: Mesh[] = [];
+    for (let i_idx = 0; i_idx < A_FOCUSAR_CROWN_SPIKES.length; i_idx += 1) {
+      const o_spike = A_FOCUSAR_CROWN_SPIKES[i_idx];
+      const o_cone = MeshBuilder.CreateCylinder(
+        `focusar_spike_flame_part_${sid_team}_${i_idx}`,
+        {
+          diameterBottom: 0.34,
+          diameterTop: 0.05,
+          height: 1.45,
+          tessellation: 10,
+          sideOrientation: Mesh.DOUBLESIDE,
+        },
+        o_scene
+      );
+      o_cone.position.set(o_spike.f_x, o_spike.f_tipY - 0.14, o_spike.f_z);
+      o_cone.bakeCurrentTransformIntoVertices();
+
+      // Offset U per spike so each prong's flame tongues rise asynchronously while keeping V aligned to the vertical mask.
+      const a_uvs = o_cone.getVerticesData(VertexBuffer.UVKind);
+      if (a_uvs) {
+        const f_uShift = i_idx * 0.37;
+        for (let i_u = 0; i_u < a_uvs.length; i_u += 2) {
+          a_uvs[i_u] += f_uShift;
+        }
+        o_cone.setVerticesData(VertexBuffer.UVKind, a_uvs);
+      }
+      a_parts.push(o_cone);
+    }
+
+    const o_merged = Mesh.MergeMeshes(a_parts, true, true, undefined, false, false);
+    if (!o_merged) {
+      return null;
+    }
+
+    const o_flameColorTex = FocusarBuilder.createSpikeFlameColorTexture(o_scene, sid_team);
+    const o_flameMat = new StandardMaterial(`focusar_crystal_flames_${sid_team}_mat`, o_scene);
+    o_flameMat.disableLighting = true;
+    o_flameMat.diffuseColor = Color3.Black();
+    o_flameMat.specularColor = Color3.Black();
+    o_flameMat.emissiveColor = Color3.Black();
+    o_flameMat.emissiveTexture = o_flameColorTex;
+    o_flameMat.opacityTexture = o_maskTexture;
+    o_flameMat.alpha = 0.82;
+    o_flameMat.alphaMode = Constants.ALPHA_ADD;
+    o_flameMat.backFaceCulling = false;
+    o_flameMat.disableDepthWrite = true;
+
+    FocusarBuilder.configureAnimatedPartMesh(
+      o_merged,
+      `focusar_crystal_flames_${sid_team}`,
+      o_flameMat
+    );
+    return o_merged;
   }
 
   private static sampleRibbonMagmaColor(

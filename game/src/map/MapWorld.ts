@@ -52,6 +52,7 @@ const F_CRYSTAL_GLOW_PULSE_FREQ = 0.38;
 const F_CRYSTAL_GLOW_MAX_ALPHA = 0.26;
 const F_CRYSTAL_GLOW_MIN_VISIBLE_ALPHA = 0.004;
 const F_LAVA_UV_SCROLL_SPEED = 0.28;
+const F_SPIKE_FLAME_SCROLL_SPEED = 0.72;
 
 const O_FOCUSAR_RIBBON_ANIM: IFocusarAnimatedPartConfig = {
   f_yawSpeed: -1.65,
@@ -78,6 +79,7 @@ export class MapWorld {
   private o_focusarCrystalsByTeam: Map<string, IAnimatedThinInstanceState>;
   private o_focusarRibbonsByTeam: Map<string, IAnimatedThinInstanceState>;
   private o_focusarBasinGlowsByTeam: Map<string, Mesh>;
+  private o_focusarSpikeFlamesByTeam: Map<string, Mesh>;
   private o_focusarShadowProxyMesh: Mesh | null;
   private a_focusarShadowMatrices: Float32Array | null;
   private o_towerVisionMesh: Mesh | null;
@@ -105,6 +107,7 @@ export class MapWorld {
     this.o_focusarCrystalsByTeam = new Map();
     this.o_focusarRibbonsByTeam = new Map();
     this.o_focusarBasinGlowsByTeam = new Map();
+    this.o_focusarSpikeFlamesByTeam = new Map();
     this.o_focusarShadowProxyMesh = null;
     this.a_focusarShadowMatrices = null;
     this.o_towerVisionMesh = null;
@@ -319,6 +322,7 @@ export class MapWorld {
           o_protoSet.o_crystalGlowProto?.dispose(false, true);
           o_protoSet.o_crystalRibbonProto?.dispose(false, true);
           o_protoSet.o_basinGlowProto?.dispose(false, true);
+          o_protoSet.o_spikeFlamesProto?.dispose(false, true);
         }
         return;
       }
@@ -364,6 +368,14 @@ export class MapWorld {
               o_teamBatch.a_positions.length
             );
           }
+          if (o_protoSet.o_spikeFlamesProto) {
+            this.o_focusarSpikeFlamesByTeam.set(sid_team, o_protoSet.o_spikeFlamesProto);
+            FocusarBuilder.applyMatrices(
+              o_protoSet.o_spikeFlamesProto,
+              o_teamBatch.a_matrices,
+              o_teamBatch.a_positions.length
+            );
+          }
         } else {
           o_protoSet.o_bodyProto.dispose(false, true);
           o_protoSet.o_orbitersProto?.dispose(false, true);
@@ -372,6 +384,7 @@ export class MapWorld {
           o_protoSet.o_crystalGlowProto?.dispose(false, true);
           o_protoSet.o_crystalRibbonProto?.dispose(false, true);
           o_protoSet.o_basinGlowProto?.dispose(false, true);
+          o_protoSet.o_spikeFlamesProto?.dispose(false, true);
         }
       }
       this.syncFocusarAnimatedParts();
@@ -396,7 +409,21 @@ export class MapWorld {
     }
     this.f_animTime += f_deltaSeconds;
     this.scrollFocusarLavaTexture(f_deltaSeconds);
+    this.scrollFocusarSpikeFlames(f_deltaSeconds);
     this.syncFocusarAnimatedParts();
+  }
+
+  private scrollFocusarSpikeFlames(f_deltaSeconds: number): void {
+    for (const o_flameMesh of this.o_focusarSpikeFlamesByTeam.values()) {
+      const o_mat = o_flameMesh.material;
+      if (o_mat instanceof StandardMaterial && o_mat.emissiveTexture instanceof Texture) {
+        // Decreasing vOffset shifts the flame tongues smoothly upward (+Y) along the spikes.
+        o_mat.emissiveTexture.vOffset =
+          (o_mat.emissiveTexture.vOffset - f_deltaSeconds * F_SPIKE_FLAME_SCROLL_SPEED + 1) % 1;
+        o_mat.emissiveTexture.uOffset =
+          (o_mat.emissiveTexture.uOffset + f_deltaSeconds * 0.14) % 1;
+      }
+    }
   }
 
   private scrollFocusarLavaTexture(f_deltaSeconds: number): void {
@@ -607,6 +634,14 @@ export class MapWorld {
           o_teamBatch.a_positions.length
         );
       }
+      const o_spikeFlames = this.o_focusarSpikeFlamesByTeam.get(sid_team);
+      if (o_spikeFlames) {
+        FocusarBuilder.applyMatrices(
+          o_spikeFlames,
+          o_teamBatch.a_matrices,
+          o_teamBatch.a_positions.length
+        );
+      }
     }
     this.syncFocusarAnimatedParts();
     const o_allBatch = FocusarBuilder.buildAllBatch(this.o_layout.o_data);
@@ -742,6 +777,10 @@ export class MapWorld {
       o_basinMesh.dispose(false, true);
     }
     this.o_focusarBasinGlowsByTeam.clear();
+    for (const o_flameMesh of this.o_focusarSpikeFlamesByTeam.values()) {
+      o_flameMesh.dispose(false, true);
+    }
+    this.o_focusarSpikeFlamesByTeam.clear();
   }
 
   private updateFocusarShadowProxyMatrices(a_matrices: Float32Array, i_count: number): void {
