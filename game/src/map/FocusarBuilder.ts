@@ -155,22 +155,22 @@ export class FocusarBuilder {
       {
         sid_team: 'sid_blue',
         f_hueDeg: null,
-        f_satScale: 1.0,
-        f_lightScale: 1.0,
+        f_satScale: 1.08,
+        f_lightScale: 1.32,
         is_recolorWindows: false,
       },
       {
         sid_team: 'sid_red',
         f_hueDeg: 4,
-        f_satScale: 1.08,
-        f_lightScale: 1.0,
+        f_satScale: 1.12,
+        f_lightScale: 1.3,
         is_recolorWindows: true,
       },
       {
         sid_team: 'sid_green',
         f_hueDeg: 132,
-        f_satScale: 1.02,
-        f_lightScale: 0.96,
+        f_satScale: 1.06,
+        f_lightScale: 1.26,
         is_recolorWindows: true,
       },
     ];

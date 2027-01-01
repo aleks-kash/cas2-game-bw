@@ -85,11 +85,14 @@ export class TextureTeamRecolorHelper {
         o_hsl.f_h >= 180 && o_hsl.f_h <= 265 && o_hsl.f_s >= f_minBlueSat && o_hsl.f_l >= 0.05;
 
       if (is_bluePixel) {
-        if (o_options.f_targetHueDeg === null || (!is_inRoof && !is_recolorWindows)) {
+        if (!is_inRoof && (o_options.f_targetHueDeg === null || !is_recolorWindows)) {
           continue;
         }
         const f_hueOffset = o_hsl.f_h - 218;
-        const f_newH = (o_options.f_targetHueDeg + f_hueOffset * 0.35 + 360) % 360;
+        const f_newH =
+          o_options.f_targetHueDeg === null
+            ? o_hsl.f_h
+            : (o_options.f_targetHueDeg + f_hueOffset * 0.35 + 360) % 360;
         const f_newS = Math.min(1, o_hsl.f_s * (is_inRoof ? f_satScale : f_winSatScale));
         const f_newL = Math.max(
           0,
