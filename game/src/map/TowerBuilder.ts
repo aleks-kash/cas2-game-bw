@@ -12,7 +12,7 @@ import { MeshColorHelper } from './MeshColorHelper';
 
 const S_TOWER_MODEL_ROOT_URL = '/assets/models/buildings/faction_humans/';
 const S_TOWER_MODEL_FILE_NAME = 'Defense_Tower_1.glb';
-const F_TOWER_TARGET_HEIGHT = 4.9;
+export const F_TOWER_TARGET_HEIGHT = 4.9;
 const I_SHADOW_ONLY_LAYER_MASK = 0x20000000;
 const I_TOWER_CHUNK_GRID_DIVISIONS = 6;
 

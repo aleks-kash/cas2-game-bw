@@ -5,6 +5,9 @@ import {
   IWorldTrailPoint,
   SpellProjectileOverlayRenderer,
 } from './SpellProjectileOverlayRenderer';
+import { F_TOWER_TARGET_HEIGHT } from './TowerBuilder';
+
+const F_TOWER_UPPER_WINDOW_RATIO = 0.6;
 
 export interface ITowerCombatState {
   f_hp: number;
@@ -122,13 +125,12 @@ export class TowerCombatManager {
         this.o_towerHpFillMat = o_fillMat;
       }
       const is_focusar = o_tower.sid_kind === 'focusar';
-      const f_h =
-        o_tower.o_customScale?.f_height ??
-        (is_focusar
-          ? this.o_layout.o_data.o_objectScales?.o_focusar?.f_height
-          : this.o_layout.o_data.o_objectScales?.o_tower?.f_height) ??
-        1;
-      const f_barY = is_focusar ? 13.0 * f_h + 1.4 : 11.5 * f_h + 2.0;
+      const o_catScale = is_focusar
+        ? this.o_layout.o_data.o_objectScales?.o_focusar
+        : this.o_layout.o_data.o_objectScales?.o_tower ??
+          this.o_layout.o_data.o_objectScales?.towers;
+      const f_h = o_tower.o_customScale?.f_height ?? o_catScale?.f_height ?? 1;
+      const f_barY = is_focusar ? 13.0 * f_h + 1.4 : F_TOWER_TARGET_HEIGHT * f_h + 1.1;
       const o_bg = MeshBuilder.CreatePlane('tower_hp_bg', { width: is_focusar ? 3.2 : 2.6, height: 0.24 }, this.o_scene);
       o_bg.material = this.o_towerHpBgMat;
       o_bg.position.set(o_tower.o_position.f_x, f_barY, o_tower.o_position.f_z);
@@ -334,9 +336,11 @@ export class TowerCombatManager {
         65;
       const f_speed = o_spell?.f_projectileSpeed ?? 24;
       const f_scale = o_spell?.f_scale ?? 1.0;
-      const f_h = o_tower.o_customScale?.f_height ?? o_defaultTowerCfg?.f_height ?? 1;
+      const o_towerScaleCfg =
+        o_defaultTowerCfg ?? this.o_layout.o_data.o_objectScales?.towers;
+      const f_h = o_tower.o_customScale?.f_height ?? o_towerScaleCfg?.f_height ?? 1;
 
-      const f_startY = 10.2 * f_h;
+      const f_startY = F_TOWER_TARGET_HEIGHT * F_TOWER_UPPER_WINDOW_RATIO * f_h;
       const sid_visual: SpellVisualKind = o_spell?.sid_visual ?? 'cannon_shot';
       const f_distToTarget = Math.hypot(
         o_bestMob.f_x - o_tower.o_position.f_x,
