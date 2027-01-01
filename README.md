@@ -18,7 +18,19 @@ Then open `http://localhost:5173/` in your browser.
 
 ## 📋 Changelog
 
-### [v0.2.1] — 3D Defense Towers, Faction Recoloring, Rotation & 3D Depth-Tested Projectiles (Current)
+### [v0.2.2] — 3D Focusar Mage Tower, Animated Spire, Orbiting Discs & Faction VFX (Current)
+- **3D Focusar Model & Per-Faction Recoloring (`Mage_Tower.glb`, `FocusarBuilder`, `MapWorld`):**
+  - Replaced procedural Focusar main buildings with the 3D `Mage_Tower.glb` model rendered via `4×4` spatial chunks (`ChunkedThinInstanceLayer`), a ~24-triangle `focusar_shadow_proxy`, brightened per-faction roofs/windows/stonework (`TextureTeamRecolorHelper`), and boot loading screen progress (`Загрузка модели: Главное здание (Фокусар)`).
+- **Runtime GLB Component Splitting (`MeshComponentSplitter`):**
+  - Added triangle-connectivity Union-Find splitting of `Mage_Tower.glb` into static tower body, canonical floating runestone disc, central spire crystal, and orbiting spire ribbon while preserving glTF `overrideMaterialSideOrientation` and generating seamless 3D-projected UVs for the spire ribbon.
+- **Animated Orbiting Runestone Discs (`FocusarBuilder`, `MapWorld`, `Game`):**
+  - Re-aligned the 4 floating discs into an evenly spaced 90° circular orbit around the tower with independent out-of-phase vertical bobbing and a snug pastel faction-colored inner glow (`ALPHA_ADD`), updated every frame with zero GPU buffer reallocations (`thinInstanceBufferUpdated`).
+- **Spire Crystal, Pulsing Faction Ribbon & Energy Basin VFX (`FocusarBuilder`, `MapWorld`):**
+  - Animated the central spire crystal with slow serene rotation, gentle levitation, and an occasional soft camera-facing radial faction glow that fades completely to invisible between pulses.
+  - Added an independently swirling spire ribbon with seamless procedural pulsing magma/plasma palettes per faction (fiery lava for red, arcane blue plasma for blue, emerald fel-fire for green) and animated UV scrolling.
+  - Added a glowing faction-colored circular energy basin directly beneath the crystal (`y = 9.18`) and 8 dense, saturated, contour-hugging magical flame ribbons rising asynchronously from the roof collar along the crown struts and spikes.
+
+### [v0.2.1] — 3D Defense Towers, Faction Recoloring, Rotation & 3D Depth-Tested Projectiles
 - **3D Defense Tower Model (`Defense_Tower_1.glb`, `TowerBuilder`, `MapWorld`):**
   - Replaced procedural outpost towers with the 3D `Defense_Tower_1.glb` model rendered via `6×6` spatial chunks (`ChunkedThinInstanceLayer`), a ~24-triangle `tower_shadow_proxy`, and live boot loading screen progress (`Загрузка модели: Башня`).
 - **Per-Faction Tower Recoloring (`TextureTeamRecolorHelper`):**
