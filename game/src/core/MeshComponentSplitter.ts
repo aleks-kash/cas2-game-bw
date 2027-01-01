@@ -130,6 +130,7 @@ export class MeshComponentSplitter {
     }
 
     const o_mat = o_sourceMesh.material;
+    const i_sideOrientation = o_sourceMesh.overrideMaterialSideOrientation;
     const o_bodyMesh = MeshComponentSplitter.buildSubMesh(
       o_scene,
       `${o_sourceMesh.name}_body`,
@@ -139,7 +140,8 @@ export class MeshComponentSplitter {
       a_normals,
       a_uvs,
       a_tangents,
-      o_mat
+      o_mat,
+      i_sideOrientation
     );
     const o_orbitersMesh =
       a_orbiterTris.length > 0
@@ -152,7 +154,8 @@ export class MeshComponentSplitter {
             a_normals,
             a_uvs,
             a_tangents,
-            o_mat
+            o_mat,
+            i_sideOrientation
           )
         : null;
     const o_crystalMesh =
@@ -166,7 +169,8 @@ export class MeshComponentSplitter {
             a_normals,
             a_uvs,
             a_tangents,
-            o_mat
+            o_mat,
+            i_sideOrientation
           )
         : null;
 
@@ -183,7 +187,8 @@ export class MeshComponentSplitter {
     a_sourceNorm: ArrayLike<number> | null,
     a_sourceUv: ArrayLike<number> | null,
     a_sourceTan: ArrayLike<number> | null,
-    o_material: Mesh['material']
+    o_material: Mesh['material'],
+    i_overrideSideOrientation: Mesh['overrideMaterialSideOrientation']
   ): Mesh {
     const o_remap = new Map<number, number>();
     const a_usedVerts: number[] = [];
@@ -254,6 +259,7 @@ export class MeshComponentSplitter {
     o_vertexData.applyToMesh(o_mesh, false);
 
     o_mesh.material = o_material;
+    o_mesh.overrideMaterialSideOrientation = i_overrideSideOrientation;
     o_mesh.isPickable = false;
     o_mesh.receiveShadows = false;
     o_mesh.refreshBoundingInfo(false, false);
