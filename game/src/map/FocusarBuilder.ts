@@ -44,6 +44,7 @@ export interface IFocusarTeamPrototypes {
   readonly o_crystalProto: Mesh | null;
   readonly o_crystalGlowProto: Mesh | null;
   readonly o_crystalRibbonProto: Mesh | null;
+  readonly o_basinGlowProto: Mesh | null;
 }
 
 export interface IFocusarAnimatedPartConfig {
@@ -310,6 +311,11 @@ export class FocusarBuilder {
           )
         : null;
 
+    const o_blueBasinGlow =
+      o_sharedGlowTexture !== null
+        ? FocusarBuilder.createBasinGlowMesh(o_scene, 'sid_blue', o_sharedGlowTexture)
+        : null;
+
     o_result.set('sid_blue', {
       o_bodyProto: o_blueBody,
       o_orbitersProto: o_blueOrbiters,
@@ -317,6 +323,7 @@ export class FocusarBuilder {
       o_crystalProto: o_blueCrystal,
       o_crystalGlowProto: o_blueCrystalGlow,
       o_crystalRibbonProto: o_blueRibbon,
+      o_basinGlowProto: o_blueBasinGlow,
     });
 
     for (const o_variant of a_variants) {
@@ -399,6 +406,11 @@ export class FocusarBuilder {
         }
       }
 
+      const o_teamBasinGlow =
+        o_sharedGlowTexture !== null
+          ? FocusarBuilder.createBasinGlowMesh(o_scene, o_variant.sid_team, o_sharedGlowTexture)
+          : null;
+
       o_result.set(o_variant.sid_team, {
         o_bodyProto: o_bodyClone,
         o_orbitersProto: o_orbitersClone,
@@ -406,6 +418,7 @@ export class FocusarBuilder {
         o_crystalProto: o_crystalClone,
         o_crystalGlowProto: o_teamCrystalGlow,
         o_crystalRibbonProto: o_ribbonClone,
+        o_basinGlowProto: o_teamBasinGlow,
       });
     }
 
@@ -502,6 +515,63 @@ export class FocusarBuilder {
       o_glowMat
     );
     return o_glowMesh;
+  }
+
+  private static createBasinGlowTexture(o_scene: Scene): DynamicTexture {
+    const i_size = 128;
+    const o_tex = new DynamicTexture('focusar_basin_glow_tex', i_size, o_scene, true);
+    const o_ctx = o_tex.getContext();
+    const f_half = i_size * 0.5;
+    o_ctx.clearRect(0, 0, i_size, i_size);
+    const o_grad = o_ctx.createRadialGradient(f_half, f_half, 2, f_half, f_half, f_half);
+    o_grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.98)');
+    o_grad.addColorStop(0.38, 'rgba(255, 255, 255, 0.88)');
+    o_grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.36)');
+    o_grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    o_ctx.fillStyle = o_grad;
+    o_ctx.fillRect(0, 0, i_size, i_size);
+    o_tex.hasAlpha = true;
+    o_tex.update();
+    return o_tex;
+  }
+
+  /**
+   * Builds a horizontal soft faction-colored glow sitting in the circular energy basin
+   * directly beneath the floating spire crystal (at y = 9.18, cleanly above the 9.122 floor).
+   */
+  private static createBasinGlowMesh(
+    o_scene: Scene,
+    sid_team: string,
+    _o_glowTexture: DynamicTexture
+  ): Mesh {
+    const o_basinTex = FocusarBuilder.createBasinGlowTexture(o_scene);
+    const o_basinGlow = MeshBuilder.CreatePlane(
+      `focusar_crystal_basin_glow_${sid_team}`,
+      { width: 1.4, height: 1.4, sideOrientation: Mesh.DOUBLESIDE },
+      o_scene
+    );
+    o_basinGlow.rotation.x = Math.PI * 0.5;
+    o_basinGlow.position.set(0, 9.18, 0);
+    o_basinGlow.bakeCurrentTransformIntoVertices();
+
+    const o_glowMat = new StandardMaterial(`focusar_crystal_basin_glow_${sid_team}_mat`, o_scene);
+    o_glowMat.disableLighting = true;
+    o_glowMat.diffuseColor = Color3.Black();
+    o_glowMat.specularColor = Color3.Black();
+    o_glowMat.emissiveColor = FocusarBuilder.getTeamGlowColor(sid_team);
+    o_glowMat.opacityTexture = o_basinTex;
+    o_glowMat.alpha = 0.92;
+    o_glowMat.alphaMode = Constants.ALPHA_COMBINE;
+    o_glowMat.backFaceCulling = false;
+    o_glowMat.disableDepthWrite = true;
+    o_glowMat.freeze();
+
+    FocusarBuilder.configureAnimatedPartMesh(
+      o_basinGlow,
+      `focusar_crystal_basin_glow_${sid_team}`,
+      o_glowMat
+    );
+    return o_basinGlow;
   }
 
   private static sampleRibbonMagmaColor(
